@@ -237,7 +237,8 @@ public sealed class StreamingRouteResolver : IStreamingRouteResolver
                         PhysicalAcquisitionKey.Create(candidateRequest),
                         device.Snapshot.Capacity)
                     {
-                        Runtime = device
+                        Runtime = device,
+                        AdapterKind = device.Snapshot.Kind
                     },
                     PhysicalProfile = definition.TranscodeOverrides.Apply(configuration.PhysicalDefaults)
                 };

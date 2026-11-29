@@ -50,6 +50,7 @@ public static class SourceDeinterlacePlanner
                 ? primaryVideo with
                 {
                     Index = outputIndex++,
+                    TransportStreamId = null,
                     Codec = "h264",
                     BitRate = profile.MaximumVideoBitRateMbps * 1_000_000L,
                     Profile = "High",
@@ -61,7 +62,7 @@ public static class SourceDeinterlacePlanner
                         ? VideoScanType.Progressive
                         : primaryVideo.ScanType
                 }
-                : primaryVideo with { Index = outputIndex++ });
+                : primaryVideo with { Index = outputIndex++, TransportStreamId = null });
         }
         tracks.AddRange(source.Tracks
             .Where(track => track.Type == MediaTrackType.Audio)
@@ -69,10 +70,11 @@ public static class SourceDeinterlacePlanner
             {
                 var codec = ResolveAudioCodec(track.Codec, profile);
                 return codec == "copy"
-                    ? track with { Index = outputIndex++ }
+                    ? track with { Index = outputIndex++, TransportStreamId = null }
                     : track with
                     {
                         Index = outputIndex++,
+                        TransportStreamId = null,
                         Codec = codec,
                         BitRate = codec == "ac3" ? 448_000 : 640_000,
                         Channels = track.Channels is > 6 ? 6 : track.Channels,
@@ -81,7 +83,7 @@ public static class SourceDeinterlacePlanner
             }));
         tracks.AddRange(source.Tracks
             .Where(track => track.Type == MediaTrackType.Subtitle && (track.IsEmbeddedClosedCaptions || SubtitleCapabilityPolicy.CanCopyToMpegTs(track.Codec)))
-            .Select(track => track with { Index = outputIndex++ }));
+            .Select(track => track with { Index = outputIndex++, TransportStreamId = null }));
         return source with { Tracks = tracks };
     }
 
@@ -111,7 +113,7 @@ public static class SourceDeinterlacePlanner
                 (track.IsEmbeddedClosedCaptions || SubtitleCapabilityPolicy.CanCopyToMpegTs(track.Codec)))
             .OrderBy(track => track.Type)
             .ThenBy(track => track.Index)
-            .Select(track => track with { Index = outputIndex++ })
+            .Select(track => track with { Index = outputIndex++, TransportStreamId = null })
             .ToArray();
         return effective with { Tracks = tracks };
     }
@@ -131,6 +133,7 @@ public static class SourceDeinterlacePlanner
         [
             "-hide_banner", "-loglevel", "warning",
             "-analyzeduration", "10000000", "-probesize", "10000000",
+            "-scan_all_pmts", "0",
             "-fflags", "+genpts"
         ];
         if (deinterlace)

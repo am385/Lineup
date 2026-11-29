@@ -337,7 +337,7 @@ public sealed class MpegTsAc4SignalingStream : Stream
         body[5] = (byte)((body[5] & 0xc1) | (version & 31) << 1);
         var repaired = new byte[body.Length + 4];
         body.CopyTo(repaired, 0);
-        BinaryPrimitives.WriteUInt32BigEndian(repaired.AsSpan(body.Length), Crc(body));
+        BinaryPrimitives.WriteUInt32BigEndian(repaired.AsSpan(body.Length), MpegTsPacket.Crc(body));
         _previousMaps[(pid, current)] = body;
         return repaired;
     }
@@ -397,20 +397,6 @@ public sealed class MpegTsAc4SignalingStream : Stream
             throw Invalid("A transport adaptation field exceeds its packet.");
         }
         return (control & 1) == 0 ? PacketSize : offset;
-    }
-
-    private static uint Crc(ReadOnlySpan<byte> bytes)
-    {
-        var crc = uint.MaxValue;
-        foreach (var value in bytes)
-        {
-            crc ^= (uint)value << 24;
-            for (var bit = 0; bit < 8; bit++)
-            {
-                crc = (crc << 1) ^ ((crc & 0x80000000) != 0 ? 0x04c11db7u : 0);
-            }
-        }
-        return crc;
     }
 
     private static InvalidDataException Invalid(string message) => new($"Unable to preserve copied AC-4 MPEG-TS signaling: {message}");
@@ -550,7 +536,7 @@ public sealed class MpegTsAc4SignalingStream : Stream
                 if (_length == _expectedLength)
                 {
                     var original = _section.AsSpan(0, _length).ToArray();
-                    if (Crc(original) != 0)
+                    if (MpegTsPacket.Crc(original) != 0)
                     {
                         throw Invalid("A PAT/PMT section has an invalid MPEG-2 CRC.");
                     }

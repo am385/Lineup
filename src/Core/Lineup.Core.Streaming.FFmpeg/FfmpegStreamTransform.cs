@@ -64,6 +64,45 @@ public sealed class FfmpegStreamTransform
 
     /// <summary>Starts the media process and returns ownership of its output and cleanup without taking ownership of the input stream.</summary>
     public async ValueTask<IMediaStreamLease> StartAsync(Stream input, CancellationToken cancellationToken)
+        => await StartCoreAsync(input, cancellationToken);
+
+    /// <summary>Starts a bounded MPEG-TS attempt and returns it only after every mapped track has produced media.</summary>
+    public async ValueTask<IMediaStreamLease?> TryStartMpegTsAsync(Stream input, int trackCount, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(trackCount);
+        var lease = await StartCoreAsync(input, cancellationToken);
+        var published = false;
+        try
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3), _timeProvider);
+            using var startup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            await lease.VerifyMpegTsAsync(trackCount, startup.Token);
+            cancellationToken.ThrowIfCancellationRequested();
+            published = true;
+            _logger.LogDebug("Bounded FFmpeg discovery verified the first output for all {TrackCount} tracks on {InputSource}.", trackCount, _sourceName);
+            return lease;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Bounded FFmpeg discovery timed out for {InputSource}; retrying with the standard budget.", _sourceName);
+            return null;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or MediaProcessException or IOException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _logger.LogDebug(exception, "Bounded FFmpeg discovery rejected startup output for {InputSource}; retrying with the standard budget.", _sourceName);
+            return null;
+        }
+        finally
+        {
+            if (!published)
+            {
+                await lease.DisposeAsync();
+            }
+        }
+    }
+
+    private async ValueTask<ProcessOutputLease> StartCoreAsync(Stream input, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var arguments = _arguments;
@@ -174,6 +213,7 @@ public sealed class FfmpegStreamTransform
         private readonly CancellationTokenSource _lifetime;
         private readonly ValidatedOutputStream _validated;
         private readonly Stream _output;
+        private Stream? _verifiedOutput;
 
         /// <summary>Initializes the process output lease.</summary>
         /// <param name="process">The process value.</param>
@@ -206,13 +246,17 @@ public sealed class FfmpegStreamTransform
         public IReadOnlyList<string> ResourceIds => _process is { } process ? OwnedMediaProcess.GetResourceIds(process) : [];
 
         /// <summary>Gets the stream.</summary>
-        public Stream Stream => _process is null ? Stream.Null : _output;
+        public Stream Stream => _process is null ? Stream.Null : _verifiedOutput ?? _output;
 
         /// <summary>Gets the content type.</summary>
         public string? ContentType => "video/mp2t";
 
         /// <summary>Waits for the first output bytes without publishing them or losing the transport-stream prefix.</summary>
         public async Task PrimeAsync(CancellationToken cancellationToken) => await _validated.PrimeAsync(cancellationToken);
+
+        /// <summary>Retains the verified prefix after any transport signaling repair.</summary>
+        public async Task VerifyMpegTsAsync(int trackCount, CancellationToken cancellationToken) =>
+            _verifiedOutput = await MpegTsStartupStream.VerifyAsync(_output, trackCount, cancellationToken);
 
         /// <inheritdoc />
         public async ValueTask DisposeAsync()

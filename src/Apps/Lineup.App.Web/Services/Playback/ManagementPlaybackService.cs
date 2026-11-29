@@ -2,6 +2,8 @@ using ProviderWebPlayer = Lineup.Plugin.WebPlayer;
 using System.Diagnostics;
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Lineup.Core.Extensibility.Diagnostics;
+using Lineup.Plugin.LineupLink.Protocol;
 
 namespace Lineup.App.Web.Services.Playback;
 
@@ -11,6 +13,7 @@ namespace Lineup.App.Web.Services.Playback;
 public sealed class ManagementPlaybackService : IAsyncDisposable
 {
     private static readonly TimeSpan _defaultCmafStartupTimeout = TimeSpan.FromSeconds(24);
+    private static readonly TimeSpan _reducedCmafDiscoveryTimeout = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan _tunerDiagnosticTimeout = TimeSpan.FromSeconds(5);
     private const string StreamLimitError = "The stream or startup limit has been reached.";
     private readonly IHttpClientFactory _httpClientFactory;
@@ -300,6 +303,12 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         CancellationToken startupToken
     )
     {
+        var started = Stopwatch.GetTimestamp();
+        var startupStarted = _timeProvider.GetTimestamp();
+        using var operation = LineupTelemetry.Begin("cmaf_start", cancellationToken: startupToken);
+        void RecordStage(string stage, long timestamp) =>
+            _logger.LogDebug("CMAF startup {RequestId} stage {Stage}: {ElapsedMs:F0} ms", requestId, stage, Stopwatch.GetElapsedTime(timestamp).TotalMilliseconds);
+
         using var startup = _activeStreamRegistry.TryBeginStartup(_settingsService.Settings.MaximumConcurrentStreams, cancelStartup);
         if (startup is null)
         {
@@ -329,6 +338,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         var protectedContent = false;
         MediaProbeResult rawSource = new([], null);
         MediaProbeResult source = rawSource;
+        await using var reservation = new CmafSourceReservation(this);
         if (!disabled)
         {
             if (_streamRoutes is null)
@@ -339,6 +349,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
             {
                 topologyRoute = await _streamRoutes.ResolveVirtualAsync(ResolveWebPlayerVirtualDeviceId(), channel, startupToken)
                     ?? throw new InvalidOperationException("The streaming topology did not resolve a route.");
+                RecordStage("route_and_admission", started);
                 virtualProfile = topologyRoute.VirtualProfile;
                 var protection = ProtectedContentDetector.Detect(topologyRoute);
                 if (protection.IsProtected)
@@ -362,19 +373,24 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
             {
                 if (!protectedContent)
                 {
-                    await using var selected = await _tunerStreamMultiplexer.SubscribeFirstAvailableAsync(topologyRoute, startupToken);
+                    var acquisitionStarted = Stopwatch.GetTimestamp();
+                    var selected = await _tunerStreamMultiplexer.SubscribeFirstAvailableAsync(topologyRoute, startupToken);
+                    reservation.Attach(selected, startupToken);
+                    RecordStage("acquisition", acquisitionStarted);
+                    if (_tunerStreamMultiplexer is TunerStreamMultiplexer multiplexer)
+                    {
+                        reservation.StartupInput = await multiplexer.ReserveStartupInputAsync(selected.Candidate, TimeSpan.FromSeconds(6), startupToken);
+                    }
                     selectedCandidate = selected.Candidate;
                     sourceUri = selectedCandidate.DiagnosticUri;
-                    using var selectionCancellation = CancellationTokenSource.CreateLinkedTokenSource(startupToken);
-                    var selectionPump = selected.Stream.CopyToAsync(System.IO.Stream.Null, selectionCancellation.Token);
+                    var probeStarted = Stopwatch.GetTimestamp();
                     try
                     {
                         rawSource = await ProbeBestEffortAsync(selectedCandidate, startupToken);
                     }
                     finally
                     {
-                        selectionCancellation.Cancel();
-                        _preflightTasks.Track(selectionPump, _logger, "source selection");
+                        RecordStage("probe", probeStarted);
                     }
                 }
             }
@@ -486,7 +502,18 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         }
 
         var sourceIdentity = selectedCandidate is null ? null : JsonSerializer.Serialize(new { Source = selectedCandidate.Acquisition.SourceIdentity, Normalization = selectedCandidate.PhysicalProfile });
-        var planKey = CmafStreamPlanner.CreatePlanKey(virtualProfile, source, selection, request, extractEmbeddedCaptions);
+        var preferShortEncodedSegments = selectedCandidate?.PhysicalDevice.Snapshot?.Kind == HDHomeRunPhysicalTunerDriver.DriverKind;
+        var preferShortCopiedSegments = selectedCandidate is { PhysicalDevice.Snapshot.Kind: LineupLinkProtocol.AdapterKind } &&
+            !SourceDeinterlacePlanner.ShouldNormalize(rawSource, selectedCandidate.PhysicalProfile) &&
+            source.Tracks.FirstOrDefault(track => track.Type == MediaTrackType.Video)?.Codec == "h264";
+        var reducedInputDiscovery = !disabled && !protectedContent && preferShortEncodedSegments &&
+            !SourceDeinterlacePlanner.ShouldNormalize(rawSource, selectedCandidate!.PhysicalProfile) &&
+            selectableSubtitles.Count == 0 &&
+            source.Tracks.FirstOrDefault(track => track.Type == MediaTrackType.Video) is { Codec: "hevc", TransportStreamId: not null, Width: > 0, Height: > 0 } &&
+            source.Tracks.Any(track => track is { Type: MediaTrackType.Audio, Codec: "ac4", TransportStreamId: not null, SampleRate: > 0, Channels: > 0 }) &&
+            source.Tracks.All(track => track.Type != MediaTrackType.Audio || track is { TransportStreamId: not null, SampleRate: > 0, Channels: > 0 });
+        var planKey = CmafStreamPlanner.CreatePlanKey(
+            virtualProfile, source, selection, request, extractEmbeddedCaptions, preferShortEncodedSegments, reducedInputDiscovery, preferShortCopiedSegments);
         var transformKey = providerPlan is null
             ? new StreamTransformKey("web-player-cmaf", $"{(protectedContent ? "protected" : "disabled")}:{channel}|{planKey}")
             : new StreamTransformKey(
@@ -562,8 +589,13 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         {
             pendingOutput.Start(StartProducerAsync, _cmafStartupTimeout, outputLease.OutputId);
         }
+        RecordStage(ownsProducer ? "new_producer_admitted" : "shared_producer_joined", started);
         try
         {
+            if (!ownsProducer && reservation.StartupInput is { } unusedInput)
+            {
+                await unusedInput.DisposeAsync();
+            }
             await Task.WhenAny(sharedOutput.Response, viewerStopped.Task).WaitAsync(startupToken);
             if (viewerStopped.Task.IsCompleted)
             {
@@ -587,6 +619,8 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                     : [],
                 Flow = current.Flow is { SyntheticSource: null } flow ? flow with { ProducerNodeId = sharedOutput.Tasks.SourceProducerNodeId } : current.Flow
             });
+            RecordStage("response_ready", started);
+            operation.Succeed();
             return result with { Presentation = result.Presentation with { SessionId = sessionId } };
         }
         catch (OperationCanceledException) when (startupToken.IsCancellationRequested && ownsProducer)
@@ -602,6 +636,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
 
         async Task<ManagementPlaybackStartResult> StartProducerAsync(CancellationToken producerToken)
         {
+            var producerStarted = Stopwatch.GetTimestamp();
             Process? process = null;
             Task? inputPumpTask = null;
             Process? captionProcess = null;
@@ -611,12 +646,18 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
             CancellationTokenSource? captionCancellation = null;
             var producerProfile = virtualProfile;
             var hardwareFallbackApplied = false;
+            CancellationTokenSource? reducedDiscoveryDeadline = null;
+            Stream? claimedStartupInput = null;
+            IReadOnlyList<string> CreateProducerArguments(bool reduced = false) =>
+                CmafStreamPlanner.CreateArguments(producerProfile, source, selection, request, manifestPath, subtitlePaths,
+                    preferShortEncodedSegments, reduced, preferShortCopiedSegments);
+
             try
             {
                 var usingSlate = disabled || protectedContent;
                 var ffmpegArguments = usingSlate
                     ? null
-                    : CmafStreamPlanner.CreateArguments(producerProfile, source, selection, request, manifestPath, subtitlePaths);
+                    : CreateProducerArguments();
                 producerToken.ThrowIfCancellationRequested();
                 var hardware = virtualProfile.HardwareEncoding;
                 if (!usingSlate && hardware.Encoder != HardwareVideoEncoder.Software &&
@@ -625,7 +666,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                 {
                     producerProfile = producerProfile with { HardwareEncoding = new() };
                     hardwareFallbackApplied = true;
-                    ffmpegArguments = CmafStreamPlanner.CreateArguments(producerProfile, source, selection, request, manifestPath, subtitlePaths);
+                    ffmpegArguments = CreateProducerArguments();
                     UpdateProducerPlans();
                 }
 
@@ -638,6 +679,18 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                 }
                 else
                 {
+                    if (reducedInputDiscovery && HardwareVideoEncodingPlanner.GetVideoEncoder(ffmpegArguments!) == "copy" &&
+                        _cmafStartupTimeout - _timeProvider.GetElapsedTime(startupStarted) >= _reducedCmafDiscoveryTimeout * 2 &&
+                        reservation.StartupInput is { } reserved)
+                    {
+                        claimedStartupInput = TunerStreamMultiplexer.TryClaimRawStartupInput(reserved, CmafStreamPlanner.ReducedInputProbeBytes);
+                        if (claimedStartupInput is not null)
+                        {
+                            reducedDiscoveryDeadline = new CancellationTokenSource(_reducedCmafDiscoveryTimeout, _timeProvider);
+                            _logger.LogDebug("Using reduced MPEG-TS discovery with buffered HEVC input for session {SessionId}", sessionId);
+                            ffmpegArguments = CreateProducerArguments(reduced: true);
+                        }
+                    }
                     CmafStreamPlanner.ReportVideoProcessing(CmafStreamPlanner.CreateVideoProcessing(producerProfile, source, selection, request), _logger);
                     process = _mediaProcessFactory.Start(new MediaProcessRequest
                     {
@@ -654,15 +707,20 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                 {
                     throw new InvalidOperationException("Failed to start FFmpeg process.");
                 }
+                RecordStage("processor_launched", producerStarted);
                 pendingOutput.Attach(process, directory);
                 OwnedMediaProcess.SetResourceRole(process, "output");
+                var embeddedCaptions = selectableSubtitles.FirstOrDefault(subtitle => subtitle.IsEmbeddedClosedCaptions);
                 if (!usingSlate)
                 {
                     inputCancellation = pendingOutput.Tasks.CreateCancellation(pendingOutput.LifetimeToken);
-                    inputPumpTask = PumpEffectiveSourceAsync(selectedCandidate!, rawSource, sourceSettings, process, inputCancellation.Token, pendingOutput.Tasks);
+                    // The separate caption process must start at the same live edge as the media process.
+                    var startupInput = embeddedCaptions is null ? reservation.StartupInput : null;
+                    inputPumpTask = PumpEffectiveSourceAsync(selectedCandidate!, rawSource, sourceSettings, process, inputCancellation.Token,
+                        pendingOutput.Tasks, startupInput, claimedStartupInput);
+                    claimedStartupInput = null;
                     pendingOutput.Tasks.Track(inputPumpTask, _logger, "media input");
                 }
-                var embeddedCaptions = selectableSubtitles.FirstOrDefault(subtitle => subtitle.IsEmbeddedClosedCaptions);
                 if (!usingSlate && embeddedCaptions is not null)
                 {
                     captionProcess = _mediaProcessFactory.Start(new MediaProcessRequest
@@ -717,26 +775,48 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                 for (var attempt = 0; attempt < 200; attempt++)
                 {
                     producerToken.ThrowIfCancellationRequested();
-                    if (inputPumpTask?.IsFaulted == true)
+                    var completedInputPump = inputPumpTask is { IsCompleted: true } ? inputPumpTask : null;
+                    var pumpFailure = completedInputPump?.Exception?.InnerException;
+                    var bufferedInputEvicted = reducedDiscoveryDeadline is not null &&
+                        pumpFailure is IOException { InnerException: StreamSubscriptionEvictedException };
+                    if (completedInputPump is not null && pumpFailure is not null && !bufferedInputEvicted)
                     {
-                        await EnsureInputPumpSucceededAsync(inputPumpTask);
+                        await EnsureInputPumpSucceededAsync(completedInputPump);
                     }
-                    if (process.HasExited)
+                    var processExited = process.HasExited;
+                    var discoveryStalled = !processExited && reducedDiscoveryDeadline?.IsCancellationRequested == true && !IsPresentationReady(session, usingSlate);
+                    if (processExited || discoveryStalled || bufferedInputEvicted)
                     {
-                        await errorMonitorTask.WaitAsync(producerToken);
-                        var retryHardware = !usingSlate && !hardwareFallbackApplied && hardware.AllowSoftwareFallback &&
+                        if (processExited)
+                        {
+                            await errorMonitorTask.WaitAsync(producerToken);
+                        }
+                        var retryHardware = processExited && !usingSlate && !hardwareFallbackApplied && hardware.AllowSoftwareFallback &&
                             hardware.Encoder != HardwareVideoEncoder.Software &&
                             ffmpegArguments!.Contains(HardwareVideoEncodingPlanner.GetEncoderName(hardware.Encoder)) &&
                             HardwareEncodingRuntime.IsInitializationFailure(string.Join("\n", errors));
-                        var retryAudio = !usingSlate && CmafStreamPlanner.ShouldRetryWithFallback(
+                        var retryAudio = processExited && !bufferedInputEvicted && !usingSlate && CmafStreamPlanner.ShouldRetryWithFallback(
                             request,
                             session.AudioRenditions.Where(rendition => rendition.Plan.CopySource).Select(rendition => rendition.Source),
                             errors);
-                        if (retryHardware || retryAudio)
+                        var retryDiscovery = reducedDiscoveryDeadline is not null && !retryHardware && !retryAudio;
+                        if (retryHardware || retryAudio || retryDiscovery)
                         {
                             var sourceSession = session;
                             sourceSession.IsActive = false;
                             inputCancellation!.Cancel();
+                            if (!processExited)
+                            {
+                                try
+                                {
+                                    process.Kill(entireProcessTree: true);
+                                }
+                                catch (InvalidOperationException) when (process.HasExited)
+                                {
+                                }
+                                await process.WaitForExitAsync(producerToken);
+                                await errorMonitorTask.WaitAsync(producerToken);
+                            }
                             await ObserveInputPumpAsync(inputPumpTask!);
                             await MediaProcessAdmission.WaitForReleaseAsync(sourceSession.Process).WaitAsync(producerToken);
                             pendingOutput.Attach(null, directory, captionProcess, captionErrorTask);
@@ -750,7 +830,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                                 producerProfile = producerProfile with { HardwareEncoding = new() };
                                 hardwareFallbackApplied = true;
                             }
-                            else
+                            else if (retryAudio)
                             {
                                 _logger.LogInformation(
                                     "CMAF source audio codec {Codec} is not supported by the MP4 muxer for session {SessionId}; retrying with {FallbackAudio}",
@@ -758,7 +838,15 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                                 request = request with { PreferredAudio = CmafPreferredAudio.Fallback };
                                 sourceAudioFallbackApplied = true;
                             }
-                            ffmpegArguments = CmafStreamPlanner.CreateArguments(producerProfile, source, selection, request, manifestPath, subtitlePaths);
+                            else
+                            {
+                                _logger.LogWarning(
+                                    "Reduced MPEG-TS discovery {Outcome} before publication for session {SessionId}; retrying with the standard probe budget.",
+                                    bufferedInputEvicted ? "lost its buffered reader" : discoveryStalled ? "timed out" : "failed", sessionId);
+                            }
+                            reducedDiscoveryDeadline?.Dispose();
+                            reducedDiscoveryDeadline = null;
+                            ffmpegArguments = CreateProducerArguments();
                             var retryProcess = _mediaProcessFactory.Start(new MediaProcessRequest
                             {
                                 FileName = "ffmpeg",
@@ -862,9 +950,9 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                         return Failure(ManagementPlaybackFailureKind.MediaFailure, "The media processor exited before the presentation was ready.", "media_process_failed", "readiness");
                     }
 
-                    if (!usingSlate && inputPumpTask?.IsCompleted == true)
+                    if (!usingSlate && completedInputPump is not null)
                     {
-                        await EnsureInputPumpSucceededAsync(inputPumpTask);
+                        await EnsureInputPumpSucceededAsync(completedInputPump);
                         if (!process.HasExited)
                         {
                             throw new MediaInputException("The upstream media stream ended before the presentation was ready.");
@@ -872,17 +960,9 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                         continue;
                     }
 
-                    var hlsPath = _transientData.GetFilePath(directory, CmafStreamPlanner.HlsManifestName);
-                    int[] representationFragmentCounts = usingSlate
-                        ? []
-                        : GetRepresentationFragmentCounts(directory, session.AudioRenditions.Count + 1);
-                    var fragmentsReady = usingSlate
-                        ? _transientData.EnumerateFiles(directory, "*.m4s").Count >= 2
-                        : representationFragmentCounts.All(count => count >= 2);
-                    fragmentsReady &= Enumerable.Range(0, usingSlate ? 1 : session.AudioRenditions.Count + 1)
-                        .All(index => _transientData.FileExists(_transientData.GetFilePath(directory, $"init-{index}.mp4")));
-                    if (_transientData.FileExists(manifestPath) && _transientData.FileExists(hlsPath) && fragmentsReady)
+                    if (IsPresentationReady(session, usingSlate))
                     {
+                        RecordStage("media_ready", producerStarted);
                         Volatile.Write(ref session.IsStarting, 0);
                         var packagedFallback = session.AudioRenditions.FirstOrDefault(rendition => !rendition.Plan.CopySource)?.Plan;
                         var response = new ManagementPlaybackPresentation(sessionId)
@@ -956,6 +1036,14 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                 var kind = ex is StreamCapacityExceededException ? ManagementPlaybackFailureKind.Unavailable : ManagementPlaybackFailureKind.InternalError;
                 return Failure(kind, ex.Message);
             }
+            finally
+            {
+                reducedDiscoveryDeadline?.Dispose();
+                if (claimedStartupInput is not null)
+                {
+                    await claimedStartupInput.DisposeAsync();
+                }
+            }
 
             void UpdateProducerPlans() =>
                 UpdateCmafViewerPlans(outputLease.OutputId, ActiveStreamPlanFactory.CreateCmaf(
@@ -1012,6 +1100,16 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         _settingsService.Settings.Streaming.VirtualDevices
             .SingleOrDefault(device => string.Equals(device.Adapter.Kind, WebPlayerVirtualTunerDriver.AdapterKind, StringComparison.OrdinalIgnoreCase))
             ?.Id;
+
+    private bool IsPresentationReady(CmafSession session, bool usingSlate)
+    {
+        var directory = session.CmafDirectory;
+        var representationCount = usingSlate ? 1 : session.AudioRenditions.Count + 1;
+        return _transientData.FileExists(session.PlaylistPath) &&
+            _transientData.FileExists(_transientData.GetFilePath(directory, CmafStreamPlanner.HlsManifestName)) &&
+            (usingSlate ? _transientData.EnumerateFiles(directory, "*.m4s").Count >= 2 : GetRepresentationFragmentCounts(directory, representationCount).All(count => count >= 2)) &&
+            Enumerable.Range(0, representationCount).All(index => _transientData.FileExists(_transientData.GetFilePath(directory, $"init-{index}.mp4")));
+    }
 
     private int[] GetRepresentationFragmentCounts(string directory, int representationCount) =>
         Enumerable.Range(0, representationCount)
@@ -1281,6 +1379,41 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         return valid;
     }
 
+    // Keep the selected acquisition subscribed while the output pipeline opens its own processing input.
+    private sealed class CmafSourceReservation(ManagementPlaybackService owner) : IAsyncDisposable
+    {
+        private ResolvedTunerStream? _selected;
+        private CancellationTokenSource? _drainCancellation;
+        private Task? _drain;
+
+        /// <summary>Gets or sets the bounded input reserved for the new processor.</summary>
+        public StreamStartupInput? StartupInput { get; set; }
+
+        /// <summary>Holds the selected source and consumes its unused subscription without buffering.</summary>
+        public void Attach(ResolvedTunerStream selected, CancellationToken startupToken)
+        {
+            _selected = selected;
+            _drainCancellation = CancellationTokenSource.CreateLinkedTokenSource(startupToken);
+            _drain = selected.Stream.CopyToAsync(System.IO.Stream.Null, _drainCancellation.Token);
+        }
+
+        /// <inheritdoc />
+        public async ValueTask DisposeAsync()
+        {
+            using var cancellation = _drainCancellation;
+            await using var startupInput = StartupInput;
+            if (_selected is { } selected)
+            {
+                await using var acquisition = selected;
+                cancellation?.Cancel();
+                if (_drain is { } drain)
+                {
+                    owner._preflightTasks.Track(drain, owner._logger, "source selection");
+                }
+            }
+        }
+    }
+
     private static CmafSession? GetOutputSession(object? state) => state switch
     {
         CmafSession session => session,
@@ -1318,10 +1451,21 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         }
     }
 
-    private async Task PumpEffectiveSourceAsync(ResolvedStreamingCandidate candidate, MediaProbeResult source, LineupSettings settings, Process process, CancellationToken cancellationToken, CmafMediaTasks tasks)
+    private async Task PumpEffectiveSourceAsync(
+        ResolvedStreamingCandidate candidate,
+        MediaProbeResult source,
+        LineupSettings settings,
+        Process process,
+        CancellationToken cancellationToken,
+        CmafMediaTasks tasks,
+        StreamStartupInput? startupInput = null,
+        Stream? claimedStartupInput = null
+    )
     {
         tasks.SourceTerminationCode = null;
-        await using var input = await SubscribeEffectiveSourceAsync(candidate, source, settings, cancellationToken);
+        await using var input = claimedStartupInput ?? (startupInput is not null && _tunerStreamMultiplexer is TunerStreamMultiplexer multiplexer
+            ? await multiplexer.SubscribeEffectiveFromStartupAsync(candidate, source, startupInput, cancellationToken, processingInput: true)
+            : await SubscribeEffectiveSourceAsync(candidate, source, settings, cancellationToken));
         tasks.SourceProducerNodeId = (input as IStreamProducerCorrelation)?.ProducerNodeId;
         await MediaStreamPump.PumpAsync(input, process, _logger, candidate.DiagnosticUri.AbsoluteUri, cancellationToken, code => tasks.SourceTerminationCode = code);
     }

@@ -7,6 +7,48 @@ namespace Lineup.App.Web.Tests.Services;
 /// </summary>
 public class MpegTsTranscodePlannerTests
 {
+    /// <summary>Verifies reduced discovery requires complete metadata and pins output codec operations to stable input PIDs.</summary>
+    [Theory]
+    [InlineData(true, 0x33, AudioDiscoveryStatus.Detected, true)]
+    [InlineData(false, 0x33, AudioDiscoveryStatus.Detected, false)]
+    [InlineData(true, null, AudioDiscoveryStatus.Detected, false)]
+    [InlineData(true, 0x32, AudioDiscoveryStatus.Detected, false)]
+    [InlineData(true, 0x33, AudioDiscoveryStatus.ExpectedMissing, false)]
+    public void BoundedDiscovery_RequiresCompleteTracksAndKeepsCaptionOptions(bool parametersKnown, int? secondPid, AudioDiscoveryStatus discovery, bool eligible)
+    {
+        // Arrange
+        MediaTrackMetadata captions = new(8, MediaTrackType.Subtitle, "eia_608", null, null, null, null, null) { IsEmbeddedClosedCaptions = true };
+        var source = new MediaProbeResult(
+        [
+            new(0, MediaTrackType.Video, "hevc", null, 1920, 1080, null, null) { TransportStreamId = 0x31, FrameRate = new(60000, 1001), HasClosedCaptions = true },
+            new(4, MediaTrackType.Audio, "ac4", null, null, null, 2, parametersKnown ? 48000 : null) { TransportStreamId = 0x32 },
+            new(1, MediaTrackType.Audio, "ac3", null, null, null, 2, 48000) { TransportStreamId = secondPid },
+            captions
+        ], null)
+        {
+            AudioDiscovery = discovery
+        };
+        var standard = MpegTsTranscodePlanner.CreateFfmpegArguments(
+            _inputUri, "hevc", [new(4, "ac4", 2), new(1, "ac3", 2)], new() { ConvertHevcToH264 = true }, [captions]);
+
+        // Act
+        var bounded = MpegTsTranscodePlanner.CreateBoundedDiscoveryPlan(standard, source);
+
+        // Assert
+        AssertOption(standard, "-probesize", "10000000");
+        if (!eligible)
+        {
+            Assert.Null(bounded);
+            return;
+        }
+        var plan = Assert.IsType<(IReadOnlyList<string> Arguments, IReadOnlySet<int> PacketIds)>(bounded);
+        Assert.True(plan.PacketIds.SetEquals([0x31, 0x32, 0x33]));
+        Assert.Equal(["0:v:i:0x31", "0:a:i:0x32", "0:a:i:0x33"], plan.Arguments.Where((_, index) => index > 0 && plan.Arguments[index - 1] == "-map"));
+        AssertOption(plan.Arguments, "-probesize", "1000000");
+        AssertOption(plan.Arguments, "-analyzeduration", "10000000");
+        AssertOption(plan.Arguments, "-a53cc:v:0", "1");
+    }
+
     /// <summary>Every software-encoded MPEG-TS video receives frame threading, while copied videos retain their original policy.</summary>
     [Theory]
     [InlineData(false)]
@@ -220,6 +262,36 @@ public class MpegTsTranscodePlannerTests
 
     private static readonly Uri _inputUri = new("http://hdhomerun.local:5004/auto/v7.1");
 
+    /// <summary>Verifies that Link schedules keyframes only for video it already encodes.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void RemotePackaging_OnlySchedulesKeyframesForEncodedVideo(bool encode, bool preferShortKeyframeInterval)
+    {
+        // Arrange
+        var profile = new VirtualTranscodeProfile { AlwaysTranscodeVideo = encode };
+
+        // Act
+        var arguments = MpegTsTranscodePlanner.CreateFfmpegArguments(
+            _inputUri, "h264", [], profile, preferShortKeyframeInterval: preferShortKeyframeInterval);
+
+        // Assert
+        if (encode && preferShortKeyframeInterval)
+        {
+            AssertOption(arguments, "-force_key_frames:v:0", "expr:gte(t,n_forced*1)");
+        }
+        else
+        {
+            Assert.DoesNotContain("-force_key_frames:v:0", arguments);
+        }
+        if (!encode)
+        {
+            AssertOption(arguments, "-c", "copy");
+            Assert.DoesNotContain("libx264", arguments);
+        }
+    }
+
     /// <summary>Verifies the lower-work software profile reaches FFmpeg while retaining AC-4 Copy and bitrate policy.</summary>
     [Theory]
     [InlineData(VideoEncoderPreset.VeryFast, "veryfast")]
@@ -317,6 +389,7 @@ public class MpegTsTranscodePlannerTests
         AssertOption(arguments, "-ac:a:1", "6");
         AssertOption(arguments, "-analyzeduration", "10000000");
         AssertOption(arguments, "-probesize", "10000000");
+        AssertOption(arguments, "-scan_all_pmts", "0");
         AssertOption(arguments, "-c:v:0", "libx264");
         AssertOption(arguments, "-preset", "veryfast");
         AssertOption(arguments, "-maxrate", "10M");

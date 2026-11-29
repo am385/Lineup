@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Lineup.Core.Common.Streaming;
+using Lineup.Core.Extensibility.Diagnostics;
 using Lineup.Core.Streaming.FFmpeg;
 using Lineup.Core.VirtualOutputs.Hosting;
 using Lineup.Core.VirtualOutputs.Protocol;
@@ -44,6 +45,7 @@ internal sealed partial class DedicatedPlaybackRuntime : IAsyncDisposable
     /// <summary>Admits a viewer, selects an exact source and plan, and joins or starts one reusable producer.</summary>
     internal async Task<PlaybackView> StartAsync(string channel, CmafStreamRequest request, VirtualOutputClientContext client, CancellationToken cancellationToken)
     {
+        using var operation = LineupTelemetry.Begin("dedicated_cmaf_start", cancellationToken: cancellationToken);
         var stage = DedicatedWorkerStartupStage.Broker;
         var id = StreamSessionId.New();
         var directory = Path.Combine(Path.GetTempPath(), "lineup-web-player", id.ToString());
@@ -97,6 +99,7 @@ internal sealed partial class DedicatedPlaybackRuntime : IAsyncDisposable
             {
                 throw new OperationCanceledException("The viewer was stopped during startup.");
             }
+            operation.Succeed();
             return new PlaybackView(id.ToString(), session.Directory, CreateViewerPlan(viewer, session.Plan));
         }
         catch (Exception exception)

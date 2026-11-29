@@ -508,10 +508,10 @@ public class ActiveStreamServiceTests
             {
               "streams": [
                 { "index": 0, "codec_type": "video", "codec_name": "hevc", "profile": "Main 10", "level": 123, "bit_rate": "8000000", "width": 1920, "height": 1080, "field_order": "tt" },
-                { "index": 1, "codec_type": "audio", "codec_name": "ac4", "channels": 8, "sample_rate": "48000" },
+                { "index": 1, "id": "0x32", "codec_type": "audio", "codec_name": "ac4", "channels": 8, "sample_rate": "48000" },
                 { "index": 2, "codec_type": "subtitle", "codec_name": "dvb_subtitle" }
               ],
-              "format": { "bit_rate": "8500000" }
+              "format": { "format_name": "mpegts", "bit_rate": "8500000" }
             }
             """;
 
@@ -537,6 +537,7 @@ public class ActiveStreamServiceTests
             {
                 Assert.Equal(MediaTrackType.Audio, audio.Type);
                 Assert.Equal("ac4", audio.Codec);
+                Assert.Equal(0x32, audio.TransportStreamId);
                 Assert.Null(audio.BitRate);
                 Assert.Equal(8, audio.Channels);
                 Assert.Equal(48_000, audio.SampleRate);

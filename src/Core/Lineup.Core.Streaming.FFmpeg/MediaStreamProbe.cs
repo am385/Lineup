@@ -23,6 +23,7 @@ public sealed class MediaStreamProbe
     /// <summary>Probes a readable stream without taking ownership of it.</summary>
     public async Task<MediaProbeResult> ProbeAsync(string sourceName, Stream input, CancellationToken cancellationToken)
     {
+        using var operation = Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Begin("ffprobe", cancellationToken: cancellationToken);
         using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutSource.CancelAfter(_probeTimeout);
         var probeToken = timeoutSource.Token;
@@ -52,6 +53,7 @@ public sealed class MediaStreamProbe
 
             var result = MediaProbeParser.Parse(output);
             _logger.LogDebug("FFprobe found {TrackCount} media track(s) for {InputSource}", result.Tracks.Count, sourceName);
+            operation.Succeed();
             return result;
         }
         catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
@@ -192,14 +194,13 @@ public static class MediaProbeResultPolicy
 /// </summary>
 public static class MediaProbeParser
 {
-    private const string ShowEntries = "stream=index,codec_type,codec_name,profile,level,bit_rate,width,height,field_order,avg_frame_rate,r_frame_rate,channels,sample_rate,closed_captions:" +
+    private const string ShowEntries = "stream=index,id,codec_type,codec_name,profile,level,bit_rate,width,height,field_order,avg_frame_rate,r_frame_rate,channels,sample_rate,closed_captions:" +
         "stream_tags=language,title:" +
-        "stream_disposition=default,forced,hearing_impaired:frame=media_type,stream_index,interlaced_frame:frame_side_data=side_data_type:format=bit_rate";
+        "stream_disposition=default,forced,hearing_impaired:frame=media_type,stream_index,interlaced_frame:frame_side_data=side_data_type:format=bit_rate,format_name";
     private static readonly string[] _commonArguments =
     [
         "-v", "error",
-        "-analyzeduration", "1000000",
-        "-probesize", "1000000"
+        "-analyzeduration", "1000000"
     ];
 
     /// <summary>
@@ -210,6 +211,7 @@ public static class MediaProbeParser
     public static IReadOnlyList<string> CreateArguments(Uri inputUri) =>
     [
         .. _commonArguments,
+        "-probesize", "1000000",
         "-rw_timeout", "10000000",
         "-reconnect", "1",
         "-reconnect_streamed", "1",
@@ -230,6 +232,7 @@ public static class MediaProbeParser
     public static IReadOnlyList<string> CreatePipeArguments() =>
     [
         .. _commonArguments,
+        "-probesize", "1000000",
         "-read_intervals", "%+3",
         "-show_frames",
         "-show_entries", ShowEntries,
@@ -257,8 +260,9 @@ public static class MediaProbeParser
                     frame.InterlacedFrame == 1)
                 .Select(frame => frame.StreamIndex!.Value)
                 .ToHashSet();
+            var isMpegTs = result.Format?.Name == "mpegts";
             var tracks = result.Streams
-                .Select(stream => ParseTrack(stream, hasEmbeddedClosedCaptions, interlacedVideoStreams.Contains(stream.Index)))
+                .Select(stream => ParseTrack(stream, hasEmbeddedClosedCaptions, interlacedVideoStreams.Contains(stream.Index), isMpegTs))
                 .Where(track => track is not null)
                 .Cast<MediaTrackMetadata>()
                 .ToList();
@@ -281,7 +285,7 @@ public static class MediaProbeParser
         }
     }
 
-    private static MediaTrackMetadata? ParseTrack(FfprobeStream stream, bool hasEmbeddedClosedCaptions, bool hasInterlacedVideoFrames)
+    private static MediaTrackMetadata? ParseTrack(FfprobeStream stream, bool hasEmbeddedClosedCaptions, bool hasInterlacedVideoFrames, bool isMpegTs)
     {
         var type = stream.CodecType switch
         {
@@ -295,6 +299,7 @@ public static class MediaProbeParser
             ? null
             : new MediaTrackMetadata(stream.Index, type.Value, stream.CodecName ?? "unknown", ParseLong(stream.BitRate), stream.Width, stream.Height, NormalizeChannelCount(stream.Channels), ParseInt(stream.SampleRate))
             {
+                TransportStreamId = isMpegTs ? ParseTransportStreamId(stream.Id) : null,
                 Profile = NormalizeMetadata(stream.Profile),
                 Level = stream.Level,
                 Language = NormalizeMetadata(stream.Tags?.Language),
@@ -312,6 +317,11 @@ public static class MediaProbeParser
                     : SubtitlePresentation.Unsupported
             };
     }
+
+    private static int? ParseTransportStreamId(string? value) =>
+        value is not null && value.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+        int.TryParse(value.AsSpan(2), System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var id) &&
+        id is > 0 and < 0x1fff ? id : null;
 
     private static long? ParseLong(string? value)
     {
@@ -393,6 +403,10 @@ public static class MediaProbeParser
 
     private sealed class FfprobeStream
     {
+        /// <summary>Gets the transport-specific stream identifier.</summary>
+        [JsonPropertyName("id")]
+        public string? Id { get; init; }
+
         /// <summary>
         /// Gets or sets index.
         /// </summary>
@@ -502,6 +516,10 @@ public static class MediaProbeParser
 
     private sealed class FfprobeFormat
     {
+        /// <summary>Gets the demuxer name.</summary>
+        [JsonPropertyName("format_name")]
+        public string? Name { get; init; }
+
         /// <summary>
         /// Gets or sets bit rate.
         /// </summary>

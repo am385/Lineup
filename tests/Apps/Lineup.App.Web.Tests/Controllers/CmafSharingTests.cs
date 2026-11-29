@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -19,6 +20,77 @@ namespace Lineup.App.Web.Tests.Controllers;
 /// <summary>Verifies typed management playback and its HTTP adapter with real coordinator lifetimes, storage, and encoder processes.</summary>
 public sealed class CmafSharingTests
 {
+    /// <summary>Verifies a stalled or evicted reduced attempt is replaced on the same acquisition without publishing partial output.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Service_FailedReducedDiscovery_ReleasesAttemptAndStartsStandardDiscovery(bool evictBuffer)
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        var graphClock = new ControlledTimeProvider();
+        await using var services = new ServiceCollection().AddLogging().AddSingleton<TimeProvider>(graphClock).AddEpgCore().BuildServiceProvider();
+        var graph = services.GetRequiredService<IStreamingSessionGraph>();
+        var pipe = new System.IO.Pipelines.Pipe();
+        await using var fixture = new Fixture { HoldReadiness = true };
+        var source = new MediaProbeResult(
+        [
+            new MediaTrackMetadata(0, MediaTrackType.Video, "hevc", null, 1280, 720, null, null)
+                { TransportStreamId = 0x31, ScanType = VideoScanType.Progressive, Profile = "Main 10", Level = 123 },
+            new MediaTrackMetadata(1, MediaTrackType.Audio, "ac4", null, null, null, 2, 48_000) { TransportStreamId = 0x32 }
+        ], null);
+        fixture.UseBufferedSource(graph, pipe, source);
+        if (evictBuffer)
+        {
+            fixture.BeforeEncoderStarts = request =>
+            {
+                if (request.Arguments.Contains("512000"))
+                {
+                    File.WriteAllBytes(Path.Combine(request.WorkingDirectory!, "chunk-0-00009.m4s"), [1]);
+                    graphClock.Advance(TimeSpan.FromSeconds(36));
+                }
+            };
+        }
+        var started = fixture.BeginServiceStart("viewer", new() { PreferredVideo = CmafPreferredVideo.Source, PreferredAudio = CmafPreferredAudio.Fallback });
+        try
+        {
+            await fixture.EncoderStarted.WaitAsync(BunitContext.WaitTimeout, token);
+            await fixture.StartupClock.WaitForTimerAsync(TimeSpan.FromSeconds(6), token);
+            var first = fixture.EncoderRequests[0];
+            Assert.Contains("512000", first.Arguments);
+            var staleFragment = Path.Combine(first.WorkingDirectory!, "chunk-0-00009.m4s");
+            if (!evictBuffer)
+            {
+                Assert.True(fixture.IsEncoderRunning);
+                File.WriteAllBytes(staleFragment, [1]);
+            }
+
+            // Act
+            if (!evictBuffer)
+            {
+                fixture.StartupClock.Advance(TimeSpan.FromSeconds(6));
+            }
+            await fixture.SecondEncoderStarted.WaitAsync(BunitContext.WaitTimeout, token);
+            fixture.PublishReadiness();
+            var result = await started.Start.WaitAsync(BunitContext.WaitTimeout, token);
+
+            // Assert
+            Assert.NotNull(result.Presentation);
+            Assert.Equal(2, fixture.EncoderCount);
+            Assert.Contains("2000000", fixture.EncoderRequests[1].Arguments);
+            Assert.True(fixture.FirstEncoderExited);
+            Assert.False(File.Exists(staleFragment));
+            Assert.Equal(evictBuffer ? 1 : 0, graph.GetDiagnostics().BufferEvictions);
+            await fixture.PhysicalRuntime.Received(1).OpenStreamAsync(Arg.Any<PhysicalStreamRequest>(), Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            await started.Service.DisposeAsync();
+            await graph.StopAsync(CancellationToken.None);
+            await pipe.Writer.CompleteAsync();
+        }
+    }
+
     /// <summary>Verifies unavailable hardware uses software only with explicit permission and retains requested/actual encoder diagnostics for shared viewers.</summary>
     /// <param name="fallback">Whether software fallback is allowed.</param>
     [Theory]
@@ -69,6 +141,23 @@ public sealed class CmafSharingTests
             fixture.Admission.GetDiagnostics().Processing == 0);
         Assert.Empty(fixture.Outputs.GetViewers());
         Assert.Empty(fixture.ActiveStreams.GetActiveStreams());
+    }
+
+    /// <summary>Verifies the processing subscriber can join the selected physical acquisition without reopening it.</summary>
+    [Fact]
+    public async Task Service_ColdStart_KeepsSelectedSourceUntilProcessingSubscribes()
+    {
+        // Arrange
+        await using var fixture = new Fixture();
+
+        // Act
+        var result = await fixture.BeginServiceStart("viewer").Start;
+
+        // Assert
+        Assert.NotNull(result.Presentation);
+        Assert.True(fixture.FirstInputJoinedReservedSource);
+        Assert.Equal(0, fixture.ActiveSelections);
+        Assert.Equal(1, fixture.ActiveInputs);
     }
 
     /// <summary>Verifies a successful probe followed by real encoder initialization failure gets at most one allowed software retry after owned cleanup.</summary>
@@ -1730,8 +1819,11 @@ public sealed class CmafSharingTests
         private readonly StreamingTopologyStore _topology;
         private readonly TransientDataStore _files;
         private int _activeInputs;
+        private int _activeSelections;
         private int _subscriptions;
         private ManagementPlaybackService? _playback;
+        private ITunerStreamMultiplexer? _playbackMultiplexer;
+        private string _sourceKind = "test";
 
         /// <summary>Gets or sets the captured physical generation used by resolved routes.</summary>
         internal IPhysicalTunerDevice PhysicalRuntime { get; set; } = Substitute.For<IPhysicalTunerDevice>();
@@ -1759,11 +1851,16 @@ public sealed class CmafSharingTests
                         }
                         throw AcquisitionFailure;
                     }
-                    return new ResolvedTunerStream(call.Arg<ResolvedStreamingRoute>().Candidates[0], new BlockingInput());
+                    Interlocked.Increment(ref _activeSelections);
+                    return new ResolvedTunerStream(call.Arg<ResolvedStreamingRoute>().Candidates[0], new BlockingInput(() => Interlocked.Decrement(ref _activeSelections)));
                 });
             _multiplexer.SubscribeAsync(Arg.Any<StreamAcquisitionDescriptor>(), Arg.Any<StreamAcquisitionFactory>(), Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(_ =>
             {
                 var subscription = Interlocked.Increment(ref _subscriptions);
+                if (subscription == 1)
+                {
+                    FirstInputJoinedReservedSource = ActiveSelections > 0;
+                }
                 if (subscription == 2 && CaptionInputFailure is not null)
                 {
                     throw CaptionInputFailure;
@@ -1916,11 +2013,20 @@ public sealed class CmafSharingTests
         /// <summary>Gets whether any owned encoder process remains alive.</summary>
         internal bool IsEncoderRunning => _encoders.Any(encoder => !encoder.Observer.HasExited);
 
+        /// <summary>Gets whether the original encoder exited before the replacement was observed.</summary>
+        internal bool FirstEncoderExited => _encoders.First().Observer.HasExited;
+
         /// <summary>Gets whether any owned producer directory remains on disk.</summary>
         internal bool HasEncoderDirectory => _encoders.Any(encoder => Directory.Exists(encoder.Directory));
 
         /// <summary>Gets the number of live producer input subscriptions.</summary>
         internal int ActiveInputs => Volatile.Read(ref _activeInputs);
+
+        /// <summary>Gets the number of source selection subscriptions that have not been released.</summary>
+        internal int ActiveSelections => Volatile.Read(ref _activeSelections);
+
+        /// <summary>Gets whether the first processing input could join the selected source.</summary>
+        internal bool FirstInputJoinedReservedSource { get; private set; }
 
         /// <summary>Holds an upstream subscription pending until its terminal failure is explicitly released.</summary>
         /// <param name="failure">The terminal exception returned by the controlled source subscription.</param>
@@ -1950,7 +2056,7 @@ public sealed class CmafSharingTests
             httpClients.CreateClient("StreamProxy").Returns(_diagnosticClient);
             _playback ??= new ManagementPlaybackService(
                 httpClients, Substitute.For<ILineupGuideReader>(), _settings, _topology, _probe, ActiveStreams,
-                _slates, _multiplexer, Logger,
+                _slates, _playbackMultiplexer ?? _multiplexer, Logger,
                 timeProvider: StartupClock, transientData: _files, mediaProcessFactory: _processes, streamRoutes: _routes,
                 cmafOutputs: PlaybackOutputs ?? Outputs, cmafStartupTimeout: StartupTimeout, mediaWork: Admission);
             var start = _playback.StartAsync("7.1", (request ?? new CmafStreamRequest()) with { ClientId = clientId },
@@ -2024,6 +2130,29 @@ public sealed class CmafSharingTests
             }
         }
 
+        /// <summary>Uses the real graph and fills the startup reservation before returning the probe metadata.</summary>
+        internal void UseBufferedSource(IStreamingSessionGraph graph, System.IO.Pipelines.Pipe pipe, MediaProbeResult source)
+        {
+            _sourceKind = "hdhomerun";
+            var lease = Substitute.For<IPhysicalStreamLease>();
+            lease.Stream.Returns(pipe.Reader.AsStream());
+            PhysicalRuntime.OpenStreamAsync(Arg.Any<PhysicalStreamRequest>(), Arg.Any<CancellationToken>()).Returns(lease);
+            _playbackMultiplexer = new TunerStreamMultiplexer(graph, _processes, NullLogger<TunerStreamMultiplexer>.Instance);
+            _probe.Configure().ProbeAsync(
+                    Arg.Any<StreamAcquisitionDescriptor>(), Arg.Any<StreamAcquisitionFactory>(), Arg.Any<string>(),
+                    Arg.Any<IReadOnlyDictionary<string, string>>(), Arg.Any<CancellationToken>())
+                .Returns(async call =>
+                {
+                    var token = call.Arg<CancellationToken>();
+                    await using var observer = await graph.AcquireAsync(call.Arg<StreamAcquisitionDescriptor>(), call.Arg<StreamAcquisitionFactory>(), token);
+                    var data = new byte[CmafStreamPlanner.ReducedInputProbeBytes];
+                    var write = pipe.Writer.WriteAsync(data, token);
+                    await observer.Stream.ReadExactlyAsync(data, token);
+                    await write;
+                    return source;
+                });
+        }
+
         /// <summary>Exits owned encoders before readiness without using external hardware or network requests.</summary>
         internal async Task TerminateEncoderAsync()
         {
@@ -2052,6 +2181,9 @@ public sealed class CmafSharingTests
             }
         }
 
+        /// <summary>Invoked before launching an owned playback encoder.</summary>
+        internal Action<MediaProcessRequest>? BeforeEncoderStarts { get; set; }
+
         private Process StartEncoder(MediaProcessRequest request)
         {
             var hardwareProbe = request.Arguments.Contains("-encoders") ||
@@ -2076,6 +2208,7 @@ public sealed class CmafSharingTests
             if (!hardwareProbe)
             {
                 _encoderRequests.Enqueue(request);
+                BeforeEncoderStarts?.Invoke(request);
             }
             var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
             var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "Lineup.TestSupport.FakeFFmpeg", configuration, "Lineup.TestSupport.FakeFFmpeg.dll"));
@@ -2137,10 +2270,13 @@ public sealed class CmafSharingTests
         private ResolvedStreamingRoute Route(string channel)
         {
             var physical = PhysicalRuntime;
-            physical.Snapshot.Returns(new PhysicalDeviceSnapshot { Id = PhysicalId, Kind = "test", Name = "Source", Capacity = new PhysicalTunerCapacity(2) });
+            physical.Snapshot.Returns(new PhysicalDeviceSnapshot { Id = PhysicalId, Kind = _sourceKind, Name = "Source", Capacity = new PhysicalTunerCapacity(2) });
             var source = new SourceChannelId(PhysicalId, channel);
             var acquisition = new StreamAcquisitionDescriptor(PhysicalId, new PhysicalAcquisitionKey(source, TuneKey), new PhysicalTunerCapacity(2));
-            typeof(StreamAcquisitionDescriptor).GetProperty("Runtime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(acquisition, physical);
+            if (_playbackMultiplexer is null)
+            {
+                typeof(StreamAcquisitionDescriptor).GetProperty("Runtime", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(acquisition, physical);
+            }
             var candidate = new ResolvedStreamingCandidate
             {
                 PhysicalDevice = physical,

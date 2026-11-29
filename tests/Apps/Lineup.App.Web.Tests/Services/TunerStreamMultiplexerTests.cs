@@ -112,6 +112,42 @@ public sealed class TunerStreamMultiplexerTests
             Arg.Any<CancellationToken>());
     }
 
+    /// <summary>Verifies startup input uses the exact selected acquisition regardless of provider and releases unused reservations.</summary>
+    [Theory]
+    [InlineData("hdhomerun")]
+    [InlineData("lineup-link")]
+    [InlineData("other-provider")]
+    public async Task ReserveStartupInputAsync_UsesExactAcquisitionRegardlessOfProvider(string adapterKind)
+    {
+        // Arrange
+        var graph = Substitute.For<IStreamingSessionGraph>();
+        var lease = Substitute.For<IStreamSessionLease>();
+        var descriptor = CreateDescriptor() with { AdapterKind = adapterKind };
+        var device = Substitute.For<IPhysicalTunerDevice>();
+        device.Snapshot.Returns(new PhysicalDeviceSnapshot { Id = descriptor.DeviceId, Kind = adapterKind, Name = "Source", Capacity = descriptor.Capacity });
+        var candidate = new ResolvedStreamingCandidate
+        {
+            PhysicalDevice = device,
+            SourceChannelId = descriptor.AcquisitionKey.ChannelId,
+            Acquisition = descriptor,
+            DiagnosticUri = new("http://source.example/stream"),
+            PhysicalProfile = new()
+        };
+        graph.AcquirePipelineAsync(descriptor, Arg.Any<StreamAcquisitionFactory>(), Arg.Any<IReadOnlyList<StreamTransformStage>>(),
+            TimeSpan.Zero, Arg.Any<CancellationToken>(), true).Returns(lease);
+        var multiplexer = CreateMultiplexer(graph);
+        var token = TestContext.Current.CancellationToken;
+
+        // Act
+        var reserved = await multiplexer.ReserveStartupInputAsync(candidate, TimeSpan.FromSeconds(6), token);
+        await reserved.DisposeAsync();
+
+        // Assert
+        await graph.Received(1).AcquirePipelineAsync(descriptor, candidate.OpenAsync,
+            Arg.Is<IReadOnlyList<StreamTransformStage>>(steps => steps.Count == 0), TimeSpan.Zero, token, true);
+        await lease.Received(1).DisposeAsync();
+    }
+
     /// <summary>Verifies hosted processing inputs request bounded startup protection for both raw and normalized sources.</summary>
     [Theory]
     [InlineData(false)]

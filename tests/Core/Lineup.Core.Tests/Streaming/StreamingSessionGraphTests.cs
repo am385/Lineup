@@ -381,6 +381,143 @@ public sealed class StreamingSessionGraphTests
         }
     }
 
+    /// <summary>Verifies only a new transform takes fresh probe-window media, and stale reservations fall back to the live edge.</summary>
+    [Theory]
+    [InlineData(0, 5, false)]
+    [InlineData(5, 5, true)]
+    [InlineData(5, 6, false)]
+    [InlineData(6, 6, true)]
+    public async Task AcquirePipelineAsync_ReservedInput_UsesOnlyFreshBytesFromSameAcquisition(int seconds, int maximumSeconds, bool stale)
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, clock);
+        var source = new ControlledSourceStream();
+        var reader = new ReadTrackingStream(source);
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", capacity: 1);
+        var token = TestContext.Current.CancellationToken;
+        StreamAcquisitionFactory factory = _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(reader));
+        await using var selected = await graph.AcquireAsync(descriptor, factory, token);
+        await using var startup = new StreamStartupInput(
+            await graph.AcquirePipelineAsync(descriptor, factory, [], TimeSpan.Zero, token, processingInput: true), TimeSpan.FromSeconds(maximumSeconds));
+        source.Write([1, 2]);
+        await reader.WaitForReadCountAsync(2, token);
+        await selected.Stream.ReadExactlyAsync(new byte[2], token);
+        clock.Advance(TimeSpan.FromSeconds(seconds));
+        var stage = new StreamTransformStage(new StreamTransformKey("startup", "test"), new PassthroughTransform()) { StartupInput = startup };
+
+        try
+        {
+            // Act
+            await using var output = await graph.AcquirePipelineAsync(descriptor, factory, [stage], TimeSpan.Zero, token);
+            await startup.DisposeAsync();
+            source.Write([3, 4]);
+            var bytes = new byte[stale ? 2 : 4];
+            await output.Stream.ReadExactlyAsync(bytes, token);
+
+            // Assert
+            Assert.Equal(stale ? [3, 4] : new byte[] { 1, 2, 3, 4 }, bytes);
+            Assert.Null(startup.TryTake());
+            Assert.Single(graph.GetDiagnostics().Nodes, node => node.Kind == "acquisition");
+        }
+        finally
+        {
+            await graph.StopAsync(token);
+        }
+    }
+
+    /// <summary>Verifies alignment skips a bounded prefix without losing media at the join, or starts at the live edge instead.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AcquirePipelineAsync_RequiresSafeAlignmentBeforeReplaying(bool aligned)
+    {
+        // Arrange
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var source = new ControlledSourceStream();
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", capacity: 1);
+        var token = TestContext.Current.CancellationToken;
+        StreamAcquisitionFactory factory = _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(source));
+        await using var selected = await graph.AcquireAsync(descriptor, factory, token);
+        await using var reservation = new StreamStartupInput(
+            await graph.AcquirePipelineAsync(descriptor, factory, [], TimeSpan.Zero, token, processingInput: true), TimeSpan.FromSeconds(5));
+        source.Write([1, 2]);
+        source.Write([3, 4, 5]);
+        await selected.Stream.ReadExactlyAsync(new byte[5], token);
+        var stage = new StreamTransformStage(new StreamTransformKey("startup", "aligned"), new PassthroughTransform())
+        {
+            StartupInput = reservation,
+            StartupAlignment = new(4, bytes => aligned ? bytes.Span.IndexOf((byte)4) : null)
+        };
+
+        try
+        {
+            // Act
+            await using var output = await graph.AcquirePipelineAsync(descriptor, factory, [stage], TimeSpan.Zero, token);
+            source.Write([6, 7]);
+            var bytes = new byte[aligned ? 4 : 2];
+            await output.Stream.ReadExactlyAsync(bytes, token);
+
+            // Assert
+            Assert.Equal(aligned ? [4, 5, 6, 7] : new byte[] { 6, 7 }, bytes);
+        }
+        finally
+        {
+            await graph.StopAsync(token);
+        }
+    }
+
+    /// <summary>Verifies unverified startup is never published and standard discovery starts at the live edge without retuning.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AcquirePipelineAsync_RejectedStartup_UsesSameAcquisitionAtLiveEdge(bool verifiedInput)
+    {
+        // Arrange
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var source = new ControlledSourceStream();
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", capacity: 1);
+        var token = TestContext.Current.CancellationToken;
+        var opens = 0;
+        StreamAcquisitionFactory factory = _ =>
+        {
+            Interlocked.Increment(ref opens);
+            return ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(source));
+        };
+        await using var selected = await graph.AcquireAsync(descriptor, factory, token);
+        await using var reservation = new StreamStartupInput(
+            await graph.AcquirePipelineAsync(descriptor, factory, [], TimeSpan.Zero, token, processingInput: true), TimeSpan.FromSeconds(5));
+        source.Write([1, 2]);
+        await selected.Stream.ReadExactlyAsync(new byte[2], token);
+        var attempt = new RejectingStartupTransform();
+        var standard = new PassthroughTransform();
+        var stage = new StreamTransformStage(new StreamTransformKey("startup", "fallback"), standard)
+        {
+            StartupInput = reservation,
+            StartupAlignment = new(2, _ => verifiedInput ? 0 : null),
+            StartupTransform = attempt
+        };
+
+        try
+        {
+            // Act
+            await using var output = await graph.AcquirePipelineAsync(descriptor, factory, [stage], TimeSpan.Zero, token);
+            source.Write([3, 4]);
+            var bytes = new byte[2];
+            await output.Stream.ReadExactlyAsync(bytes, token);
+
+            // Assert
+            Assert.Equal(verifiedInput ? new byte[] { 1, 2 } : null, attempt.RejectedBytes);
+            Assert.Equal(new byte[] { 3, 4 }, bytes);
+            Assert.Equal(1, opens);
+            Assert.Equal(1, standard.StartCount);
+        }
+        finally
+        {
+            await graph.StopAsync(token);
+        }
+    }
+
     /// <summary>Verifies hosted processing inputs use an absolute startup deadline and retain ordinary viewer and steady-state eviction.</summary>
     [Theory]
     [InlineData(false)]
@@ -579,6 +716,47 @@ public sealed class StreamingSessionGraphTests
         Assert.Equal(16, snapshot.QueuedEntries);
         Assert.Equal(1024 * 1024, snapshot.SubscriberLimit);
         await Assert.ThrowsAsync<IOException>(() => slow.ReadAsync(destination, TestContext.Current.CancellationToken).AsTask());
+    }
+
+    /// <summary>Verifies a startup handoff declines an input with insufficient catch-up headroom before the queue is evicted.</summary>
+    [Fact]
+    public void BufferBudget_StartupHandoff_DeclinesNearlyFullInput()
+    {
+        // Arrange
+        using var budget = new StreamBufferBudget(new() { SubscriberBufferMib = 1, GraphBufferMib = 4 }, new ManualTimeProvider());
+        var reservation = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(35));
+        budget.Publish(new byte[512 * 1024], [reservation]);
+        var maximumAge = TimeSpan.FromSeconds(5);
+        var hadHeadroom = reservation.CanStartFromBuffer(maximumAge);
+
+        // Act
+        budget.Publish([1], [reservation]);
+        var canStart = reservation.CanStartFromBuffer(maximumAge);
+
+        // Assert
+        Assert.True(hadHeadroom);
+        Assert.False(canStart);
+        Assert.Equal(0, budget.Evictions);
+    }
+
+    /// <summary>Verifies an eligible reservation supplies the required unread prefix before fast discovery is enabled.</summary>
+    [Fact]
+    public void BufferBudget_StartupHandoff_RequiresMinimumUnreadBytes()
+    {
+        // Arrange
+        using var budget = new StreamBufferBudget(new() { SubscriberBufferMib = 1, GraphBufferMib = 4 }, new ManualTimeProvider());
+        var reservation = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(35));
+        var maximumAge = TimeSpan.FromSeconds(5);
+        budget.Publish(new byte[511_999], [reservation]);
+
+        // Act
+        var insufficientPrefix = reservation.CanStartFromBuffer(maximumAge, 512_000);
+        budget.Publish([1], [reservation]);
+        var sufficientPrefix = reservation.CanStartFromBuffer(maximumAge, 512_000);
+
+        // Assert
+        Assert.False(insufficientPrefix);
+        Assert.True(sufficientPrefix);
     }
 
     /// <summary>Verifies graph-wide exhaustion evicts the largest backlog rather than rejecting unrelated healthy traffic.</summary>
@@ -2379,6 +2557,21 @@ public sealed class StreamingSessionGraphTests
         {
             Interlocked.Increment(ref _startCount);
             return ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(input) { VideoEncoding = VideoEncoding });
+        }
+    }
+
+    private sealed class RejectingStartupTransform : IStreamStartupTransform
+    {
+        /// <summary>Gets the bytes observed by the rejected startup attempt, or null if it was not run.</summary>
+        public byte[]? RejectedBytes { get; private set; }
+
+        /// <inheritdoc />
+        public async ValueTask<IStreamSourceLease?> TryStartAsync(Stream input, CancellationToken cancellationToken)
+        {
+            var bytes = new byte[2];
+            await input.ReadExactlyAsync(bytes, cancellationToken);
+            RejectedBytes = bytes;
+            return null;
         }
     }
 

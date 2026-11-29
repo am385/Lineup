@@ -266,6 +266,49 @@ internal sealed partial class SweepHarness
                 throw new InvalidOperationException($"Channel {channel.Number} was not present on the Watch page.");
             }
             await Task.Delay(3_000, _cancellation);
+            await channelButton.EvaluateAsync("""
+                button => button.addEventListener('click', () => {
+                    const started = performance.now();
+                    const timing = window.__lineupTuneTiming = { firstMovingFrameMilliseconds: null, method: null };
+                    const attach = () => {
+                        const video = document.querySelector('#cmafVideoPlayer');
+                        if (!video) {
+                            requestAnimationFrame(attach);
+                            return;
+                        }
+                        timing.videoAttachedMilliseconds = performance.now() - started;
+                        let initialTime;
+                        const observe = (now, mediaTime, next) => {
+                            if (initialTime !== undefined && mediaTime > initialTime) {
+                                timing.firstMovingFrameMilliseconds = now - started;
+                            } else {
+                                initialTime ??= mediaTime;
+                                next();
+                            }
+                        };
+                        if (typeof video.requestVideoFrameCallback === 'function') {
+                            timing.method = 'presented-video-frame';
+                            const onFrame = (now, frame) => observe(now, frame.mediaTime, () => video.requestVideoFrameCallback(onFrame));
+                            video.requestVideoFrameCallback(onFrame);
+                        } else {
+                            timing.method = 'decoded-frame-counter';
+                            let decoded = 0;
+                            const onFrame = now => {
+                                const frames = video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.webkitDecodedFrameCount ?? 0;
+                                const next = () => requestAnimationFrame(onFrame);
+                                if (video.readyState >= 2 && frames > decoded) {
+                                    decoded = frames;
+                                    observe(now, video.currentTime, next);
+                                } else {
+                                    next();
+                                }
+                            };
+                            requestAnimationFrame(onFrame);
+                        }
+                    };
+                    requestAnimationFrame(attach);
+                }, { capture: true, once: true })
+                """).WaitAsync(_cancellation);
             startupStartedAtUtc = DateTimeOffset.UtcNow;
             if (_options.WatchSeconds is not null)
             {
@@ -578,6 +621,16 @@ internal sealed partial class SweepHarness
                     await File.WriteAllTextAsync(Path.Combine(attemptRoot, "fragments.json"), JsonSerializer.Serialize(fragments, _json));
                     await File.WriteAllTextAsync(Path.Combine(attemptRoot, "representations.json"), JsonSerializer.Serialize(representations, _json));
                     await File.WriteAllTextAsync(Path.Combine(attemptRoot, "cleanup.json"), JsonSerializer.Serialize(evidence.Cleanup, _json));
+                    try
+                    {
+                        var tuneTiming = await page.EvaluateAsync<JsonElement>("() => window.__lineupTuneTiming ?? null")
+                            .WaitAsync(TimeSpan.FromSeconds(2));
+                        await File.WriteAllTextAsync(Path.Combine(attemptRoot, "tune-timing.json"), JsonSerializer.Serialize(tuneTiming, _json));
+                    }
+                    catch (Exception exception) when (exception is PlaywrightException or TimeoutException)
+                    {
+                        await File.WriteAllTextAsync(Path.Combine(attemptRoot, "tune-timing.json"), JsonSerializer.Serialize(new { error = exception.Message }, _json));
+                    }
                     if (_options.WatchSeconds is not null)
                     {
                         await File.WriteAllTextAsync(Path.Combine(attemptRoot, "channel-window.json"), JsonSerializer.Serialize(new

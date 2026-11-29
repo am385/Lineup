@@ -245,6 +245,7 @@ public class CmafStreamPlannerTests
     [InlineData("audio")]
     [InlineData("hardware")]
     [InlineData("software-quality")]
+    [InlineData("software-cadence")]
     public void CreatePlanKey_DifferentPermittedFallbacks_RemainIsolated(string change)
     {
         // Arrange
@@ -265,12 +266,12 @@ public class CmafStreamPlannerTests
 
         // Act
         var baseline = CmafStreamPlanner.CreatePlanKey(profile, source, selection, request);
-        var changed = CmafStreamPlanner.CreatePlanKey(changedProfile, source, selection, changedRequest);
+        var changed = CmafStreamPlanner.CreatePlanKey(changedProfile, source, selection, changedRequest, preferShortEncodedSegments: change == "software-cadence");
 
         // Assert
         Assert.Equal(
             CmafStreamPlanner.CreateArguments(profile, source, selection, request, "manifest.mpd"),
-            CmafStreamPlanner.CreateArguments(changedProfile, source, selection, changedRequest, "manifest.mpd"));
+            CmafStreamPlanner.CreateArguments(changedProfile, source, selection, changedRequest, "manifest.mpd", preferShortEncodedSegments: change == "software-cadence"));
         Assert.NotEqual(baseline, changed);
     }
 
@@ -413,10 +414,98 @@ public class CmafStreamPlannerTests
         AssertOption(arguments, "-media_seg_name", "chunk-$RepresentationID$-$Number%05d$.m4s");
         AssertOption(arguments, "-analyzeduration", "5000000");
         AssertOption(arguments, "-probesize", "2000000");
+        AssertOption(arguments, "-scan_all_pmts", "0");
         AssertOption(arguments, "-tag:v:0", "avc1");
         Assert.DoesNotContain("-streaming", arguments);
         Assert.DoesNotContain("-ldash", arguments);
         Assert.Equal("manifest.mpd", arguments[^1]);
+    }
+
+    /// <summary>Verifies shorter software-encoded segments retain the same nominal history without changing source-copy cadence.</summary>
+    [Theory]
+    [InlineData(true, HardwareVideoEncoder.Software, "1", "20", "10")]
+    [InlineData(false, HardwareVideoEncoder.Software, "2", "10", "5")]
+    [InlineData(true, HardwareVideoEncoder.Qsv, "2", "10", "5")]
+    public void CreateArguments_DirectSource_ChangesCadenceOnlyWhenSoftwareEncoding(bool encode, HardwareVideoEncoder encoder, string duration, string window, string extra)
+    {
+        // Arrange
+        var source = Source("aac");
+        var selection = WebPlayerTrackPlanner.SelectTracks(source, 1, null);
+        var profile = new VirtualTranscodeProfile { AlwaysTranscodeVideo = encode, HardwareEncoding = new() { Encoder = encoder } };
+        var request = new CmafStreamRequest();
+
+        // Act
+        var arguments = CmafStreamPlanner.CreateArguments(profile, source, selection, request, "manifest.mpd", preferShortEncodedSegments: true);
+
+        // Assert
+        AssertOption(arguments, "-seg_duration", duration);
+        AssertOption(arguments, "-frag_duration", duration);
+        AssertOption(arguments, "-window_size", window);
+        AssertOption(arguments, "-extra_window_size", extra);
+        if (encode && encoder == HardwareVideoEncoder.Software)
+        {
+            AssertOption(arguments, "-force_key_frames:v:0", "expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+1))");
+        }
+
+        else
+        {
+            Assert.DoesNotContain("-force_key_frames:v:0", arguments);
+        }
+    }
+
+    /// <summary>Verifies Link can request shorter copy fragments without affecting encoded video or the presentation history.</summary>
+    [Theory]
+    [InlineData(false, "1", "20")]
+    [InlineData(true, "2", "10")]
+    public void CreateArguments_LinkSource_ChangesCadenceOnlyWhenCopyingVideo(bool encode, string duration, string window)
+    {
+        // Arrange
+        var source = Source("aac");
+        var selection = WebPlayerTrackPlanner.SelectTracks(source, 1, null);
+        var request = new CmafStreamRequest();
+        var profile = new VirtualTranscodeProfile { AlwaysTranscodeVideo = encode };
+
+        // Act
+        var arguments = CmafStreamPlanner.CreateArguments(profile, source, selection, request, "manifest.mpd", preferShortCopiedSegments: true);
+        var standardKey = CmafStreamPlanner.CreatePlanKey(profile, source, selection, request);
+        var linkKey = CmafStreamPlanner.CreatePlanKey(profile, source, selection, request, preferShortCopiedSegments: true);
+
+        // Assert
+        AssertOption(arguments, "-seg_duration", duration);
+        AssertOption(arguments, "-frag_duration", duration);
+        AssertOption(arguments, "-window_size", window);
+        if (encode)
+        {
+            Assert.Equal(standardKey, linkKey);
+        }
+        else
+        {
+            AssertOption(arguments, "-c:v:0", "copy");
+            Assert.DoesNotContain("-force_key_frames:v:0", arguments);
+            Assert.NotEqual(standardKey, linkKey);
+        }
+    }
+
+    /// <summary>Verifies reduced input discovery changes only the initial byte budget and distinguishes the shared startup plan.</summary>
+    [Fact]
+    public void CreatePlanKey_ReducedInputDiscovery_DoesNotShareTheStandardStartupPlan()
+    {
+        // Arrange
+        var source = Source("ac4");
+        var profile = new VirtualTranscodeProfile();
+        var request = new CmafStreamRequest();
+        var selection = WebPlayerTrackPlanner.SelectTracks(source, 1, null);
+
+        // Act
+        var standard = CmafStreamPlanner.CreateArguments(profile, source, selection, request, "manifest.mpd");
+        var reduced = CmafStreamPlanner.CreateArguments(profile, source, selection, request, "manifest.mpd", reducedInputDiscovery: true);
+
+        // Assert
+        AssertOption(standard, "-probesize", "2000000");
+        AssertOption(reduced, "-probesize", "512000");
+        Assert.Equal(standard.Select(argument => argument == "2000000" ? "512000" : argument), reduced);
+        Assert.NotEqual(CmafStreamPlanner.CreatePlanKey(profile, source, selection, request),
+            CmafStreamPlanner.CreatePlanKey(profile, source, selection, request, reducedInputDiscovery: true));
     }
 
     /// <summary>
@@ -543,6 +632,37 @@ public class CmafStreamPlannerTests
         // Assert
         Assert.Equal(CmafPreferredAudio.Source, effective.PreferredAudio);
         Assert.Null(effective.FallbackAudio);
+    }
+
+    /// <summary>
+    /// Verifies Watch can package AAC on the first attempt without treating unknown support as a rejection.
+    /// </summary>
+    [Theory]
+    [InlineData("ac3", null, false, false, "aac", false)]
+    [InlineData("eac3", null, false, false, "aac", false)]
+    [InlineData("ac4", OutputAudioPolicy.Ac3, false, false, "aac", false)]
+    [InlineData("ac3", null, null, false, "ac3", true)]
+    [InlineData("ac3", null, true, false, "ac3", true)]
+    [InlineData("ac3", null, false, true, "ac3", true)]
+    public void CreatePresentationAudioRenditions_BrowserAudioHints_OnlyReplaceRejectedDolbyPlans(
+        string sourceCodec, OutputAudioPolicy? ac4Policy, bool? ac3Support, bool manualOverride, string outputCodec, bool copy)
+    {
+        // Arrange
+        var source = Source(sourceCodec);
+        var audio = source.Tracks[1];
+        var request = new CmafStreamRequest
+        {
+            BrowserAudioSupport = new CmafBrowserAudioSupport(Aac: true, Ac3: ac3Support, Eac3: false),
+            Overrides = new CmafStreamOverrides { Enabled = manualOverride, Audio = CmafPreferredAudio.Source }
+        };
+        var profile = ac4Policy is { } policy ? new VirtualTranscodeProfile { Ac4Audio = policy } : new VirtualTranscodeProfile();
+
+        // Act
+        var rendition = Assert.Single(CmafStreamPlanner.CreatePresentationAudioRenditions(source, audio, request, profile));
+
+        // Assert
+        Assert.Equal(outputCodec, rendition.Plan.Codec);
+        Assert.Equal(copy, rendition.Plan.CopySource);
     }
 
     /// <summary>
@@ -923,18 +1043,21 @@ public class CmafStreamPlannerTests
     /// <summary>
     /// Verifies FFmpeg maps a compatible Dolby source once without an unused fallback encoder.
     /// </summary>
-    [Fact]
-    public void CreateArguments_Ac4Source_MapsOnlySourceAudio()
+    [Theory]
+    [InlineData(null, "0:1")]
+    [InlineData(0x32, "0:a:i:0x32")]
+    public void CreateArguments_Ac4Source_MapsOnlySourceAudio(int? transportStreamId, string expectedMap)
     {
         // Arrange
         var source = Source("ac4");
+        source = source with { Tracks = source.Tracks.Select(track => track.Type == MediaTrackType.Audio ? track with { TransportStreamId = transportStreamId } : track).ToArray() };
         var selection = WebPlayerTrackPlanner.SelectTracks(source, 1, null);
 
         // Act
         var arguments = CmafStreamPlanner.CreateArguments(new VirtualTranscodeProfile(), source, selection, new CmafStreamRequest(), "manifest.mpd");
 
         // Assert
-        Assert.Equal(1, arguments.Select((argument, index) => (argument, index)).Count(item => item.argument == "-map" && arguments[item.index + 1] == "0:1"));
+        Assert.Equal(["0:v:0?", expectedMap], arguments.Where((_, index) => index > 0 && arguments[index - 1] == "-map"));
         AssertOption(arguments, "-c:a:0", "copy");
         AssertOption(arguments, "-metadata:s:a:0", "title=Audio #1 · Source");
         Assert.DoesNotContain("-c:a:1", arguments);

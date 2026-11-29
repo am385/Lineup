@@ -16,6 +16,109 @@ public sealed class FfmpegProcessDiagnosticsCollection;
 [Collection("FFmpeg process diagnostics")]
 public sealed class FfmpegStreamDiagnosticsTests
 {
+    /// <summary>Verifies startup cannot publish before every expected PID has media, and verification never loses the winning prefix.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task BoundedDiscovery_RejectsMissingMediaOrVideoRandomAccess(bool randomAccess, bool hasAudio)
+    {
+        // Arrange
+        var video = CreateStartupPacket(0x100, randomAccess);
+        byte[] transport = hasAudio ? [.. video, .. CreateStartupPacket(0x101, false)] : video;
+        var factory = new TransportFactory(257, HardwareVideoEncoder.Software, false, outputBytes: transport, closeAfterOutput: true);
+        var transform = new FfmpegStreamTransform(["-i", "pipe:0"], factory, NullLogger.Instance, "bounded startup");
+        var token = TestContext.Current.CancellationToken;
+
+        // Act
+        await using var lease = await transform.TryStartMpegTsAsync(Stream.Null, 2, token);
+
+        // Assert
+        if (randomAccess && hasAudio)
+        {
+            Assert.NotNull(lease);
+            var actual = new byte[transport.Length];
+            await lease.Stream.ReadExactlyAsync(actual, token);
+            Assert.Equal(transport, actual);
+        }
+        else
+        {
+            Assert.Null(lease);
+            Assert.True(Assert.Single(factory.ProcessExits).IsCompletedSuccessfully);
+        }
+    }
+
+    /// <summary>Verifies a stalled producer is released at the three-second deadline and caller cancellation does not trigger live-edge fallback.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BoundedDiscovery_DeadlineOrCancellation_ReleasesTheAttemptBeforeReturning(bool cancel)
+    {
+        // Arrange
+        var clock = new ControlledTimeProvider();
+        var factory = new TransportFactory(257, HardwareVideoEncoder.Software, false, waitForInput: true);
+        var transform = new FfmpegStreamTransform(["-i", "pipe:0"], factory, NullLogger.Instance, "bounded startup", timeProvider: clock);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var input = new BlockingInput(release.Task);
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var attempt = transform.TryStartMpegTsAsync(input, 2, caller.Token).AsTask();
+        try
+        {
+            await clock.WaitForTimerAsync(TimeSpan.FromSeconds(3), caller.Token);
+
+            // Act
+            if (cancel)
+            {
+                await caller.CancelAsync();
+            }
+            else
+            {
+                clock.Advance(TimeSpan.FromSeconds(3));
+            }
+
+            // Assert
+            if (cancel)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => attempt);
+            }
+            else
+            {
+                Assert.Null(await attempt);
+            }
+            Assert.True(Assert.Single(factory.ProcessExits).IsCompletedSuccessfully);
+        }
+        finally
+        {
+            await caller.CancelAsync();
+            release.TrySetResult();
+            try
+            {
+                if (await attempt is { } output)
+                {
+                    await output.DisposeAsync();
+                }
+            }
+            catch (OperationCanceledException) when (caller.IsCancellationRequested)
+            {
+            }
+        }
+    }
+
+    private static byte[] CreateStartupPacket(int pid, bool randomAccess)
+    {
+        var packet = new byte[188];
+        packet[0] = 0x47;
+        packet[1] = (byte)(0x40 | pid >> 8);
+        packet[2] = (byte)pid;
+        packet[3] = 0x30;
+        packet[4] = 1;
+        packet[5] = randomAccess ? (byte)0x40 : (byte)0;
+        packet[8] = 1;
+        packet[9] = pid == 0x100 ? (byte)0xe0 : (byte)0xc0;
+        packet[12] = 0x80;
+        return packet;
+    }
+
     /// <summary>Verifies delayed hardware priming remains bounded, preserves caller cancellation and never triggers software fallback.</summary>
     [Theory]
     [InlineData(false, false)]
@@ -414,7 +517,9 @@ public sealed class FfmpegStreamDiagnosticsTests
         }
     }
 
-    private sealed class TransportFactory(int audioPid, HardwareVideoEncoder encoder, bool failHardware, int exitCode = 0, bool waitForInput = false) : IMediaProcessFactory
+    private sealed class TransportFactory(int audioPid, HardwareVideoEncoder encoder, bool failHardware, int exitCode = 0,
+        bool waitForInput = false, byte[]? outputBytes = null, bool closeAfterOutput = false)
+        : IMediaProcessFactory
     {
         /// <summary>Gets original-process exit signals retained after lease disposal.</summary>
         public List<Task> ProcessExits { get; } = [];
@@ -454,9 +559,9 @@ public sealed class FfmpegStreamDiagnosticsTests
             else
             {
                 start.ArgumentList.Add("transport");
-                start.ArgumentList.Add(Convert.ToBase64String(MpegTsAc4SignalingStreamTests.CreateTransport(audioPid)));
+                start.ArgumentList.Add(Convert.ToBase64String(outputBytes ?? MpegTsAc4SignalingStreamTests.CreateTransport(audioPid)));
                 start.ArgumentList.Add(exitCode.ToString(CultureInfo.InvariantCulture));
-                start.ArgumentList.Add(waitForInput ? "prime-input" : exitCode == 0 ? "hold" : "exit");
+                start.ArgumentList.Add(waitForInput ? "prime-input" : exitCode == 0 && !closeAfterOutput ? "hold" : "exit");
             }
             var process = OwnedMediaProcess.Start(start);
             var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

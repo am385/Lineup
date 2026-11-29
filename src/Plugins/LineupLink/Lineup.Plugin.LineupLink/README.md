@@ -24,6 +24,12 @@ For management-hosted Lineup Link outputs, **Require HTTPS** selects which manag
 
 A provider instance can add a **Lineup Link** virtual device and export its published lineup, optional guide, and post-output-transcode MPEG-TS streams through `/api/lineup-link/v2/virtual-devices/{virtualDeviceId}` when management-hosted or the equivalent path on its dedicated listener. A consuming instance imports the generated connection bundle into a **Lineup Link** physical device and may add a separately managed Lineup Link guide source. The virtual output uses Lineup's existing shared acquisition and MPEG-TS transformation graph, so consumers requesting the same effective source and output profile reuse the physical stream, physical normalization, and virtual transform.
 
+When a Link provider already encodes H.264, it schedules a keyframe about once a second. Management-hosted Watch targets one-second fragments when it can copy the incoming H.264 without input normalization. Actual fragment boundaries still depend on the sender's keyframes. Watch still discovers the actual tracks and waits for playable fragments. Link does not enable video encoding just to change keyframe spacing.
+
+Watch and virtual MPEG-TS outputs can reuse recent bytes received during probing, regardless of the input adapter. If the buffer is no longer usable or the output pipeline cannot safely replay it, startup uses the live edge instead.
+
+The Link sender can try a 1 MB FFmpeg input discovery budget when the reserved input contains a complete, stable single-program PAT/PMT that declares exactly the PIDs the sender would map. FFprobe's observed tracks alone are not sufficient: the program map can declare audio whose media arrives later. HEVC also requires the existing IDR join check. Lineup keeps bounded output private until it sees a video random-access packet and media for every mapped track. If the inventory or join cannot be verified, or the bounded attempt fails, the sender uses standard discovery at the live edge without retuning. Hardware encoding and physical normalization retain standard discovery.
+
 An output configured to **Copy** AC-4 retains its compressed audio and MPEG-TS identification even when video is encoded
 or other audio tracks are converted. The shared provider pipeline preserves copied AC-4 packets and repairs their program-map
 registration without a modified FFmpeg binary. The receiving instance still needs an AC-4-capable decoder or an appropriate
