@@ -81,6 +81,7 @@ public partial class Watch : IAsyncDisposable
     private CmafPreferredAudio _preferredAudio = CmafPreferredAudio.Source;
     private CmafPreferredAudio _streamPreferredAudio = CmafPreferredAudio.Source;
     private CmafCompatibilityProfile? _compatibilityProfile;
+    private CmafBrowserAudioSupport? _browserAudioSupport;
     private CmafStreamOverrides _streamOverrides = new();
     private CmafPreferredVideo? _runtimeVideoOverride;
     private CmafPreferredAudio? _runtimeAudioOverride;
@@ -600,6 +601,7 @@ public partial class Watch : IAsyncDisposable
             SubtitlePresentation = _subtitlePresentation,
             EmbeddedCaptions = _subtitleEmbedded,
             CompatibilityProfile = _compatibilityProfile,
+            BrowserAudioSupport = _browserAudioSupport,
             Overrides = _streamOverrides with
             {
                 Video = _runtimeVideoOverride ?? _streamOverrides.Video,
@@ -1007,6 +1009,18 @@ public partial class Watch : IAsyncDisposable
         catch (Exception ex) when (ex is JsonException or JSException or InvalidOperationException or OperationCanceledException)
         {
             Logger.LogWarning(ex, "Unable to restore Watch preferences");
+        }
+
+        if (_compatibilityProfile is null)
+        {
+            try
+            {
+                _browserAudioSupport = await JS.GetCmafTestCapabilitiesAsync<CmafBrowserAudioSupport>();
+            }
+            catch (JSException ex)
+            {
+                Logger.LogWarning(ex, "Unable to read Watch browser audio capabilities");
+            }
         }
     }
 

@@ -244,6 +244,15 @@ dotnet run --project tests\Integration\Lineup.Integration.Streaming.Sweep\Lineup
 This performs one combined decoded-playback and fresh timestamp observation per channel, without caption retries or
 a separate second playback. The fixed watch always runs its complete interval and does not extend after a stall.
 The startup budget includes the CMAF response, player attachment, decoded readiness and instrumentation.
+Each Watch attempt also writes `tune-timing.json`: a browser-clock measurement from the actual
+channel click to the first presented frame with advancing media time, or a separately labeled
+decoded-frame-counter fallback. A missing measurement is not a fast tune. This metric is separate
+from the startup HTTP response and the full readiness budget used by `--watch-seconds`.
+For remote starts, compare `lineup_link_stream_open` on the consumer with
+`lineup_link_broker_open`, `media_probe_metadata`, `acquisition_first_bytes`, and
+`transform_first_bytes` on the origin using the `Lineup` meter. These are local elapsed
+durations, not timestamps to subtract across hosts. On management hosting, the
+`ManagementPlaybackService` Debug logs break down acquisition, probing, and CMAF readiness.
 Browser preparation, bounded evidence capture, safe owned-session cleanup and once-per-matrix compatibility remain
 outside the 30-second tune/watch measurement budget. Cleanup is not shortened or waived.
 `channel-window.json` records the configured tune/watch budgets and measured durations.

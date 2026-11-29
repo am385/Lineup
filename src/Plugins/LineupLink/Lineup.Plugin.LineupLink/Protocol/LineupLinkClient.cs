@@ -113,6 +113,7 @@ public sealed class LineupLinkClient : IDisposable
     public async Task<HttpResponseMessage> OpenStreamAsync(string channelKey, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(channelKey);
+        using var operation = Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Begin("lineup_link_stream_open", cancellationToken: cancellationToken);
         using var request = new HttpRequestMessage(HttpMethod.Get, LineupLinkProtocol.StreamPath(_virtualDeviceId, channelKey));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(LineupLinkProtocol.MpegTsMediaType));
         var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -132,6 +133,7 @@ public sealed class LineupLinkClient : IDisposable
             response.Dispose();
             throw new InvalidDataException("The remote Lineup Link stream returned an invalid session identity.");
         }
+        operation.Succeed();
         return response;
     }
 

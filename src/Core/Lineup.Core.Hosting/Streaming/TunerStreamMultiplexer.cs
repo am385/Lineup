@@ -196,6 +196,13 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
         return new SessionOwnedStream(lease);
     }
 
+    /// <summary>Reserves bounded, contiguous startup input from the selected acquisition without changing its existing subscription.</summary>
+    public async ValueTask<StreamStartupInput> ReserveStartupInputAsync(ResolvedStreamingCandidate candidate, TimeSpan maximumAge, CancellationToken cancellationToken)
+    {
+        var lease = await _graph.AcquirePipelineAsync(candidate.Acquisition, candidate.OpenAsync, [], TimeSpan.Zero, cancellationToken, processingInput: true);
+        return new StreamStartupInput(lease, maximumAge);
+    }
+
     private static StreamAcquisitionCandidateFailure CreateCandidateFailure(ResolvedStreamingCandidate candidate, Exception exception)
     {
         if (exception is PhysicalStreamAcquisitionException physicalFailure)
@@ -267,7 +274,7 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <param name="processingInput">Whether this subscription feeds a processor requiring bounded startup buffering.</param>
     /// <returns>The operation's result.</returns>
-    public async ValueTask<Stream> SubscribeEffectiveAsync(
+    public ValueTask<Stream> SubscribeEffectiveAsync(
         StreamAcquisitionDescriptor descriptor,
         StreamAcquisitionFactory acquisitionFactory,
         string sourceName,
@@ -277,9 +284,47 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
         CancellationToken cancellationToken,
         bool processingInput = false
     )
+        => SubscribeEffectiveCoreAsync(descriptor, acquisitionFactory, sourceName, source, physicalProfile, cancellationToken, processingInput, null);
+
+    /// <summary>Uses the reserved acquisition for a new processor, or subscribes at the live edge if it is unavailable.</summary>
+    public ValueTask<Stream> SubscribeEffectiveFromStartupAsync(
+        ResolvedStreamingCandidate candidate,
+        MediaProbeResult source,
+        StreamStartupInput startupInput,
+        CancellationToken cancellationToken,
+        bool processingInput
+    )
+        => SubscribeEffectiveCoreAsync(candidate.Acquisition, candidate.OpenAsync, candidate.DiagnosticUri.AbsoluteUri, source,
+            candidate.PhysicalProfile, cancellationToken, processingInput, startupInput);
+
+    /// <summary>Claims a raw startup subscription only when it already holds the required unread prefix.</summary>
+    public static Stream? TryClaimRawStartupInput(StreamStartupInput startupInput, int minimumBytes) =>
+        startupInput.TryTake(minimumBytes) is { } reserved ? new SessionOwnedStream(reserved) : null;
+
+    private async ValueTask<Stream> SubscribeEffectiveCoreAsync(
+        StreamAcquisitionDescriptor descriptor,
+        StreamAcquisitionFactory acquisitionFactory,
+        string sourceName,
+        MediaProbeResult source,
+        PhysicalTranscodeProfile physicalProfile,
+        CancellationToken cancellationToken,
+        bool processingInput,
+        StreamStartupInput? startupInput
+    )
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!SourceDeinterlacePlanner.ShouldNormalize(source, physicalProfile))
         {
+            if (processingInput && startupInput is not null)
+            {
+                var reserved = TryClaimRawStartupInput(startupInput, minimumBytes: 0);
+                _logger.LogDebug("Startup input for {SourceName}: reused probe-window input {Reused}", sourceName, reserved is not null);
+                if (reserved is not null)
+                {
+                    return reserved;
+                }
+                await startupInput.DisposeAsync();
+            }
             return await SubscribeAsync(descriptor, acquisitionFactory, cancellationToken, processingInput);
         }
 
@@ -290,8 +335,8 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
             physicalProfile.HardwareEncoding,
             SourceDeinterlacePlanner.CreateArguments(source, physicalProfile with { HardwareEncoding = new() }),
             CreatePhysicalAc4CopyPlan(source, physicalProfile), source);
-        var lease = processingInput
-            ? await _graph.AcquirePipelineAsync(descriptor, acquisitionFactory, [stage], TimeSpan.Zero, cancellationToken, processingInput: true)
+        var lease = processingInput || startupInput is not null
+            ? await _graph.AcquirePipelineAsync(descriptor, acquisitionFactory, [stage with { StartupInput = startupInput }], TimeSpan.Zero, cancellationToken, processingInput)
             : await _graph.AcquireTransformAsync(descriptor, stage.Key, acquisitionFactory, stage.Transform, cancellationToken);
         return new SessionOwnedStream(lease);
     }
@@ -314,7 +359,7 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
     /// <param name="keepWarmPeriod">The keep warm period value.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>The operation's result.</returns>
-    public async ValueTask<Stream> SubscribeMpegTsAsync(
+    public ValueTask<Stream> SubscribeMpegTsAsync(
         StreamAcquisitionDescriptor descriptor,
         StreamAcquisitionFactory acquisitionFactory,
         string sourceName,
@@ -324,6 +369,28 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
         LineupSettings settings,
         TimeSpan keepWarmPeriod,
         CancellationToken cancellationToken
+    )
+        => SubscribeMpegTsCoreAsync(descriptor, acquisitionFactory, sourceName, source, physicalProfile, virtualProfile, keepWarmPeriod, cancellationToken, null);
+
+    /// <summary>Opens virtual MPEG-TS with optional reserved input and low-latency discovery and keyframes for relay output.</summary>
+    public ValueTask<Stream> SubscribeVirtualMpegTsAsync(
+        ResolvedStreamingCandidate candidate, MediaProbeResult source, VirtualTranscodeProfile virtualProfile,
+        TimeSpan keepWarmPeriod, StreamStartupInput? startupInput, CancellationToken cancellationToken, bool preferLowLatencyStartup
+    )
+        => SubscribeMpegTsCoreAsync(candidate.Acquisition, candidate.OpenAsync, candidate.DiagnosticUri.AbsoluteUri, source, candidate.PhysicalProfile,
+            virtualProfile, keepWarmPeriod, cancellationToken, startupInput, preferLowLatencyStartup);
+
+    private async ValueTask<Stream> SubscribeMpegTsCoreAsync(
+        StreamAcquisitionDescriptor descriptor,
+        StreamAcquisitionFactory acquisitionFactory,
+        string sourceName,
+        MediaProbeResult source,
+        PhysicalTranscodeProfile physicalProfile,
+        VirtualTranscodeProfile virtualProfile,
+        TimeSpan keepWarmPeriod,
+        CancellationToken cancellationToken,
+        StreamStartupInput? startupInput,
+        bool preferLowLatencyStartup = false
     )
     {
         var stages = new List<StreamTransformStage>();
@@ -352,14 +419,54 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
             subtitles,
             sourceVideo?.ScanType == VideoScanType.Interlaced,
             sourceVideo?.FrameRate,
-            videoStreamCount).ToList();
+            videoStreamCount,
+            preferShortKeyframeInterval: preferLowLatencyStartup).ToList();
         virtualArguments[virtualArguments.IndexOf("http://lineup.invalid/source")] = "pipe:0";
         var softwareArguments = MpegTsTranscodePlanner.CreateFfmpegArguments(
             new Uri("http://lineup.invalid/source"), sourceVideo?.Codec, audioStreams, virtualProfile with { HardwareEncoding = new() },
-            subtitles, sourceVideo?.ScanType == VideoScanType.Interlaced, sourceVideo?.FrameRate, videoStreamCount).ToList();
+            subtitles, sourceVideo?.ScanType == VideoScanType.Interlaced, sourceVideo?.FrameRate, videoStreamCount, preferShortKeyframeInterval: preferLowLatencyStartup).ToList();
         softwareArguments[softwareArguments.IndexOf("http://lineup.invalid/source")] = "pipe:0";
-        stages.Add(CreateStage("virtual-mpegts", virtualArguments, sourceName, virtualProfile.HardwareEncoding, softwareArguments,
-            MpegTsAc4CopyPlan.Create(audioStreams.Select(track => track.CodecName), virtualProfile.Ac4Audio, videoStreamCount), effectiveSource));
+        var ac4CopyPlan = MpegTsAc4CopyPlan.Create(audioStreams.Select(track => track.CodecName), virtualProfile.Ac4Audio, videoStreamCount);
+        var output = CreateStage("virtual-mpegts", virtualArguments, sourceName, virtualProfile.HardwareEncoding, softwareArguments, ac4CopyPlan, effectiveSource);
+        var hevc = source.Tracks.Any(track => track is { Type: MediaTrackType.Video, Codec: "hevc" });
+        if (preferLowLatencyStartup && startupInput is not null && stages.Count == 0 && virtualArguments.SequenceEqual(softwareArguments) &&
+            MpegTsTranscodePlanner.CreateBoundedDiscoveryPlan(virtualArguments, effectiveSource) is { } startup)
+        {
+            output = output with
+            {
+                StartupTransform = new FfmpegGraphTransform(new FfmpegStreamTransform(
+                    startup.Arguments, _processFactory, _logger, sourceName, ac4CopyPlan: ac4CopyPlan, timeProvider: _timeProvider, source: effectiveSource),
+                    "output", startup.PacketIds.Count),
+                StartupAlignment = new(HevcMpegTsStartup.MaximumPrefixBytes, prefix =>
+                {
+                    if (hevc)
+                    {
+                        var join = sourceVideo?.TransportStreamId is { } videoPid ? HevcMpegTsStartup.FindOffset(prefix, videoPid) : null;
+                        if (join is not { } offset || MpegTsProgramTables.FindMatchingProgramOffset(prefix[offset..], startup.PacketIds) != 0)
+                        {
+                            _logger.LogDebug("Link sender could not verify an HEVC join with the expected program tracks for {SourceName}.", sourceName);
+                            return null;
+                        }
+                        return offset;
+                    }
+                    var programOffset = MpegTsProgramTables.FindMatchingProgramOffset(prefix, startup.PacketIds);
+                    if (programOffset is null)
+                    {
+                        _logger.LogDebug("Link sender could not verify the expected program tracks for {SourceName}.", sourceName);
+                    }
+                    return programOffset;
+                })
+            };
+        }
+        else if (preferLowLatencyStartup && hevc)
+        {
+            startupInput = null;
+        }
+        stages.Add(output);
+        if (startupInput is not null)
+        {
+            stages[0] = stages[0] with { StartupInput = startupInput };
+        }
 
         var lease = await _graph.AcquirePipelineAsync(descriptor, acquisitionFactory, stages, keepWarmPeriod, cancellationToken);
         return new SessionOwnedStream(lease);

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Lineup.Core.Streaming.FFmpeg;
 
 namespace Lineup.Core.Hosting.Streaming;
@@ -66,8 +67,10 @@ public sealed class VirtualMpegTsOutputService : IVirtualMpegTsOutputService
     private async Task<VirtualMpegTsOutput> OpenCoreAsync(VirtualDeviceId virtualDeviceId, string channelNumber, bool applyVirtualProfile, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(channelNumber);
+        var started = Stopwatch.GetTimestamp();
         var route = await _routes.ResolveVirtualAsync(virtualDeviceId, channelNumber.Trim(), cancellationToken)
             ?? throw new KeyNotFoundException($"Channel '{channelNumber}' is not published by the requested virtual device.");
+        var routeResolved = Stopwatch.GetTimestamp();
         var settings = _settings.Settings;
         var protection = ProtectedContentDetector.Detect(route);
         if (protection.IsProtected)
@@ -88,21 +91,37 @@ public sealed class VirtualMpegTsOutputService : IVirtualMpegTsOutputService
         {
             return OpenProtectedSlate(route, channelNumber, cancellationToken);
         }
+        var sourceSelected = Stopwatch.GetTimestamp();
         await using var reservation = selected.Stream;
         using var drainCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var drain = reservation.CopyToAsync(Stream.Null, drainCancellation.Token);
         VirtualMpegTsOutput? openedOutput = null;
         try
         {
+            var multiplexer = _multiplexer as TunerStreamMultiplexer;
+            await using var startupInput = multiplexer is not null && applyVirtualProfile
+                ? await multiplexer.ReserveStartupInputAsync(selected.Candidate, TimeSpan.FromSeconds(5), cancellationToken)
+                : null;
             var source = await ProbeBestEffortAsync(selected.Candidate, cancellationToken);
+            var sourceProbed = Stopwatch.GetTimestamp();
             if (_multiplexer is not IEffectiveTunerStreamMultiplexer effective)
             {
                 throw new InvalidOperationException("The configured stream multiplexer cannot produce virtual MPEG-TS output.");
             }
 
             var physicalSource = effective.GetEffectiveSource(source, selected.Candidate.PhysicalProfile);
-            var output = applyVirtualProfile
-                ? await effective.SubscribeMpegTsAsync(
+            var keepWarm = TimeSpan.FromSeconds(settings.Streaming.KeepWarmPeriodSeconds);
+            var linkOutput = string.Equals(route.VirtualDevice.Adapter.Kind, "lineup-link", StringComparison.OrdinalIgnoreCase);
+            Stream output;
+            // HEVC replay is only attempted by the Link output's IDR-aligned startup path.
+            var replay = linkOutput || !source.Tracks.Any(track => track is { Type: MediaTrackType.Video, Codec: "hevc" }) ? startupInput : null;
+            if (applyVirtualProfile && multiplexer is not null && (replay is not null || linkOutput))
+            {
+                output = await multiplexer.SubscribeVirtualMpegTsAsync(selected.Candidate, source, route.VirtualProfile, keepWarm, replay, cancellationToken, linkOutput);
+            }
+            else if (applyVirtualProfile)
+            {
+                output = await effective.SubscribeMpegTsAsync(
                     selected.Candidate.Acquisition,
                     selected.Candidate.OpenAsync,
                     selected.Candidate.DiagnosticUri.AbsoluteUri,
@@ -110,9 +129,12 @@ public sealed class VirtualMpegTsOutputService : IVirtualMpegTsOutputService
                     selected.Candidate.PhysicalProfile,
                     route.VirtualProfile,
                     settings,
-                    TimeSpan.FromSeconds(settings.Streaming.KeepWarmPeriodSeconds),
-                    cancellationToken)
-                : await effective.SubscribeEffectiveAsync(
+                    keepWarm,
+                    cancellationToken);
+            }
+            else
+            {
+                output = await effective.SubscribeEffectiveAsync(
                     selected.Candidate.Acquisition,
                     selected.Candidate.OpenAsync,
                     selected.Candidate.DiagnosticUri.AbsoluteUri,
@@ -120,7 +142,9 @@ public sealed class VirtualMpegTsOutputService : IVirtualMpegTsOutputService
                     selected.Candidate.PhysicalProfile,
                     settings,
                     cancellationToken);
-            return openedOutput = new VirtualMpegTsOutput(
+            }
+            var producerNodeId = (output as IStreamProducerCorrelation)?.ProducerNodeId;
+            openedOutput = new VirtualMpegTsOutput(
                 output,
                 source,
                 applyVirtualProfile
@@ -132,8 +156,17 @@ public sealed class VirtualMpegTsOutputService : IVirtualMpegTsOutputService
                     PhysicalDeviceId = selected.Candidate.SourceChannelId.PhysicalDeviceId,
                     SourceChannelId = selected.Candidate.SourceChannelId,
                     VirtualDeviceId = route.VirtualDevice.Id,
-                    ProducerNodeId = (output as IStreamProducerCorrelation)?.ProducerNodeId
+                    ProducerNodeId = producerNodeId
                 });
+            _logger.LogDebug(
+                "Subscribed virtual MPEG-TS channel {Channel} on {VirtualDevice} with producer {ProducerNode}; " +
+                "route {RouteMs:F1} ms, source selection {SelectionMs:F1} ms, probe {ProbeMs:F1} ms, pipeline subscription {SubscriptionMs:F1} ms",
+                channelNumber, virtualDeviceId, producerNodeId,
+                Stopwatch.GetElapsedTime(started, routeResolved).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(routeResolved, sourceSelected).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(sourceSelected, sourceProbed).TotalMilliseconds,
+                Stopwatch.GetElapsedTime(sourceProbed).TotalMilliseconds);
+            return openedOutput;
         }
         finally
         {

@@ -9,7 +9,7 @@ Watch, browser compatibility, shared CMAF presentations, captions and output-cop
 
 ## Web Player and Watch
 
-**Watch** at `/watch` creates one two-second fragmented-MP4 presentation and exposes the same initialization and media
+**Watch** at `/watch` creates one fragmented-MP4 presentation and exposes the same initialization and media
 fragments through both a DASH MPD and HLS playlists. With a
 completed browser playback profile, Auto protocol selects a measured protocol and Auto video/audio chooses a measured
 source-copy path first. Without a current profile, Watch uses its configured DASH-first and user-selected behavior. Explicit
@@ -18,7 +18,9 @@ implementation. At App Default quality, eligible H.264 or HEVC source video is c
 Source video is explicitly preferred, without simultaneously encoding H.264. If source video unexpectedly fails in the
 browser, Watch clears the contradicted profile and restarts that browser's stream once with H.264. Explicit H.264 Fallback,
 scaled quality settings, and bitmap subtitle burn-in produce only H.264. Every source audio track produces one copy-first
-or fallback rendition; Lineup does not continuously encode a duplicate fallback beside a supported source. If real
+or fallback rendition; Lineup does not continuously encode a duplicate fallback beside a supported source. Without a measured
+profile, Watch starts with AAC Stereo when the Media Source path used by Shaka advertises AAC-LC support but explicitly
+rejects the planned AC-3 or E-AC-3 format. Unknown support and manual stream audio overrides do not trigger this substitution. If actual
 playback contradicts the saved profile or FFmpeg cannot package a source codec, the session performs one bounded restart
 using the configured fallback. Fallback Audio choices are ordered from highest
 quality/lower browser support to broadest browser support: EAC3 up to 5.1, AC3 up to 5.1, AAC up to 7.1, AAC up to 5.1, and
@@ -27,6 +29,11 @@ E-AC-3 Atmos metadata can be retained only when the Source rendition is copied s
 Dedicated Web Player hosting also retries a recognized source-audio MP4 muxer failure once with fallback audio, within the original
 20-second media-readiness budget. The retry retains the brokered source, clears partial media/caption output, and reports the final audio
 plan; unrelated failures and cancellation do not trigger recovery.
+
+Management-hosted Watch can reuse the direct HDHomeRun acquisition window collected during metadata probing.
+When embedded-caption extraction uses its own process, both inputs still start at the live edge to preserve their timing.
+Direct HDHomeRun video encoded in software uses one-second fragments to start playback sooner. Source copy and hardware
+encoding keep the two-second target. Both cadences keep the same nominal manifest and on-disk retention durations.
 
 The HEVC-to-H.264 topology default applies only when the effective video entering the CMAF output stage is HEVC.
 Progressive H.264, including video already converted by the physical stage, remains copy-first unless another output policy
@@ -51,7 +58,7 @@ this verifies resource readiness, not audible sound, browser decoding, or lip-sy
 Media responses acquire their backing file before returning it, so removal cannot invalidate an already-open response.
 Incomplete DASH publication snapshots return HTTP 425 `media_manifest_not_ready` instead of malformed successful manifests.
 Dedicated-session inactivity uses a monotonic clock and a minimum 30-second lifetime, covering the ten advertised
-two-second segments plus five extra retained segments. This does not retain closed sessions indefinitely or guarantee
+two-second segments plus five extra retained segments, or twice as many one-second segments. This does not retain closed sessions indefinitely or guarantee
 new requests after an explicit stop or terminal producer cleanup.
 
 In both management-hosted and dedicated modes, Watch viewers with identical effective playback requests (apart from client ID), profiles, and exact physical

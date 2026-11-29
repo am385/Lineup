@@ -99,9 +99,17 @@ public sealed record CmafStreamRequest
     public string? ClientId { get; init; }
     /// <summary>Gets the optional completed browser compatibility profile used by Auto policies.</summary>
     public CmafCompatibilityProfile? CompatibilityProfile { get; init; }
+    /// <summary>Gets optional Media Source audio support hints for Watch clients without a measured profile.</summary>
+    public CmafBrowserAudioSupport? BrowserAudioSupport { get; init; }
     /// <summary>Gets optional manual settings applied over the measured compatibility profile.</summary>
     public CmafStreamOverrides Overrides { get; init; } = new();
 }
+
+/// <summary>Reports advertised Media Source support, not proven playback compatibility.</summary>
+/// <param name="Aac">Whether the browser advertises AAC-LC support.</param>
+/// <param name="Ac3">Whether the browser advertises AC-3 support.</param>
+/// <param name="Eac3">Whether the browser advertises E-AC-3 support.</param>
+public sealed record CmafBrowserAudioSupport(bool? Aac, bool? Ac3, bool? Eac3);
 
 /// <summary>Describes a started shared CMAF presentation.</summary>
 /// <param name="SessionId">The stream session identifier.</param>

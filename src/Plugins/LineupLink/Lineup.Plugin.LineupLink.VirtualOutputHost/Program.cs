@@ -151,19 +151,7 @@ app.MapGet($"{deviceRoot}/streams/{{channelKey}}", async (HttpContext context, s
             authenticatedGrant.Id,
             authenticatedGrant.Name,
             channelKey);
-        await using var output = await session.Broker.OpenStreamAsync(new VirtualOutputOpenStreamRequest
-        {
-            Session = sessionContext,
-            RequestId = VirtualOutputStreamRequestId.New(),
-            ChannelKey = channelKey,
-            Client = new VirtualOutputClientContext
-            {
-                Address = context.Connection.RemoteIpAddress?.ToString(),
-                UserAgent = context.Request.Headers.UserAgent.ToString(),
-                AuthenticatedClientId = authenticatedGrant.Id.ToString("D"),
-                AuthenticatedClientName = authenticatedGrant.Name
-            }
-        }, cancellationToken);
+        await using var output = await OpenBrokerStreamAsync();
         context.Response.ContentType = output.Response.ContentType ?? LineupLinkProtocol.MpegTsMediaType;
         if (output.Response.StreamSessionId is { } streamSessionId)
         {
@@ -171,6 +159,26 @@ app.MapGet($"{deviceRoot}/streams/{{channelKey}}", async (HttpContext context, s
         }
         context.Response.Headers.CacheControl = "no-cache, no-store";
         await output.Stream.CopyToAsync(context.Response.Body, cancellationToken);
+
+        async Task<VirtualOutputClientStream> OpenBrokerStreamAsync()
+        {
+            using var operation = Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Begin("lineup_link_broker_open", cancellationToken: cancellationToken);
+            var brokerStream = await session.Broker.OpenStreamAsync(new VirtualOutputOpenStreamRequest
+            {
+                Session = sessionContext,
+                RequestId = VirtualOutputStreamRequestId.New(),
+                ChannelKey = channelKey,
+                Client = new VirtualOutputClientContext
+                {
+                    Address = context.Connection.RemoteIpAddress?.ToString(),
+                    UserAgent = context.Request.Headers.UserAgent.ToString(),
+                    AuthenticatedClientId = authenticatedGrant.Id.ToString("D"),
+                    AuthenticatedClientName = authenticatedGrant.Name
+                }
+            }, cancellationToken);
+            operation.Succeed();
+            return brokerStream;
+        }
     }
     catch (VirtualOutputClientException exception)
     {

@@ -1,4 +1,5 @@
 using Lineup.Core.Streaming.FFmpeg;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -11,7 +12,7 @@ public static class FfmpegStreamingServiceCollectionExtensions
     public static IServiceCollection AddLineupMpegTsStreaming(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.TryAddSingleton(provider => StreamingResourceOptions.Load(provider.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+        services.TryAddSingleton(provider => StreamingResourceOptions.Load(provider.GetService<IConfiguration>()));
         services.AddSingleton<IMediaProbeService, MediaProbeService>();
         services.AddSingleton<IActiveStreamRegistry, ActiveStreamRegistry>();
         services.AddSingleton<ITunerStreamMultiplexer>(provider => new TunerStreamMultiplexer(

@@ -44,6 +44,9 @@ See the [build guide](build/README.md) for local Jellyfin FFmpeg, browser-asset 
 dotnet test Lineup.slnx
 ```
 
+Keep ad hoc test artifacts under the ignored `out/` directory. When running FFmpeg manually, write manifests and
+media fragments to a dedicated directory under `out/`, not the repository root.
+
 Browser regressions use Node.js's built-in test runner, with no npm dependencies:
 
 ```powershell

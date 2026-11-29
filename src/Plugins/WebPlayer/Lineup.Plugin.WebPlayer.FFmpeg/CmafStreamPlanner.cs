@@ -49,6 +49,9 @@ public static class CmafStreamPlanner
     /// <summary>Gets the DASH manifest filename.</summary>
     public const string DashManifestName = "manifest.mpd";
 
+    /// <summary>Initial MPEG-TS discovery budget for a confirmed, buffered HEVC source.</summary>
+    public const int ReducedInputProbeBytes = 512_000;
+
     /// <summary>Gets the HLS master-playlist filename emitted by the DASH muxer.</summary>
     public const string HlsManifestName = "master.m3u8";
 
@@ -373,11 +376,29 @@ public static class CmafStreamPlanner
         foreach (var audio in source.Tracks.Where(track => track.Type == MediaTrackType.Audio).OrderByDescending(track => track.Index == preferredAudio?.Index).ThenBy(track => track.Index))
         {
             var effective = ApplyTopologyProfile(request, profile, source, audio);
+            var fallback = ResolveFallbackAudio(effective);
+            if (!CmafCompatibilityProfilePolicy.IsUsable(effective.CompatibilityProfile) &&
+                !(effective.Overrides.Enabled && (effective.Overrides.Audio.HasValue || effective.Overrides.FallbackAudio.HasValue)) &&
+                effective.BrowserAudioSupport is { Aac: true } support)
+            {
+                var plan = CreateAudioPlan(audio, effective.PreferredAudio, fallback);
+                var supported = plan.Codec.ToLowerInvariant() switch
+                {
+                    "ac3" => support.Ac3,
+                    "eac3" => support.Eac3,
+                    _ => null
+                };
+                if (supported == false)
+                {
+                    effective = effective with { PreferredAudio = CmafPreferredAudio.Fallback };
+                    fallback = CmafFallbackAudio.AacStereo;
+                }
+            }
             renditions.AddRange(CreatePresentationAudioRenditions(
                 source with { Tracks = [audio] },
                 audio,
                 effective.PreferredAudio,
-                ResolveFallbackAudio(effective),
+                fallback,
                 effective.CompatibilityProfile,
                 effective.Overrides.Enabled ? effective.Overrides.FallbackAudio : null,
                 effective.Overrides.Enabled && effective.Overrides.Audio.HasValue));
@@ -527,15 +548,17 @@ public static class CmafStreamPlanner
             .ThenBy(track => track.Index)
             .ToArray();
 
-    /// <summary>Creates FFmpeg arguments for one two-second, windowed DASH muxer presentation with generated HLS playlists.</summary>
-    /// <summary>Creates FFmpeg arguments using the effective topology virtual profile.</summary>
+    /// <summary>Creates FFmpeg arguments for one windowed DASH presentation with generated HLS playlists.</summary>
     public static IReadOnlyList<string> CreateArguments(
         VirtualTranscodeProfile profile,
         MediaProbeResult source,
         WebPlayerTrackSelection selection,
         CmafStreamRequest request,
         string manifestPath,
-        IReadOnlyDictionary<int, string>? webVttPaths = null
+        IReadOnlyDictionary<int, string>? webVttPaths = null,
+        bool preferShortEncodedSegments = false,
+        bool reducedInputDiscovery = false,
+        bool preferShortCopiedSegments = false
     )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(manifestPath);
@@ -547,10 +570,18 @@ public static class CmafStreamPlanner
         profile = profile with { Deinterlace = deinterlaceMode };
         var deinterlace = CmafDeinterlacePlanner.ShouldDeinterlace(sourceVideo, deinterlaceMode);
         var videoPlans = CreateVideoRenditions(sourceVideo, request, burnIn, deinterlaceMode, profile.AlwaysTranscodeVideo);
+        var shortSegments = videoPlans.Count > 0 &&
+            (preferShortCopiedSegments && videoPlans.All(plan => plan.CopySource) ||
+             preferShortEncodedSegments && profile.HardwareEncoding.Encoder == HardwareVideoEncoder.Software && videoPlans.All(plan => !plan.CopySource));
+        var segmentDuration = shortSegments ? 1 : SegmentDurationSeconds;
+        var windowMultiplier = SegmentDurationSeconds / segmentDuration;
+        var durationArgument = segmentDuration.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var probeBytes = reducedInputDiscovery ? ReducedInputProbeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture) : "2000000";
         List<string> arguments =
         [
             "-hide_banner", "-loglevel", "info",
-            "-f", "mpegts", "-analyzeduration", "5000000", "-probesize", "2000000",
+            "-f", "mpegts", "-analyzeduration", "5000000", "-probesize", probeBytes,
+            "-scan_all_pmts", "0",
             "-fflags", "+genpts"
         ];
         if (deinterlace)
@@ -582,11 +613,11 @@ public static class CmafStreamPlanner
 
         for (var index = 0; index < videoPlans.Count; index++)
         {
-            AddVideoArguments(arguments, profile, videoPlans[index], index, request.Quality, burnIn, deinterlace, processing?.GopFrames);
+            AddVideoArguments(arguments, profile, videoPlans[index], index, request.Quality, burnIn, deinterlace, processing?.GopFrames, durationArgument);
         }
         foreach (var rendition in audioRenditions)
         {
-            arguments.AddRange(["-map", $"0:{rendition.Source.Index}"]);
+            arguments.AddRange(["-map", rendition.Source.TransportStreamId is { } pid ? $"0:a:i:0x{pid:x}" : $"0:{rendition.Source.Index}"]);
         }
         for (var index = 0; index < audioRenditions.Count; index++)
         {
@@ -594,10 +625,10 @@ public static class CmafStreamPlanner
         }
         arguments.AddRange([
             "-f", "dash",
-            "-seg_duration", SegmentDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "-frag_duration", SegmentDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "-window_size", ManifestWindowSegments.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            "-extra_window_size", ExtraWindowSegments.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "-seg_duration", durationArgument,
+            "-frag_duration", durationArgument,
+            "-window_size", (ManifestWindowSegments * windowMultiplier).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "-extra_window_size", (ExtraWindowSegments * windowMultiplier).ToString(System.Globalization.CultureInfo.InvariantCulture),
             "-use_template", "1",
             "-use_timeline", "1",
             "-hls_playlist", "1",
@@ -669,13 +700,29 @@ public static class CmafStreamPlanner
     }
 
     /// <summary>Creates a stable identity from shared media metadata and the effective initial and permitted startup-retry plans.</summary>
-    public static string CreatePlanKey(VirtualTranscodeProfile profile, MediaProbeResult source, WebPlayerTrackSelection selection, CmafStreamRequest request, bool extractEmbeddedCaptions = false)
+    public static string CreatePlanKey(
+        VirtualTranscodeProfile profile,
+        MediaProbeResult source,
+        WebPlayerTrackSelection selection,
+        CmafStreamRequest request,
+        bool extractEmbeddedCaptions = false,
+        bool preferShortEncodedSegments = false,
+        bool reducedInputDiscovery = false,
+        bool preferShortCopiedSegments = false
+    )
     {
         var subtitlePaths = GetSelectableSubtitles(source).ToDictionary(
             subtitle => subtitle.Index,
             subtitle => $"captions-{subtitle.Index}.vtt");
-        var arguments = CreateArguments(profile, source, selection, request, DashManifestName, subtitlePaths);
+        IReadOnlyList<string> Plan(VirtualTranscodeProfile output, CmafStreamRequest playback, bool reduced = false) =>
+            CreateArguments(output, source, selection, playback, DashManifestName, subtitlePaths, preferShortEncodedSegments, reduced, preferShortCopiedSegments);
+
+        var arguments = Plan(profile, request, reducedInputDiscovery);
         List<IReadOnlyList<string>> plans = [arguments];
+        if (reducedInputDiscovery)
+        {
+            plans.Add(Plan(profile, request));
+        }
         var audioRetry = request.PreferredAudio is CmafPreferredAudio.Source or CmafPreferredAudio.Auto &&
             CreatePresentationAudioRenditions(source, selection.Audio, request, profile).Any(rendition => rendition.Plan.CopySource);
         var fallbackRequest = request with
@@ -685,17 +732,17 @@ public static class CmafStreamPlanner
         };
         if (audioRetry)
         {
-            plans.Add(CreateArguments(profile, source, selection, fallbackRequest, DashManifestName, subtitlePaths));
+            plans.Add(Plan(profile, fallbackRequest));
         }
         var hardware = profile.HardwareEncoding;
         if (hardware.AllowSoftwareFallback && hardware.Encoder != HardwareVideoEncoder.Software &&
             HardwareVideoEncodingPlanner.GetVideoEncoder(arguments) == HardwareVideoEncodingPlanner.GetEncoderName(hardware.Encoder))
         {
             var software = profile with { HardwareEncoding = new() };
-            plans.Add(CreateArguments(software, source, selection, request, DashManifestName, subtitlePaths));
+            plans.Add(Plan(software, request));
             if (audioRetry)
             {
-                plans.Add(CreateArguments(software, source, selection, fallbackRequest, DashManifestName, subtitlePaths));
+                plans.Add(Plan(software, fallbackRequest));
             }
         }
         var canonical = JsonSerializer.Serialize(new
@@ -875,7 +922,8 @@ public static class CmafStreamPlanner
         WebPlayerQuality quality,
         bool burnIn,
         bool deinterlace,
-        int? qsvGopFrames
+        int? qsvGopFrames,
+        string segmentDuration
     )
     {
         var streamSpecifier = $":v:{outputIndex}";
@@ -911,7 +959,7 @@ public static class CmafStreamPlanner
         if (qsvGopFrames is null)
         {
             // Relative targets avoid DASH skipping cuts at fractional rates; QSV instead schedules keyframes by GOP.
-            arguments.AddRange([$"-force_key_frames{streamSpecifier}", "expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+2))"]);
+            arguments.AddRange([$"-force_key_frames{streamSpecifier}", $"expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+{segmentDuration}))"]);
         }
         arguments.AddRange([$"-metadata:s{streamSpecifier}", $"title={plan.MediaTitle}"]);
         if (burnIn)

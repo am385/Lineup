@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Xunit;
@@ -87,6 +88,74 @@ public sealed class MediaProbeServiceTests
         await graph.Received(1).GetOrRefreshAcquisitionMetadataAsync(Arg.Any<StreamAcquisitionDescriptor>(), Arg.Any<StreamAcquisitionFactory>(), Arg.Any<string>(),
             Arg.Any<Func<Stream, CancellationToken, Task<MediaProbeResult>>>(),
             Arg.Is<AcquisitionMetadataRefreshPolicy<MediaProbeResult>>(policy => !policy.IsReusable(videoOnly)), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Verifies viewers share the standard metadata observation, including tracks absent from reduced discovery.</summary>
+    [Fact]
+    public async Task ProbeAsync_AdvertisedHevc_CachesSecondaryAudioAndSubtitles()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var pipe = new System.IO.Pipelines.Pipe();
+        await using var input = pipe.Reader.AsStream();
+        var source = Substitute.For<IStreamSourceLease>();
+        source.Stream.Returns(input);
+        var descriptor = Descriptor() with { AdapterKind = "hdhomerun" };
+        StreamAcquisitionFactory open = _ => ValueTask.FromResult(source);
+        var hints = new Dictionary<string, string> { ["videoCodec"] = "HEVC", ["audioCodec"] = "AC4" };
+        const string primaryTracks = """
+            {"index":0,"id":"0x31","codec_type":"video","codec_name":"hevc","width":1920,"height":1080,"profile":"Main 10","level":153,"avg_frame_rate":"60/1","closed_captions":1},
+            {"index":1,"id":"0x32","codec_type":"audio","codec_name":"ac4","channels":2,"sample_rate":"48000"}
+            """;
+        const string delayedTracks = """
+            ,{"index":2,"id":"0x33","codec_type":"audio","codec_name":"ac3","channels":2,"sample_rate":"48000"},
+            {"index":3,"id":"0x34","codec_type":"subtitle","codec_name":"dvb_subtitle"}
+            """;
+        const string captionFrame = """
+            {"media_type":"video","stream_index":0,"side_data_list":[{"side_data_type":"ATSC A53 Part 4 Closed Captions"}]}
+            """;
+        var multiplexer = Substitute.For<ITunerStreamMultiplexer>();
+        var processFactory = Substitute.For<IMediaProcessFactory>();
+        processFactory.Start(Arg.Any<MediaProcessRequest>()).Returns(call =>
+        {
+            var request = call.Arg<MediaProcessRequest>();
+            var lateTracks = request.Arguments.Contains("1000000") ? delayedTracks : "";
+            var metadata = $$$"""{"streams":[{{{primaryTracks}}}{{{lateTracks}}}],"frames":[{{{captionFrame}}}],"format":{"format_name":"mpegts"}}""";
+            var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
+            var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "Lineup.TestSupport.FakeFFmpeg", configuration, "Lineup.TestSupport.FakeFFmpeg.dll"));
+            return Process.Start(new ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                ArgumentList = { executable, "probe-json", metadata }
+            }) ?? throw new InvalidOperationException("Unable to start deterministic FFprobe.");
+        });
+        var service = new MediaProbeService(NullLogger<MediaProbeService>.Instance, multiplexer, processFactory, graph);
+        try
+        {
+            await using var viewer = await graph.AcquireAsync(descriptor, open, token);
+
+            // Act
+            var first = await service.ProbeAsync(descriptor, open, "synthetic-source", hints, token);
+            var second = await service.ProbeAsync(descriptor, open, "synthetic-source", hints, token);
+
+            // Assert
+            Assert.Collection(first.Tracks.Where(track => track.Type == MediaTrackType.Audio),
+                track => Assert.Equal(0x32, track.TransportStreamId),
+                track => Assert.Equal(0x33, track.TransportStreamId));
+            Assert.Contains(first.Tracks, track => track is { Type: MediaTrackType.Subtitle, TransportStreamId: 0x34 });
+            Assert.Contains(first.Tracks, track => track.IsEmbeddedClosedCaptions);
+            Assert.Equal(first.Tracks, second.Tracks);
+            processFactory.Received(1).Start(Arg.Any<MediaProcessRequest>());
+        }
+        finally
+        {
+            await graph.StopAsync(CancellationToken.None);
+            await pipe.Writer.CompleteAsync();
+        }
     }
 
     private const string VideoJson = """{"streams":[{"index":0,"codec_type":"video","codec_name":"h264","width":1280,"height":720}]}""";

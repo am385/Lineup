@@ -258,6 +258,7 @@ public class SourceDeinterlacePlannerTests
         // Assert
         AssertOption(arguments, "-analyzeduration", "10000000");
         AssertOption(arguments, "-probesize", "10000000");
+        AssertOption(arguments, "-scan_all_pmts", "0");
         AssertOption(arguments, "-filter:v:0", "bwdif=mode=send_field:parity=auto:deint=interlaced");
         AssertOption(arguments, "-c:v:0", "libx264");
         AssertOption(arguments, "-a53cc:v:0", "1");

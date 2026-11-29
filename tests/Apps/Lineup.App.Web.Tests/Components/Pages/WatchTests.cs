@@ -395,13 +395,14 @@ public partial class WatchTests
     }
 
     /// <summary>
-    /// Verifies Auto mode prefers DASH and provides HLS fallback for the same server session.
+    /// Verifies the first request includes browser audio hints and retains DASH with HLS fallback.
     /// </summary>
     [Fact]
     public async Task DirectRoute_AutoModeStartsSharedDashAndCmafSession()
     {
         // Arrange
-        await using var context = CreateContext();
+        var audioSupport = new CmafBrowserAudioSupport(Aac: true, Ac3: false, Eac3: false);
+        await using var context = CreateContext(browserAudioSupport: audioSupport);
         ConfigureSuccessfulSession(context);
 
         // Act
@@ -419,6 +420,7 @@ public partial class WatchTests
             Assert.Equal("http://localhost:8600/media/start/42.1", startUrl);
             Assert.Equal(CmafPreferredVideo.Source, request.PreferredVideo);
             Assert.Equal(CmafPreferredAudio.Source, request.PreferredAudio);
+            Assert.Equal(audioSupport, request.BrowserAudioSupport);
             var initialize = Assert.Single(context.JSInterop.Invocations, invocation => invocation.Identifier == "initCmafPlayer");
             Assert.Equal("/api/stream/cmaf/session-1/manifest.mpd", initialize.Arguments[1]);
             Assert.Equal("/api/stream/cmaf/session-1/master.m3u8", initialize.Arguments[2]);
@@ -1775,7 +1777,8 @@ public partial class WatchTests
         IPhysicalDeviceStatusService? deviceState = null,
         ILineupSettingsService? settingsService = null,
         IActiveStreamRegistry? registry = null,
-        IStreamingSessionGraph? graph = null
+        IStreamingSessionGraph? graph = null,
+        CmafBrowserAudioSupport? browserAudioSupport = null
     )
     {
         var context = new BunitContext();
@@ -1810,6 +1813,7 @@ public partial class WatchTests
         context.Services.AddScoped<IBrowserDataStore, BrowserDataStore>();
         context.JSInterop.Setup<string?>("localStorage.getItem", PreferencesStorageKey).SetResult(preferencesJson);
         context.JSInterop.Setup<string?>("localStorage.getItem", CmafCompatibilityProfile.StorageKey).SetResult(null);
+        context.JSInterop.Setup<CmafBrowserAudioSupport?>("getCmafTestCapabilities").SetResult(browserAudioSupport);
         context.JSInterop.SetupVoid("localStorage.setItem", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("cancelCmafStart", _ => true).SetVoidResult();
         context.JSInterop.SetupVoid("stopMediaPlayer", _ => true).SetVoidResult();

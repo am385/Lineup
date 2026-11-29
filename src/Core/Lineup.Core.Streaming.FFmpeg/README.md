@@ -31,8 +31,21 @@ within the MPEG-TS 1,021-byte limit, with at most 256 active program maps.
 
 Each new virtual MPEG-TS transform probes its own input, including when source metadata was already cached.
 Like physical normalization, it allows up to 10 seconds of media analysis and 10,000,000 probe bytes.
-Shared subscriptions start at the current producer position, not at a replayed header or keyframe; broadcast program tables
-and codec initialization can recur beyond the former one-second/1,000,000-byte limits. Premature discovery could leave
+Physical normalization, virtual MPEG-TS, and CMAF use `-scan_all_pmts 0` so discovery can finish once program maps
+and codec parameters are known, without reducing the standard limits.
+
+New direct HDHomeRun processors can reuse a bounded window of bytes received during probing, then continue live.
+Unusable buffers fall back to the live edge. Virtual MPEG-TS starts there for HEVC except on the Link sender's
+verified replay path, which requires an IDR join and program tables that match the sender's complete track mapping.
+
+Direct HEVC/AC-4 sources use standard FFprobe metadata discovery before caching tracks. Codec hints and the first
+usable audio track do not establish that the stream has no other tracks.
+Watch can also use a smaller CMAF probe for buffered HEVC video copy without subtitles, for up to six seconds
+and only when at least twelve seconds remain in the startup budget. An attempt that stalls or loses its buffered reader is stopped before
+standard discovery restarts at the live edge; the readiness requirements are unchanged. CMAF maps raw MPEG-TS
+audio by packet ID when available rather than relying on probe stream indexes.
+
+Broadcast program tables and codec initialization can recur beyond the former one-second/1,000,000-byte limits. Premature discovery could leave
 AC-4 with no sample rate/channels and fail MPEG-TS header creation, or leave video parameters unknown.
 These are bounded input-discovery limits, not a fixed sleep or an extension of Lineup Link's acquisition deadline.
 Sparse initialization may increase startup latency; unavailable or malformed initialization can still fail explicitly.

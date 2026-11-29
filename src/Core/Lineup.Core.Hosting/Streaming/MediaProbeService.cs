@@ -1,3 +1,4 @@
+using Lineup.Core.Extensibility.Diagnostics;
 using Lineup.Core.Streaming.FFmpeg;
 
 namespace Lineup.Core.Hosting.Streaming;
@@ -73,6 +74,7 @@ public sealed class MediaProbeService : IMediaProbeService
     )
     {
         ArgumentNullException.ThrowIfNull(sourceMetadata);
+        using var operation = LineupTelemetry.Begin("media_probe_metadata", cancellationToken: cancellationToken);
         if (_streamingGraph is not null)
         {
             if (!MediaProbeResultPolicy.IsDeclaredVideoOnly(sourceMetadata))
@@ -99,6 +101,7 @@ public sealed class MediaProbeService : IMediaProbeService
                         "FFprobe did not discover advertised audio after a bounded refresh for {InputSource}; a later viewer will probe again",
                         sourceName);
                 }
+                operation.Succeed();
                 return MediaProbeResultPolicy.Assess(result, sourceMetadata);
             }
             var declaredVideoOnly = await GetSharedProbeAsync(
@@ -109,6 +112,7 @@ public sealed class MediaProbeService : IMediaProbeService
                     (stream, token) => _probe(sourceName, stream, token),
                     cancellationToken),
                 sourceName);
+            operation.Succeed();
             return MediaProbeResultPolicy.Assess(declaredVideoOnly, sourceMetadata);
         }
         var observation = await ProbeCoreAsync(descriptor, acquisitionFactory, sourceName, cancellationToken);
@@ -118,6 +122,7 @@ public sealed class MediaProbeService : IMediaProbeService
             var refreshed = await ProbeCoreAsync(descriptor, acquisitionFactory, sourceName, cancellationToken);
             observation = MediaProbeResultPolicy.Merge(observation, refreshed);
         }
+        operation.Succeed();
         return MediaProbeResultPolicy.Assess(observation, sourceMetadata);
     }
 
@@ -135,7 +140,8 @@ public sealed class MediaProbeService : IMediaProbeService
         }
     }
 
-    private async Task<MediaProbeResult> ProbeCoreAsync(StreamAcquisitionDescriptor descriptor, StreamAcquisitionFactory acquisitionFactory, string sourceName, CancellationToken cancellationToken)
+    private async Task<MediaProbeResult> ProbeCoreAsync(
+        StreamAcquisitionDescriptor descriptor, StreamAcquisitionFactory acquisitionFactory, string sourceName, CancellationToken cancellationToken)
     {
         await using var input = await _tunerStreamMultiplexer.SubscribeAsync(descriptor, acquisitionFactory, cancellationToken);
         return await _probe(sourceName, input, cancellationToken);

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
@@ -12,7 +13,22 @@ namespace Lineup.Core.Streaming;
 /// </summary>
 /// <param name="Key">Canonical identity for the bytes produced by this stage.</param>
 /// <param name="Transform">Transform factory input used only when the canonical node does not already exist.</param>
-public sealed record StreamTransformStage(StreamTransformKey Key, IStreamTransform Transform);
+public sealed record StreamTransformStage(StreamTransformKey Key, IStreamTransform Transform)
+{
+    /// <summary>Gets optional preflight input for the first stage of a new pipeline, never for a shared stage.</summary>
+    public StreamStartupInput? StartupInput { get; init; }
+
+    /// <summary>Gets an optional validated startup attempt before using the standard transform at the live edge.</summary>
+    public IStreamStartupTransform? StartupTransform { get; init; }
+
+    /// <summary>Gets an optional alignment check required to claim reserved input and run the startup transform, if configured.</summary>
+    public StreamStartupAlignment? StartupAlignment { get; init; }
+}
+
+/// <summary>Locates a safe start within a bounded snapshot of contiguous, reserved input.</summary>
+/// <param name="MaximumBytes">The maximum number of queued bytes to inspect.</param>
+/// <param name="FindOffset">Returns an offset within the snapshot, or null if replay is unsafe.</param>
+public sealed record StreamStartupAlignment(int MaximumBytes, Func<ReadOnlyMemory<byte>, int?> FindOffset);
 
 /// <summary>
 /// Describes one capacity-controlled physical acquisition.
@@ -27,6 +43,10 @@ public sealed record StreamAcquisitionDescriptor(PhysicalDeviceId DeviceId, Phys
 
     /// <summary>Gets the host runtime captured when this route was resolved, without changing the plugin contract.</summary>
     internal IPhysicalTunerDevice? Runtime { get; init; }
+
+    /// <summary>Gets the adapter kind captured when the physical route was resolved.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? AdapterKind { get; init; }
 
     /// <summary>Gets the exact source identity, including tune parameters and the captured adapter generation.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -76,6 +96,15 @@ public interface IStreamTransform
     ValueTask<IStreamSourceLease> StartAsync(Stream input, CancellationToken cancellationToken);
 }
 
+/// <summary>Attempts to start a transform without publishing an incomplete output.</summary>
+public interface IStreamStartupTransform
+{
+    /// <summary>Returns verified output, or null after releasing an unsuccessful attempt so the graph can retry with fresh input.</summary>
+    /// <param name="input">The active input subscription.</param>
+    /// <param name="cancellationToken">Stops startup and its owned processing.</param>
+    ValueTask<IStreamSourceLease?> TryStartAsync(Stream input, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// Owns one consumer subscription to the session graph.
 /// </summary>
@@ -92,6 +121,45 @@ public interface IStreamSessionLease : IAsyncDisposable
 
     /// <summary>Gets the output content type when known.</summary>
     string? ContentType { get; }
+}
+
+/// <summary>Owns an unread acquisition subscription until one processor claims it or startup ends.</summary>
+/// <param name="lease">The graph subscription reserved for startup.</param>
+/// <param name="maximumAge">The exclusive maximum age of the oldest queued bytes at handoff.</param>
+public sealed class StreamStartupInput(IStreamSessionLease lease, TimeSpan maximumAge) : IAsyncDisposable
+{
+    private readonly Lock _gate = new();
+    private IStreamSessionLease? _lease = lease;
+
+    /// <summary>Takes recent input once; otherwise leaves it for disposal.</summary>
+    public IStreamSessionLease? TryTake(int minimumBytes = 0) => TryTake(null, minimumBytes);
+
+    /// <summary>Takes recent input only from the exact parent node when one is specified.</summary>
+    internal IStreamSessionLease? TryTake(object? parent, int minimumBytes = 0, StreamStartupAlignment? alignment = null)
+    {
+        lock (_gate)
+        {
+            if (_lease is not { } lease || !StreamingSessionGraph.CanStartFromBuffer(lease, parent, maximumAge, minimumBytes) ||
+                alignment is not null && !StreamingSessionGraph.TryAlignStartupInput(lease, alignment, maximumAge))
+            {
+                return null;
+            }
+            _lease = null;
+            return lease;
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        IStreamSessionLease? input;
+        lock (_gate)
+        {
+            input = _lease;
+            _lease = null;
+        }
+        return input?.DisposeAsync() ?? ValueTask.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -380,7 +448,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                         break;
                     }
                     var transformKey = new TransformNodeKey(key, stage.Key);
-                    node = GetOrCreateTransformNode(node, transformKey, stage.Transform);
+                    node = GetOrCreateTransformNode(node, transformKey, stage, key is AcquisitionNodeKey ? stage.StartupInput : null);
                     key = transformKey;
                 }
                 if (cleanup is null && !node.TrySubscribe(keepWarmPeriod, out createdLease, processingInput ? _processingStartupGrace : TimeSpan.Zero))
@@ -751,7 +819,15 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 _mediaWork));
     }
 
-    private SharedNode GetOrCreateTransformNode(SharedNode parent, TransformNodeKey key, IStreamTransform transform)
+    /// <summary>Checks that the graph-owned lease can still be transferred to a processor.</summary>
+    internal static bool CanStartFromBuffer(IStreamSessionLease lease, object? parent, TimeSpan maximumAge, int minimumBytes) =>
+        lease is SessionLease session && (parent is null || ReferenceEquals(session.Parent, parent)) && session.CanStartFromBuffer(maximumAge, minimumBytes);
+
+    /// <summary>Aligns an unclaimed graph reservation without waiting for any additional input.</summary>
+    internal static bool TryAlignStartupInput(IStreamSessionLease lease, StreamStartupAlignment alignment, TimeSpan maximumAge) =>
+        lease is SessionLease session && session.TryAlignStartupInput(alignment, maximumAge);
+
+    private SharedNode GetOrCreateTransformNode(SharedNode parent, TransformNodeKey key, StreamTransformStage stage, StreamStartupInput? startupInput)
     {
         return _transforms.GetOrAdd(
             key,
@@ -760,15 +836,35 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 key,
                 async lifetime =>
                 {
-                    var input = await SubscribeNodeAsync(parent, lifetime, _processingStartupGrace);
+                    var reserved = startupInput?.TryTake(parent, alignment: stage.StartupAlignment);
+                    if (startupInput is not null)
+                    {
+                        _logger.LogDebug("Startup input for {TransformStage}: reused probe-window input {Reused}", key.Transform.Stage, reserved is not null);
+                    }
+                    IStreamSessionLease? input = reserved ?? await SubscribeNodeAsync(parent, lifetime, _processingStartupGrace);
                     try
                     {
-                        var output = await transform.StartAsync(input.Stream, lifetime);
+                        if (stage.StartupTransform is { } startup && (stage.StartupAlignment is null || reserved is not null))
+                        {
+                            var started = await startup.TryStartAsync(input.Stream, lifetime);
+                            if (started is not null)
+                            {
+                                return new CompositeSourceLease(started, input);
+                            }
+                            var rejected = input;
+                            input = null;
+                            await rejected.DisposeAsync();
+                            input = await SubscribeNodeAsync(parent, lifetime, _processingStartupGrace);
+                        }
+                        var output = await stage.Transform.StartAsync(input.Stream, lifetime);
                         return new CompositeSourceLease(output, input);
                     }
                     catch
                     {
-                        await input.DisposeAsync();
+                        if (input is not null)
+                        {
+                            await input.DisposeAsync();
+                        }
                         throw;
                     }
                 },
@@ -979,7 +1075,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 _subscribers.Add(id, new Subscriber(subscription, keepWarmPeriod));
                 _totalSubscriptions++;
                 _runTask ??= Task.Run(RunAsync);
-                lease = new SessionLease(_key.NodeId, subscription, () => RemoveSubscriberAsync(id));
+                lease = new SessionLease(this, _key.NodeId, subscription, () => RemoveSubscriberAsync(id));
             }
             return true;
         }
@@ -1049,6 +1145,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         private async Task RunAsync()
         {
             using var operation = Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Begin("producer", _traceParent, _lifetimeToken);
+            var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
             Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Producers.Add(1);
             Exception? failure = null;
             try
@@ -1063,6 +1160,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 }
                 _started.TrySetResult();
                 var buffer = new byte[BufferSize];
+                var observedBytes = false;
                 while (!_lifetime.IsCancellationRequested)
                 {
                     var count = await source.Stream.ReadAsync(buffer, _lifetime.Token);
@@ -1074,6 +1172,15 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                             _logger.LogWarning("Shared {StreamKind} producer {ProducerNodeId} ended: source_eof. Clients must reconnect; no source is spliced into this stream.", _kind, _key.NodeId);
                         }
                         break;
+                    }
+                    if (!observedBytes)
+                    {
+                        observedBytes = true;
+                        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt);
+                        var stage = _kind == "acquisition" ? "acquisition_first_bytes" : "transform_first_bytes";
+                        Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Record(stage, "success", elapsed);
+                        _logger.LogDebug("Shared {StreamKind} producer {ProducerNodeId} supplied first bytes after {ElapsedMs:F0} ms.",
+                            _kind, _key.NodeId, elapsed.TotalMilliseconds);
                     }
                     if (count == buffer.Length)
                     {
@@ -1237,15 +1344,20 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         private readonly SubscriptionStream _stream;
 
         /// <summary>Initializes the session lease.</summary>
+        /// <param name="parent">Exact shared node generation serving the lease.</param>
         /// <param name="producerNodeId">The producer node ID value.</param>
         /// <param name="reader">The reader value.</param>
         /// <param name="unsubscribe">The unsubscribe value.</param>
-        public SessionLease(string producerNodeId, StreamBufferBudget.Subscription reader, Func<ValueTask> unsubscribe)
+        public SessionLease(SharedNode parent, string producerNodeId, StreamBufferBudget.Subscription reader, Func<ValueTask> unsubscribe)
         {
+            Parent = parent;
             SessionId = StreamSessionId.New();
             ProducerNodeId = producerNodeId;
             _stream = new SubscriptionStream(reader, unsubscribe);
         }
+
+        /// <summary>Gets the exact shared node generation serving the lease.</summary>
+        public SharedNode Parent { get; }
 
         /// <summary>Gets the session ID.</summary>
         public StreamSessionId SessionId { get; }
@@ -1258,6 +1370,12 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
 
         /// <summary>Gets the content type.</summary>
         public string? ContentType => null;
+
+        /// <summary>Checks whether the subscription can still be transferred as startup input.</summary>
+        public bool CanStartFromBuffer(TimeSpan maximumAge, int minimumBytes) => _stream.CanStartFromBuffer(maximumAge, minimumBytes);
+
+        /// <summary>Aligns the reserved reader to a verified offset, keeping subsequent input contiguous.</summary>
+        public bool TryAlignStartupInput(StreamStartupAlignment alignment, TimeSpan maximumAge) => _stream.TryAlignStartupInput(alignment, maximumAge);
 
         /// <inheritdoc />
         public ValueTask DisposeAsync() => _stream.DisposeAsync();
@@ -1354,6 +1472,26 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         {
             _reader = reader;
             _unsubscribe = unsubscribe;
+        }
+
+        /// <summary>Checks whether the subscription still has usable startup input.</summary>
+        public bool CanStartFromBuffer(TimeSpan maximumAge, int minimumBytes) => _unsubscribe is not null && _reader.CanStartFromBuffer(maximumAge, minimumBytes);
+
+        /// <summary>Checks an exclusively reserved reader before discarding bytes outside its verified prefix.</summary>
+        public bool TryAlignStartupInput(StreamStartupAlignment alignment, TimeSpan maximumAge)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(alignment.MaximumBytes);
+            var buffer = ArrayPool<byte>.Shared.Rent(alignment.MaximumBytes);
+            try
+            {
+                var count = _reader.CopyStartupPrefix(buffer.AsSpan(0, alignment.MaximumBytes), maximumAge);
+                return count > 0 && alignment.FindOffset(buffer.AsMemory(0, count)) is { } offset &&
+                    (uint)offset < (uint)count && _reader.TryAlignStartupPrefix(offset, maximumAge);
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         /// <inheritdoc />

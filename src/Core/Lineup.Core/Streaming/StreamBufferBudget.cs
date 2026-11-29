@@ -187,7 +187,7 @@ internal sealed class StreamBufferBudget : IDisposable
         var snapshot = new Eviction(code, subscription.Bytes, subscription.Queue.Count, age, _retainedBytes, _subscriberLimit, _graphLimit, _maximumAge, subscription.StartupGrace, startupAge);
         _evictions++;
         _bufferEvictions.Add(1, new KeyValuePair<string, object?>("reason", code));
-        Complete(subscription, new IOException(reason), discard: true);
+        Complete(subscription, new StreamSubscriptionEvictedException(reason), discard: true);
         ThreadPool.QueueUserWorkItem(_ => subscription.Evicted(snapshot));
     }
 
@@ -272,6 +272,65 @@ internal sealed class StreamBufferBudget : IDisposable
                      subscription.Queue.Count > 0 && RemainingAgeBudget(subscription) <= TimeSpan.Zero).ToArray())
         {
             Evict(subscription, "The consumer exceeded its shared-stream media age budget.", "age");
+        }
+    }
+
+    private bool CanStartFromBuffer(Subscription subscription, TimeSpan maximumAge, int minimumBytes)
+    {
+        lock (_gate)
+        {
+            return HasStartupWindow(subscription, maximumAge, minimumBytes);
+        }
+    }
+
+    private bool HasStartupWindow(Subscription subscription, TimeSpan maximumAge, int minimumBytes) =>
+        !subscription.Completed && subscription.Bytes >= minimumBytes && subscription.Bytes <= _subscriberLimit / 2 &&
+        (!subscription.Queue.TryPeek(out var cursor) || _clock.GetElapsedTime(cursor.Chunk.Timestamp) < maximumAge);
+
+    private int CopyStartupPrefix(Subscription subscription, Span<byte> destination, TimeSpan maximumAge)
+    {
+        lock (_gate)
+        {
+            if (!HasStartupWindow(subscription, maximumAge, minimumBytes: 1))
+            {
+                return 0;
+            }
+            var written = 0;
+            foreach (var cursor in subscription.Queue)
+            {
+                var count = Math.Min(destination.Length - written, cursor.Chunk.Payload.Length - cursor.Offset);
+                cursor.Chunk.Payload.AsSpan(cursor.Offset, count).CopyTo(destination[written..]);
+                written += count;
+                if (written == destination.Length)
+                {
+                    break;
+                }
+            }
+            return written;
+        }
+    }
+
+    private bool TryAlignStartupPrefix(Subscription subscription, int skip, TimeSpan maximumAge)
+    {
+        lock (_gate)
+        {
+            if (!HasStartupWindow(subscription, maximumAge, skip + 1))
+            {
+                return false;
+            }
+            while (skip > 0 && subscription.Queue.TryPeek(out var cursor))
+            {
+                var count = Math.Min(skip, cursor.Chunk.Payload.Length - cursor.Offset);
+                cursor.Offset += count;
+                skip -= count;
+                if (cursor.Offset == cursor.Chunk.Payload.Length)
+                {
+                    subscription.Queue.Dequeue();
+                    Release(subscription, cursor.Chunk);
+                }
+            }
+            ScheduleExpiration();
+            return true;
         }
     }
 
@@ -365,6 +424,15 @@ internal sealed class StreamBufferBudget : IDisposable
 
         /// <summary>Reads queued bytes within the graph budget.</summary>
         internal ValueTask<int> ReadAsync(Memory<byte> destination, CancellationToken cancellationToken) => owner.ReadAsync(this, destination, cancellationToken);
+
+        /// <summary>Checks that queued input is recent and leaves byte headroom for the processor to catch up.</summary>
+        internal bool CanStartFromBuffer(TimeSpan maximumAge, int minimumBytes = 0) => owner.CanStartFromBuffer(this, maximumAge, minimumBytes);
+
+        /// <summary>Copies only already-buffered input, without consuming it or waiting for the producer.</summary>
+        internal int CopyStartupPrefix(Span<byte> destination, TimeSpan maximumAge) => owner.CopyStartupPrefix(this, destination, maximumAge);
+
+        /// <summary>Discards bytes preceding a verified start on a still-fresh, exclusively reserved reader.</summary>
+        internal bool TryAlignStartupPrefix(int skip, TimeSpan maximumAge) => owner.TryAlignStartupPrefix(this, skip, maximumAge);
 
         /// <summary>Releases queued payload when its stream owner is disposed.</summary>
         internal void Close() => owner.Complete(this, discard: true);

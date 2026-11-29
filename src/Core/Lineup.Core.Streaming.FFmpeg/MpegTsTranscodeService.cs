@@ -38,6 +38,64 @@ public sealed class MpegTsTranscodeException : Exception
 /// </summary>
 public static class MpegTsTranscodePlanner
 {
+    /// <summary>Creates candidate maps and PIDs that must be validated against the input program before reduced discovery.</summary>
+    public static (IReadOnlyList<string> Arguments, IReadOnlySet<int> PacketIds)? CreateBoundedDiscoveryPlan(IReadOnlyList<string> standardArguments, MediaProbeResult source)
+    {
+        var video = source.Tracks.Where(track => track.Type == MediaTrackType.Video).ToArray();
+        var audio = source.Tracks.Where(track => track.Type == MediaTrackType.Audio).ToArray();
+        var subtitles = source.Tracks.Where(track => track.Type == MediaTrackType.Subtitle && !track.IsEmbeddedClosedCaptions &&
+            SubtitleCapabilityPolicy.CanCopyToMpegTs(track.Codec)).ToArray();
+        if (video is not [{ Width: > 0, Height: > 0, FrameRate.IsUsable: true }] ||
+            source.AudioDiscovery != (audio.Length > 0 ? AudioDiscoveryStatus.Detected : AudioDiscoveryStatus.DeclaredAbsent) ||
+            audio.Any(track => track is not { Channels: > 0, SampleRate: > 0 }) ||
+            source.Tracks.Any(track => string.IsNullOrWhiteSpace(track.Codec) || track.Codec == "unknown"))
+        {
+            return null;
+        }
+
+        var mapped = video.Concat(audio).Concat(subtitles).ToArray();
+        var packetIds = new HashSet<int>();
+        if (mapped.Any(track => track.TransportStreamId is not (>= 0x20 and < 0x1fff) || !packetIds.Add(track.TransportStreamId.Value)) ||
+            mapped.Length >= 0xf00)
+        {
+            return null;
+        }
+
+        var arguments = new List<string>(standardArguments.Count);
+        for (var index = 0; index < standardArguments.Count; index++)
+        {
+            var argument = standardArguments[index];
+            switch (argument)
+            {
+                case "-probesize":
+                    arguments.AddRange([argument, "1000000"]);
+                    index++;
+                    break;
+                case "-map":
+                    index++;
+                    break;
+                case "-map_metadata":
+                    AddRequiredTrackMaps(arguments, video, "v");
+                    AddRequiredTrackMaps(arguments, audio, "a");
+                    AddRequiredTrackMaps(arguments, subtitles, "s");
+                    arguments.Add(argument);
+                    break;
+                default:
+                    arguments.Add(argument);
+                    break;
+            }
+        }
+        return (arguments, packetIds);
+    }
+
+    private static void AddRequiredTrackMaps(List<string> arguments, IEnumerable<MediaTrackMetadata> tracks, string type)
+    {
+        foreach (var track in tracks)
+        {
+            arguments.AddRange(["-map", $"0:{type}:i:0x{track.TransportStreamId:x}"]);
+        }
+    }
+
     /// <summary>
     /// Creates FFmpeg arguments that copy video and apply per-track audio codec decisions.
     /// </summary>
@@ -49,6 +107,7 @@ public static class MpegTsTranscodePlanner
     /// <param name="sourceVideoIsInterlaced">Whether the effective source video is confirmed interlaced.</param>
     /// <param name="sourceVideoFrameRate">The effective source frame rate before any virtual deinterlacing.</param>
     /// <param name="sourceVideoStreamCount">The number of mapped video streams; defaults to one when a video codec is supplied, otherwise zero.</param>
+    /// <param name="preferShortKeyframeInterval">Whether to make already-encoded output easier to segment on a remote consumer.</param>
     /// <returns>The FFmpeg argument list.</returns>
     public static IReadOnlyList<string> CreateFfmpegArguments(
         Uri inputUri,
@@ -58,7 +117,8 @@ public static class MpegTsTranscodePlanner
         IReadOnlyList<MediaTrackMetadata>? subtitleStreams = null,
         bool sourceVideoIsInterlaced = false,
         MediaFrameRate? sourceVideoFrameRate = null,
-        int? sourceVideoStreamCount = null
+        int? sourceVideoStreamCount = null,
+        bool preferShortKeyframeInterval = false
     )
         => CreateFfmpegArgumentsCore(
             inputUri,
@@ -69,6 +129,7 @@ public static class MpegTsTranscodePlanner
             sourceVideoIsInterlaced,
             sourceVideoFrameRate,
             sourceVideoStreamCount ?? (sourceVideoCodec is null ? 0 : 1),
+            preferShortKeyframeInterval,
             codec => ResolveAudioCodec(codec, profile));
 
     private static IReadOnlyList<string> CreateFfmpegArgumentsCore(
@@ -80,6 +141,7 @@ public static class MpegTsTranscodePlanner
         bool sourceVideoIsInterlaced,
         MediaFrameRate? sourceVideoFrameRate,
         int sourceVideoStreamCount,
+        bool preferShortKeyframeInterval,
         Func<string, string> resolveAudioCodec
     )
     {
@@ -89,6 +151,7 @@ public static class MpegTsTranscodePlanner
             "-loglevel", "warning",
             "-analyzeduration", "10000000",
             "-probesize", "10000000",
+            "-scan_all_pmts", "0",
             "-fflags", "+genpts",
             "-i", inputUri.AbsoluteUri,
             "-map", "0:v?",
@@ -135,6 +198,10 @@ public static class MpegTsTranscodePlanner
                 "-keyint_min:v:0", "60",
                 "-sc_threshold:v:0", "0"
             ]);
+            if (preferShortKeyframeInterval)
+            {
+                arguments.AddRange(["-force_key_frames:v:0", "expr:gte(t,n_forced*1)"]);
+            }
             if (profile.AlwaysTranscodeVideo)
             {
                 for (var videoIndex = 1; videoIndex < sourceVideoStreamCount; videoIndex++)

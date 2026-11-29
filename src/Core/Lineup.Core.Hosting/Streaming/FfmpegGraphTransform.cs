@@ -3,15 +3,22 @@ using Lineup.Core.Streaming.FFmpeg;
 namespace Lineup.Core.Hosting.Streaming;
 
 /// <summary>Adapts a portable FFmpeg process output to the trusted streaming graph's ownership boundary.</summary>
-internal sealed class FfmpegGraphTransform(FfmpegStreamTransform transform, string resourceRole = "media") : IStreamTransform
+internal sealed class FfmpegGraphTransform(FfmpegStreamTransform transform, string resourceRole = "media", int startupTrackCount = 0)
+    : IStreamTransform, IStreamStartupTransform
 {
     /// <summary>Starts the FFmpeg graph transform asynchronously.</summary>
     /// <param name="input">The input value.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>The operation's result.</returns>
-    public async ValueTask<IStreamSourceLease> StartAsync(Stream input, CancellationToken cancellationToken)
+    public async ValueTask<IStreamSourceLease> StartAsync(Stream input, CancellationToken cancellationToken) =>
+        Wrap(await transform.StartAsync(input, cancellationToken));
+
+    /// <inheritdoc />
+    public async ValueTask<IStreamSourceLease?> TryStartAsync(Stream input, CancellationToken cancellationToken) =>
+        await transform.TryStartMpegTsAsync(input, startupTrackCount, cancellationToken) is { } output ? Wrap(output) : null;
+
+    private GraphOutputLease Wrap(IMediaStreamLease output)
     {
-        var output = await transform.StartAsync(input, cancellationToken);
         foreach (var id in output.ResourceIds)
         {
             ProcessResourceRegistry.Local.SetRole(id, resourceRole);
