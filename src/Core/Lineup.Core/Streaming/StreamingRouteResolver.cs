@@ -72,9 +72,17 @@ public sealed record ResolvedStreamingCandidate
     /// <summary>Gets normalized provider metadata for the selected physical source channel.</summary>
     public IReadOnlyDictionary<string, string> SourceMetadata { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>Gets an authoritative composition lookup failure, surfaced when this candidate is tried rather than disabling healthy failover candidates.</summary>
+    internal PhysicalStreamAcquisitionException? ResolutionFailure { get; init; }
+
     /// <summary>Opens this exact physical source; Core owns its capacity lease.</summary>
     public async ValueTask<IStreamSourceLease> OpenAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (ResolutionFailure is { } failure)
+        {
+            throw failure;
+        }
         var lease = await PhysicalDevice.OpenStreamAsync(new PhysicalStreamRequest { ChannelId = SourceChannelId }, cancellationToken);
         return new PhysicalSourceLease(lease);
     }
@@ -86,6 +94,15 @@ public sealed record ResolvedStreamingCandidate
 
         /// <summary>Gets the content type.</summary>
         public string? ContentType => lease.ContentType;
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> ResourceIds => lease.ResourceIds;
+
+        /// <inheritdoc />
+        public VideoEncodingSnapshot? VideoEncoding => lease.VideoEncoding;
+
+        /// <inheritdoc />
+        public StreamProcessingSnapshot? Processing => lease.Processing;
 
         /// <inheritdoc />
         public ValueTask DisposeAsync() => lease.DisposeAsync();
@@ -220,30 +237,52 @@ public sealed class StreamingRouteResolver : IStreamingRouteResolver
         var diagnosticUri = CreateDiagnosticUri(physicalDevice, sourceId.ProviderKey);
         var definitions = configuration.PhysicalDevices.ToDictionary(device => device.Id);
         var sourceMetadata = identities.ToDictionary(identity => identity.Source.Id, identity => identity.Source.Metadata);
-        var candidates = availableSources
-            .Select(candidate =>
+        var candidates = new List<ResolvedStreamingCandidate>();
+        foreach (var candidate in availableSources)
+        {
+            var device = liveDevices[candidate.PhysicalDeviceId];
+            var definition = definitions[candidate.PhysicalDeviceId];
+            var candidateRequest = new PhysicalStreamRequest { ChannelId = candidate };
+            var profile = definition.TranscodeOverrides.Apply(configuration.PhysicalDefaults);
+            PhysicalStreamComposition? composition = null;
+            PhysicalStreamAcquisitionException? resolutionFailure = null;
+            try
             {
-                var device = liveDevices[candidate.PhysicalDeviceId];
-                var definition = definitions[candidate.PhysicalDeviceId];
-                var candidateRequest = new PhysicalStreamRequest { ChannelId = candidate };
-                return new ResolvedStreamingCandidate
+                if (device is IPhysicalStreamCompositionCapability capability)
                 {
-                    PhysicalDevice = device,
-                    SourceChannelId = candidate,
-                    DiagnosticUri = CreateDiagnosticUri(device, candidate.ProviderKey),
-                    SourceMetadata = sourceMetadata[candidate],
-                    Acquisition = new StreamAcquisitionDescriptor(
-                        candidate.PhysicalDeviceId,
-                        PhysicalAcquisitionKey.Create(candidateRequest),
-                        device.Snapshot.Capacity)
-                    {
-                        Runtime = device,
-                        AdapterKind = device.Snapshot.Kind
-                    },
-                    PhysicalProfile = definition.TranscodeOverrides.Apply(configuration.PhysicalDefaults)
-                };
-            })
-            .ToArray();
+                    composition = await capability.ResolveCompositionAsync(candidateRequest, cancellationToken);
+                }
+            }
+            catch (PhysicalStreamAcquisitionException exception)
+            {
+                resolutionFailure = exception;
+            }
+            var key = PhysicalAcquisitionKey.Create(candidateRequest);
+            if (composition is not null)
+            {
+                key = key with { TuneKey = $"composition={composition.Revision}&encoding={System.Text.Json.JsonSerializer.Serialize(profile.HardwareEncoding)}" };
+            }
+            candidates.Add(new ResolvedStreamingCandidate
+            {
+                PhysicalDevice = device,
+                SourceChannelId = candidate,
+                DiagnosticUri = CreateDiagnosticUri(device, candidate.ProviderKey),
+                SourceMetadata = sourceMetadata[candidate],
+                ResolutionFailure = resolutionFailure,
+                Acquisition = new StreamAcquisitionDescriptor(
+                    candidate.PhysicalDeviceId,
+                    key,
+                    device.Snapshot.Capacity,
+                    EnforceCapacity: resolutionFailure is null)
+                {
+                    Runtime = device,
+                    AdapterKind = device.Snapshot.Kind,
+                    Composition = composition,
+                    CompositionEncoding = profile.HardwareEncoding
+                },
+                PhysicalProfile = profile
+            });
+        }
         if (!ReferenceEquals(configuration, _settings.Settings.Streaming))
         {
             return null;

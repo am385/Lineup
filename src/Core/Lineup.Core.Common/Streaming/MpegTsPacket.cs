@@ -1,19 +1,19 @@
-namespace Lineup.Core.Streaming.FFmpeg;
+namespace Lineup.Core.Common.Streaming;
 
 /// <summary>Reads common headers of aligned 188-byte MPEG transport packets.</summary>
-internal static class MpegTsPacket
+public static class MpegTsPacket
 {
     /// <summary>Gets the length of one MPEG transport packet.</summary>
-    internal const int Size = 188;
+    public const int Size = 188;
 
     /// <summary>Gets the packet's elementary or table PID.</summary>
-    internal static int GetPid(ReadOnlySpan<byte> packet) => (packet[1] & 0x1f) << 8 | packet[2];
+    public static int GetPid(ReadOnlySpan<byte> packet) => (packet[1] & 0x1f) << 8 | packet[2];
 
     /// <summary>Gets whether this packet begins a payload unit.</summary>
-    internal static bool StartsUnit(ReadOnlySpan<byte> packet) => (packet[1] & 0x40) != 0;
+    public static bool StartsUnit(ReadOnlySpan<byte> packet) => (packet[1] & 0x40) != 0;
 
     /// <summary>Gets the payload, excluding adaptation fields, or an empty span for unusable packets.</summary>
-    internal static ReadOnlySpan<byte> GetPayload(ReadOnlySpan<byte> packet)
+    public static ReadOnlySpan<byte> GetPayload(ReadOnlySpan<byte> packet)
     {
         if (packet[0] != 0x47 || (packet[1] & 0x80) != 0 || (packet[3] & 0xd0) != 0x10)
         {
@@ -24,12 +24,12 @@ internal static class MpegTsPacket
     }
 
     /// <summary>Gets the elementary data at a video or audio PES start, excluding its optional header.</summary>
-    internal static ReadOnlySpan<byte> GetPesData(ReadOnlySpan<byte> payload) =>
+    public static ReadOnlySpan<byte> GetPesData(ReadOnlySpan<byte> payload) =>
         payload.Length > 9 && payload[0] == 0 && payload[1] == 0 && payload[2] == 1 && (payload[6] & 0xc0) == 0x80 && 9 + payload[8] < payload.Length
             ? payload[(9 + payload[8])..] : [];
 
     /// <summary>Computes the MPEG-2 CRC of a program-specific information section.</summary>
-    internal static uint Crc(ReadOnlySpan<byte> bytes)
+    public static uint Crc(ReadOnlySpan<byte> bytes)
     {
         var crc = uint.MaxValue;
         foreach (var value in bytes)

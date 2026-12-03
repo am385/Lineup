@@ -104,9 +104,23 @@ public partial class Watch : IAsyncDisposable
     private bool _disposed;
     private long _playbackGeneration;
     private DateTime _lastTunerRefreshRequestUtc = DateTime.MinValue;
-    private PhysicalReceiverStatus? SelectedReceiver => DeviceStatuses.Devices
-        .SelectMany(device => device.Status?.Receivers ?? [])
-        .FirstOrDefault(receiver => string.Equals(receiver.VirtualChannel, _selectedChannelNumber, StringComparison.Ordinal));
+    private PhysicalReceiverStatus? SelectedReceiver
+    {
+        get
+        {
+            var sourceId = _activeStream?.Flow?.SourceChannelId;
+            var physicalId = sourceId?.PhysicalDeviceId ?? _activeStream?.Flow?.PhysicalDeviceId;
+            var receivers = DeviceStatuses.Devices
+                .Where(device => physicalId is null || device.Device.Id == physicalId)
+                .SelectMany(device => device.Status?.Receivers ?? []);
+            if (sourceId is { } id && receivers.FirstOrDefault(receiver => receiver.SourceChannelId == id) is { } matched)
+            {
+                return matched;
+            }
+            return receivers.FirstOrDefault(receiver => (sourceId is null || receiver.SourceChannelId is null) &&
+                string.Equals(receiver.VirtualChannel, _selectedChannelNumber, StringComparison.Ordinal));
+        }
+    }
     private string OverrideProtocolValue => _streamOverrides.Enabled ? _streamOverrides.Protocol?.ToString() ?? string.Empty : _protocol.ToString();
     private string OverrideQualityValue => _streamOverrides.Enabled ? _streamOverrides.Quality?.ToString() ?? string.Empty : _quality.ToString();
     private string OverrideVideoValue => _streamOverrides.Enabled ? _streamOverrides.Video?.ToString() ?? string.Empty : _preferredVideo.ToString();
@@ -1057,20 +1071,18 @@ public partial class Watch : IAsyncDisposable
         return _programs.FirstOrDefault(program => program.GuideNumber == guideNumber && program.StartTime <= now && program.EndTime > now);
     }
 
-    private string FormatBitRate(long? bitRate)
+    private string FormatReceiverRate(PhysicalReceiverStatus tuner)
     {
-        if (!bitRate.HasValue)
-        {
-            return Text["Watch_Unknown"];
-        }
-
-        return bitRate.Value >= 1_000_000
-            ? $"{bitRate.Value / 1_000_000d:0.##} Mbps"
-            : $"{bitRate.Value / 1_000d:0} kbps";
+        var measured = _activeStream?.PhysicalInput?.MeasuredRate;
+        var rate = StreamBitRateFormatting.Format(Text, tuner.BitsPerSecond, measured?.BitsPerSecond);
+        var packets = measured?.PacketsPerSecond ?? tuner.PacketsPerSecond;
+        return packets.HasValue ? $"{rate} · {packets.Value} pps" : rate;
     }
 
     private string FormatSourceTrack(ActiveStreamTrack track)
     {
+        var observed = _activeStream?.PhysicalOutput?.Tracks.FirstOrDefault(source => source.Index == track.SourceIndex);
+        var rate = StreamBitRateFormatting.Format(Text, track.SourceBitRate, observed?.MeasuredBitRate, observed?.BitRateIsTarget ?? false);
         var details = track.Type == MediaTrackType.Video && track.SourceWidth.HasValue && track.SourceHeight.HasValue
             ? $"{track.SourceWidth}x{track.SourceHeight}"
             : track.Type == MediaTrackType.Audio && track.SourceChannels.HasValue
@@ -1078,7 +1090,7 @@ public partial class Watch : IAsyncDisposable
                 : null;
         return string.Join(
             " · ",
-            new[] { $"#{track.SourceIndex}", track.Language, track.Title, track.SourceCodec, details, FormatBitRate(track.SourceBitRate) }
+            new[] { $"#{track.SourceIndex}", track.Language, track.Title, track.SourceCodec, details, rate }
                 .Where(value => !string.IsNullOrEmpty(value)));
     }
 
@@ -1095,9 +1107,12 @@ public partial class Watch : IAsyncDisposable
 
         var codec = track.OutputCodec == "copy" ? $"{track.SourceCodec} (copy)" : track.OutputCodec;
         var details = track.Type == MediaTrackType.Audio && track.OutputChannels.HasValue ? $"{track.OutputChannels} ch" : null;
+        var observed = _activeStream?.VirtualOutput?.Tracks.FirstOrDefault(output => output.Index == track.SourceIndex &&
+            (track.OutputBitRateStreamId is { } id ? output.BitRateStreamId == id : output.RenditionTitle == track.OutputTitle));
+        var rate = StreamBitRateFormatting.Format(Text, track.OutputBitRate, observed?.MeasuredBitRate, observed?.BitRateIsTarget ?? track.OutputCodec != "copy");
         return string.Join(
             " · ",
-            new[] { track.OutputTitle, codec, details, FormatBitRate(track.OutputBitRate) }
+            new[] { track.OutputTitle, codec, details, rate }
                 .Where(value => !string.IsNullOrEmpty(value)));
     }
 

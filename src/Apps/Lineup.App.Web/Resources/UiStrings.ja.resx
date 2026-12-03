@@ -814,6 +814,32 @@
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>各物理デバイスは、そのタブでオーバーライドを有効にしない限り、これらのソースステージ設定を継承します。</value></data>
   <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>プライマリエンドポイントの操作</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>プライマリ</value></data>
+  <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect 統合 API キー</value></data>
+  <data name="Settings_ProtectCaFile" xml:space="preserve"><value>信頼する CA の PEM ファイル（任意、サーバー上のローカルパス）</value></data>
+  <data name="Settings_ProtectCaFileHelp" xml:space="preserve"><value>証明書の検証をスキップすると、保存した PEM パスは保持されますが無視されます。Windows/Schannel では、代わりに OS の信頼ストアに CA を登録する必要があります。</value></data>
+  <data name="Settings_ProtectConnectionHeading" xml:space="preserve"><value>接続</value></data>
+  <data name="Settings_ProtectCreateRtspsStreams" xml:space="preserve"><value>選択したカメラで利用できない場合に RTSPS ストリームを作成</value></data>
+  <data name="Settings_ProtectCreateRtspsStreamsHelp" xml:space="preserve"><value>既定ではオフです。保存後、チャンネル選択時に、ライブビュー内のカメラも含め、要求された未設定の RTSPS 画質だけを有効にできます。API キーの書き込み権限が必要です。編集、接続テスト、検出ではストリームを作成しません。オフにしても既存のストリームは削除されません。</value></data>
+  <data name="Settings_ProtectEnableLiveViews" xml:space="preserve"><value>ライブビューを有効にする</value></data>
+  <data name="Settings_ProtectHelp" xml:space="preserve"><value>統合 API キーでローカル Protect コンソールに接続します。検出や再起動後もカメラ番号は保持されます。既定では証明書が検証されます。変更を保存すると設定が適用されます。</value></data>
+  <data name="Settings_ProtectLiveViewMajorChannel" xml:space="preserve"><value>ライブビューの主チャンネル番号</value></data>
+  <data name="Settings_ProtectLiveViewsHeading" xml:space="preserve"><value>ライブビュー</value></data>
+  <data name="Settings_ProtectLiveViewsHelp" xml:space="preserve"><value>既定ではオフです。保存すると、許可されたライブビューが合成チャンネルに含まれます。個別のカメラチャンネルも引き続き利用できます。有効時は、カメラとは異なる 1～999999 の主番号が必要です。オフにしても入力した番号とチャンネルの予約は保持されます。</value></data>
+  <data name="Settings_ProtectMajorChannel" xml:space="preserve"><value>割り当てる主チャンネル番号（例：1000 なら 1000.1、1000.2）</value></data>
+  <data name="Settings_ProtectMaximumStreams" xml:space="preserve"><value>同時ソースストリームの上限（カメラ台数ではありません）</value></data>
+  <data name="Settings_ProtectOptionalDataHeading" xml:space="preserve"><value>任意のデータ</value></data>
+  <data name="Settings_ProtectQuality" xml:space="preserve"><value>Protect ストリーム画質</value></data>
+  <data name="Settings_ProtectQualityHigh" xml:space="preserve"><value>高</value></data>
+  <data name="Settings_ProtectQualityLow" xml:space="preserve"><value>低</value></data>
+  <data name="Settings_ProtectQualityMedium" xml:space="preserve"><value>中</value></data>
+  <data name="Settings_ProtectSkipCertificateValidation" xml:space="preserve"><value>証明書の検証をスキップ（安全ではありません）</value></data>
+  <data name="Settings_ProtectSkipCertificateValidationHelp" xml:space="preserve"><value>このデバイスの HTTPS API と RTSPS ストリームでのみ、証明書とホスト名の検証を無効にします。通信は暗号化されますが、偽のコンソールに API キーやテレメトリのパスワードを盗まれる可能性があります。信頼できるネットワークでのみ使用してください。有効な間は CA ファイルが無視されます。</value></data>
+  <data name="Settings_ProtectStreamsHeading" xml:space="preserve"><value>ストリーム</value></data>
+  <data name="Settings_ProtectStreamsHelp" xml:space="preserve"><value>容量は個別チャンネルとライブビューで共有する実際のカメラ取得数です。ストリーム画質は両方に適用されます。ここで指定する主番号は個別のカメラチャンネル専用です。ストリーム作成を有効にしない場合は、選択した RTSPS 画質を先に Protect で有効にしてください。</value></data>
+  <data name="Settings_ProtectTelemetryHelp" xml:space="preserve"><value>任意の非公開 API テレメトリには専用のローカル Protect ユーザーが必要です。ファームウェア更新で動作しなくなる場合があります。未設定では信号強度は不明です。有線は 100%、Wi-Fi は -100 ～ -50 dBm からの推定値です。クリアで両方のテレメトリ認証情報を削除します。</value></data>
+  <data name="Settings_ProtectTelemetryPassword" xml:space="preserve"><value>ローカルテレメトリのパスワード（任意）</value></data>
+  <data name="Settings_ProtectTelemetryUser" xml:space="preserve"><value>ローカルテレメトリのユーザー名（任意）</value></data>
+  <data name="Settings_ProtectUrl" xml:space="preserve"><value>ローカル Protect コンソールの HTTPS URL</value></data>
   <data name="Settings_ProtectedContentHelp" xml:space="preserve"><value>エラーまたは互換性テスト用の合成映像を返します。保護された番組が復号されることはありません。</value></data>
   <data name="Settings_ProtectedContentLabel" xml:space="preserve"><value>DRM 保護されたコンテンツ</value></data>
   <data name="Settings_ProtectedContentReturnError" xml:space="preserve"><value>保護コンテンツエラーを返す</value></data>
@@ -963,6 +989,9 @@
   <data name="Streaming_ActiveProducerCountMany" xml:space="preserve"><value>アクティブなプロデューサー {0} 件</value></data>
   <data name="Streaming_ActiveProducerCountOne" xml:space="preserve"><value>アクティブなプロデューサー {0} 件</value></data>
   <data name="Streaming_ActiveSessions" xml:space="preserve"><value>アクティブなセッション</value></data>
+  <data name="Streaming_BitRateMeasured" xml:space="preserve"><value>{0} (実測)</value></data>
+  <data name="Streaming_BitRateReported" xml:space="preserve"><value>{0} (報告値)</value></data>
+  <data name="Streaming_BitRateTarget" xml:space="preserve"><value>{0} (目標)</value></data>
   <data name="Streaming_Channel" xml:space="preserve"><value>チャンネル {0}</value></data>
   <data name="Streaming_ChannelCountAbbreviation" xml:space="preserve"><value>{0} ch</value></data>
   <data name="Streaming_ConfigureDevicesPrompt" xml:space="preserve"><value>物理デバイスと仮想デバイスを設定して、ストリーミングフローを構築します。</value></data>

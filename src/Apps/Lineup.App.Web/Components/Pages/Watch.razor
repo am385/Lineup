@@ -187,8 +187,25 @@
                                             </td>
                                         </tr>
                                         <tr><th scope="row">@Text["Watch_Lock"]</th><td>@(tuner.LockType ?? Text["Watch_None"])</td></tr>
-                                        <tr><th scope="row">@Text["Watch_Signal"]</th><td>@tuner.SignalStrength% · SNQ @tuner.SignalQuality% · SEQ @tuner.SymbolQuality%</td></tr>
-                                        <tr><th scope="row">@Text["Watch_Rate"]</th><td>@FormatBitRate(tuner.BitsPerSecond) · @tuner.PacketsPerSecond pps</td></tr>
+                                        <tr>
+                                            <th scope="row">@Text["Watch_Signal"]</th>
+                                            <td data-receiver-signal title="@tuner.SignalError">
+                                                @(tuner.SignalStrength is { } strength ? $"{strength}%" : Text["Common_NotAvailable"].Value)
+                                                @if (tuner.SignalQuality is { } quality)
+                                                {
+                                                    <text> · SNQ @quality%</text>
+                                                }
+                                                @if (tuner.SymbolQuality is { } symbolQuality)
+                                                {
+                                                    <text> · SEQ @symbolQuality%</text>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(tuner.SignalError))
+                                                {
+                                                    <div class="small text-muted mt-1">@tuner.SignalError</div>
+                                                }
+                                            </td>
+                                        </tr>
+                                        <tr><th scope="row">@Text["Watch_Rate"]</th><td data-receiver-rate>@FormatReceiverRate(tuner)</td></tr>
                                     </tbody>
                                 </table>
                             }
@@ -257,10 +274,10 @@
                                         }
                                     </div>
                                 }
-                                @if (_activeStream.SourceBitRate.HasValue)
-                                {
-                                    <p class="small text-muted mb-0">@Text["Watch_SourceTotal", FormatBitRate(_activeStream.SourceBitRate)]</p>
-                                }
+                                <p class="small text-muted mb-0" data-source-total-bitrate>@Text["Watch_SourceTotal",
+                                    StreamBitRateFormatting.Format(Text, _activeStream.SourceBitRate, _activeStream.PhysicalOutput?.MeasuredRate?.BitsPerSecond)]</p>
+                                <p class="small text-muted mb-0" data-output-total-bitrate>@Text["Streaming_LaneOutputProcessing"] · @Text["Streaming_TotalBitRate",
+                                    StreamBitRateFormatting.Format(Text, _activeStream.VirtualOutput?.BitRate, _activeStream.VirtualOutput?.MeasuredRate?.BitsPerSecond)]</p>
                             }
                             else
                             {

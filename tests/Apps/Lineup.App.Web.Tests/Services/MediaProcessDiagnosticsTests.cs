@@ -5,6 +5,58 @@ namespace Lineup.App.Web.Tests.Services;
 /// <summary>Verifies the shared diagnostic reader's cancellation, ownership, and error behavior.</summary>
 public sealed class MediaProcessDiagnosticsTests
 {
+    /// <summary>Verifies sparse Windows process-style diagnostics do not occupy a shared thread-pool worker or dispose their borrowed reader.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReadTailAsync_SynchronousWindowsPipe_DrainsOnDedicatedThread(bool cancel)
+    {
+        // Arrange
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows redirects process diagnostics through synchronous file handles.");
+        using var writer = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out, HandleInheritability.None);
+        using var client = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, writer.ClientSafePipeHandle);
+        using var handle = new Microsoft.Win32.SafeHandles.SafeFileHandle(client.SafePipeHandle.DangerousGetHandle(), ownsHandle: false);
+        using var stream = new FileStream(handle, FileAccess.Read, 4096, isAsync: false);
+        using var reader = new StreamReader(stream, leaveOpen: true);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var observed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = MediaProcessDiagnostics.ReadTailAsync(reader, cancellation.Token, _ => observed.TrySetResult(Thread.CurrentThread.IsThreadPoolThread));
+        string? tail = null;
+        Exception? failure = null;
+        try
+        {
+            // Act
+            await writer.WriteAsync("sparse diagnostic\n"u8.ToArray(), TestContext.Current.CancellationToken);
+            await writer.FlushAsync(TestContext.Current.CancellationToken);
+            var threadPoolReader = await observed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.False(threadPoolReader);
+            Assert.False(pending.IsCompleted);
+            if (cancel)
+            {
+                cancellation.Cancel();
+            }
+        }
+        finally
+        {
+            writer.SafePipeHandle.Dispose();
+            failure = await Record.ExceptionAsync(async () => tail = await pending.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+        }
+        if (cancel)
+        {
+            Assert.Equal(cancellation.Token, Assert.IsAssignableFrom<OperationCanceledException>(failure).CancellationToken);
+            Assert.True(pending.IsCanceled);
+        }
+        else
+        {
+            Assert.Null(failure);
+            Assert.Equal("sparse diagnostic", tail);
+        }
+        Assert.Equal(-1, reader.Peek());
+        Assert.True(stream.CanRead);
+    }
+
     /// <summary>Verifies retained failure events preserve correlation and upstream exit status even when the downstream processor was terminated.</summary>
     [Fact]
     public void LogFailure_UpstreamProcessorFailure_RetainsBoundedCorrelatedDetails()

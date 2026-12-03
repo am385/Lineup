@@ -83,6 +83,50 @@ public sealed class ActiveStreamPlanFactoryTests
         Assert.Null(snapshot.VirtualOutput!.BitRate);
     }
 
+    /// <summary>Verifies encoded targets do not manufacture a measured container total during warm-up.</summary>
+    [Fact]
+    public void CreateMpegTs_EncodedOutput_SeparatesTargetsFromReportedInput()
+    {
+        // Arrange
+        var source = Source("h264", "aac");
+
+        // Act
+        var snapshot = ActiveStreamPlanFactory.CreateMpegTs("session", "7.1", DateTime.UtcNow, source,
+            new VirtualTranscodeProfile { AlwaysTranscodeVideo = true, MaximumVideoBitRateMbps = 3 });
+
+        // Assert
+        Assert.Equal(4_000_000, snapshot.PhysicalInput!.BitRate);
+        Assert.Null(snapshot.PhysicalInput.Tracks[0].BitRateStreamId);
+        Assert.Null(snapshot.VirtualOutput!.BitRate);
+        var encoded = Assert.Single(snapshot.VirtualOutput.Tracks, track => track.Type == MediaTrackType.Video);
+        Assert.Equal(3_000_000, encoded.BitRate);
+        Assert.True(encoded.BitRateIsTarget);
+        Assert.Equal(0x100, encoded.BitRateStreamId);
+    }
+
+    /// <summary>Verifies copying physical encoder output retains target provenance and maps its generated transport PID.</summary>
+    [Fact]
+    public void CreateMpegTs_CopyOfPhysicalEncoding_RetainsTargetProvenance()
+    {
+        // Arrange
+        var raw = Source("hevc", "aac");
+        var effective = raw with
+        {
+            BitRate = null,
+            Tracks = [raw.Tracks[0] with { Codec = "h264", BitRateIsTarget = true }, raw.Tracks[1]]
+        };
+
+        // Act
+        var snapshot = ActiveStreamPlanFactory.CreateMpegTs("session", "7.1", DateTime.UtcNow, raw, effective, new VirtualTranscodeProfile());
+
+        // Assert
+        Assert.Equal(0x100, snapshot.PhysicalOutput!.Tracks[0].BitRateStreamId);
+        Assert.True(snapshot.PhysicalOutput.Tracks[0].BitRateIsTarget);
+        Assert.True(snapshot.VirtualOutput!.Tracks[0].BitRateIsTarget);
+        Assert.Equal("copy", snapshot.Tracks[0].OutputCodec);
+        Assert.Null(snapshot.VirtualOutput.BitRate);
+    }
+
     private static MediaProbeResult Source(string videoCodec, string audioCodec) =>
         new(
             [

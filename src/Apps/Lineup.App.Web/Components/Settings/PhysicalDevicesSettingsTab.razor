@@ -216,6 +216,10 @@
                                                     <div class="form-text">@Text["Settings_ImportBundleHelp"]</div>
                                                 </div>
                                             }
+                                            @if (device.Kind == Lineup.Plugin.UniFiProtect.UniFiProtectDriver.DriverKind)
+                                            {
+                                                <UniFiProtectSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" />
+                                            }
                                             <div class="col-12">
                                                 @{
                                                     var probeState = Host.GetPhysicalDeviceProbeState(device);

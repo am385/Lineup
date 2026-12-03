@@ -1,5 +1,6 @@
 using Lineup.Core.Common.Streaming;
 using Lineup.Core.Streaming;
+using NSubstitute;
 using Xunit;
 
 namespace Lineup.Core.VirtualOutputs.Runtime.Tests;
@@ -7,6 +8,108 @@ namespace Lineup.Core.VirtualOutputs.Runtime.Tests;
 /// <summary>Verifies atomic active-stream presentation updates.</summary>
 public sealed class ActiveStreamRegistryTests
 {
+    /// <summary>Verifies raw, normalized and final rates follow their own producer nodes without replacing reported metadata or multiplying shared viewers.</summary>
+    [Theory]
+    [InlineData("acquisition")]
+    [InlineData("composition")]
+    public void GetActiveStreams_ProjectsExactProducerStageRates(string sourceKind)
+    {
+        // Arrange
+        var graph = Substitute.For<IStreamingSessionGraph>();
+        graph.GetDiagnostics().Returns(new StreamingSessionGraphDiagnostics(
+        [
+            new(sourceKind, "raw", 1, true) { NodeId = "raw", BitRates = Rate(10_000_000, 9_000_000) },
+            new("transform", "physical", 1, true) { NodeId = "physical", ParentNodeId = "raw", Stage = "source-normalization", BitRates = Rate(6_000_000, 5_000_000) },
+            new("transform", "virtual", 2, true) { NodeId = "virtual", ParentNodeId = "physical", Stage = "virtual-mpegts", BitRates = Rate(3_000_000, 2_000_000) }
+        ], []));
+        var registry = new ActiveStreamRegistry(streamingGraph: graph);
+        var media = new ActiveStreamMediaSnapshot(20_000_000,
+            [new(0, MediaTrackType.Video, "h264", 19_000_000, 1920, 1080, null, null) { BitRateStreamId = 0x100 }]);
+        var stream = new ActiveStreamSnapshot("one", "1", HostedStreamFormat.MpegTs, DateTime.UtcNow, media.BitRate, [])
+        {
+            Flow = new() { ProducerNodeId = "virtual" },
+            PhysicalInput = media,
+            PhysicalOutput = media,
+            VirtualOutput = media
+        };
+        registry.Register(stream);
+        registry.Register(stream with { SessionId = "two" });
+
+        // Act
+        var snapshots = registry.GetActiveStreams();
+
+        // Assert
+        Assert.Equal(2, snapshots.Count);
+        Assert.All(snapshots, snapshot =>
+        {
+            Assert.Equal(10_000_000, snapshot.PhysicalInput!.MeasuredRate!.BitsPerSecond);
+            Assert.Equal(6_000_000, snapshot.PhysicalOutput!.MeasuredRate!.BitsPerSecond);
+            Assert.Equal(3_000_000, snapshot.VirtualOutput!.MeasuredRate!.BitsPerSecond);
+            Assert.Equal(9_000_000, snapshot.PhysicalInput.Tracks[0].MeasuredBitRate);
+            Assert.Equal(5_000_000, snapshot.PhysicalOutput.Tracks[0].MeasuredBitRate);
+            Assert.Equal(2_000_000, snapshot.VirtualOutput.Tracks[0].MeasuredBitRate);
+            Assert.Equal(19_000_000, snapshot.PhysicalInput.Tracks[0].BitRate);
+            Assert.Equal(20_000_000, snapshot.SourceBitRate);
+        });
+
+        static StreamBitRateSnapshot Rate(long total, long payload) => new(total, 1_000, new Dictionary<int, long> { [0x100] = payload });
+    }
+
+    /// <summary>Verifies output samplers survive metadata refreshes but are not read after their viewer is removed.</summary>
+    [Fact]
+    public void SetOutputBitRateSource_UsesRepresentationIdentityAndStopsWithViewer()
+    {
+        // Arrange
+        var registry = new ActiveStreamRegistry();
+        var media = new ActiveStreamMediaSnapshot(null,
+        [
+            new(0, MediaTrackType.Video, "h264", null, 1920, 1080, null, null) { BitRateStreamId = 0 },
+            new(0, MediaTrackType.Video, "h264", 5_000_000, 1280, 720, null, null) { BitRateStreamId = 1, BitRateIsTarget = true }
+        ]);
+        var stream = new ActiveStreamSnapshot("one", "1", HostedStreamFormat.Cmaf, DateTime.UtcNow, null, []) { VirtualOutput = media };
+        registry.Register(stream);
+        var reads = 0;
+        registry.SetOutputBitRateSource("one", () =>
+        {
+            reads++;
+            return new(8_000_000, null, new Dictionary<int, long> { [0] = 4_000_000, [1] = 3_000_000 });
+        });
+        registry.Register(stream);
+        registry.TryUpdate("one", current => current with { ClientId = "viewer" });
+
+        // Act
+        var measured = Assert.Single(registry.GetActiveStreams());
+        registry.Unregister("one");
+        var empty = registry.GetActiveStreams();
+
+        // Assert
+        Assert.Equal(8_000_000, measured.VirtualOutput!.MeasuredRate!.BitsPerSecond);
+        Assert.Equal(4_000_000, measured.VirtualOutput.Tracks[0].MeasuredBitRate);
+        Assert.Equal(3_000_000, measured.VirtualOutput.Tracks[1].MeasuredBitRate);
+        Assert.Equal(5_000_000, measured.VirtualOutput.Tracks[1].BitRate);
+        Assert.Equal(1, reads);
+        Assert.Empty(empty);
+    }
+
+    /// <summary>Verifies mutable deserialized worker measurement dictionaries cannot change a registered snapshot afterward.</summary>
+    [Fact]
+    public void Register_WorkerMeasurements_RetainsIndependentSnapshot()
+    {
+        // Arrange
+        var registry = new ActiveStreamRegistry();
+        var payloads = new Dictionary<int, long> { [0] = 100_000 };
+        var media = new ActiveStreamMediaSnapshot(null, []) { MeasuredRate = new(110_000, null, payloads) };
+        var stream = new ActiveStreamSnapshot("one", "1", HostedStreamFormat.Cmaf, DateTime.UtcNow, null, []) { VirtualOutput = media };
+
+        // Act
+        registry.Register(stream);
+        payloads[0] = 999_000;
+        var retained = Assert.Single(registry.GetActiveStreams());
+
+        // Assert
+        Assert.Equal(100_000, retained.VirtualOutput!.MeasuredRate!.Tracks[0]);
+    }
+
     /// <summary>Verifies pending reservations atomically occupy active-stream capacity and cannot be bypassed by direct registration.</summary>
     [Fact]
     public void TryBeginStartup_PendingReservation_PreventsOversubscription()

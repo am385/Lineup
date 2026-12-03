@@ -67,7 +67,7 @@ internal static class StreamingFlowGraphBuilder
             var physical = GetAncestry(node.NodeId, runtime).Select(id => runtime.GetValueOrDefault(id)?.PhysicalDeviceId).FirstOrDefault(id => id.HasValue);
             var device = physical.HasValue ? physicalById.GetValueOrDefault(physical.Value) : null;
             if (physical.HasValue) usedConfiguration.Add($"physical:{physical}");
-            var source = node.ParentNodeId is null;
+            var source = node.ParentNodeId is null && node.ParentNodeIds.Count == 0;
             var lane = source ? StreamingFlowLane.PhysicalSource
                 : node.Stage == "virtual-mpegts" ? StreamingFlowLane.VirtualProcessing : StreamingFlowLane.PhysicalProcessing;
             var templateId = source ? $"physical:{physical}"
@@ -89,6 +89,7 @@ internal static class StreamingFlowGraphBuilder
                     : node.Processing?.Transcodes == true || node.VideoEncoding is { Encoder: not "copy" } ? StreamingFlowState.Transcoding : StreamingFlowState.Active,
                 details)
             {
+                IsComposition = node.Kind == "composition",
                 ResourceIds = node.ResourceIds,
                 VideoEncodings = node.VideoEncoding is { } encoding ? [encoding] : [],
                 ProcessingOutcomes = node.Processing is { } processing ? [processing]
@@ -97,10 +98,13 @@ internal static class StreamingFlowGraphBuilder
                 ActiveSessionCount = related.Count
             });
         }
-        foreach (var node in runtime.Values.Where(node => node.ParentNodeId is not null))
+        foreach (var node in runtime.Values)
         {
-            EnsureUnknown(RuntimeId(node.ParentNodeId!), node.ParentNodeId!);
-            Connect(RuntimeId(node.ParentNodeId!), RuntimeId(node.NodeId));
+            foreach (var parent in Parents(node))
+            {
+                EnsureUnknown(RuntimeId(parent), parent);
+                Connect(RuntimeId(parent), RuntimeId(node.NodeId));
+            }
         }
         foreach (var output in outputs)
         {
@@ -137,6 +141,7 @@ internal static class StreamingFlowGraphBuilder
                 ids.Add(id);
             }
             var terminal = ids[^1];
+            var terminalIndex = ids.Count - 1;
             var virtualId = stream.Flow?.VirtualDeviceId;
             if (virtualId.HasValue) usedConfiguration.Add($"virtual:{virtualId}");
             var routeId = $"route:{virtualId}:{terminal}";
@@ -158,11 +163,12 @@ internal static class StreamingFlowGraphBuilder
             var consumer = configuredById[$"consumer:{stream.SessionId}"];
             nodes.Add(consumer.Id, consumer);
             ids.Add(consumer.Id);
-            var pathEdges = new List<string>();
-            for (var index = 1; index < ids.Count; index++)
+            for (var index = terminalIndex + 1; index < ids.Count; index++)
             {
-                pathEdges.Add(Connect(ids[index - 1], ids[index]));
+                Connect(ids[index - 1], ids[index]);
             }
+            var pathNodes = ids.ToHashSet(StringComparer.Ordinal);
+            var pathEdges = edges.Values.Where(edge => pathNodes.Contains(edge.Source) && pathNodes.Contains(edge.Target)).Select(edge => edge.Id).ToArray();
             routes.Add(new($"path:{stream.SessionId}", ids, pathEdges));
         }
         return new(nodes.Values.ToArray(), edges.Values.ToArray(), routes,
@@ -236,16 +242,33 @@ internal static class StreamingFlowGraphBuilder
 
     private static string OutputId(StreamSessionId id) => $"output:{id}";
 
+    private static IEnumerable<string> Parents(StreamNodeDiagnostics node) =>
+        node.ParentNodeId is { } parent ? node.ParentNodeIds.Prepend(parent).Distinct(StringComparer.Ordinal) : node.ParentNodeIds;
+
     private static IReadOnlyList<string> GetAncestry(string? nodeId, IReadOnlyDictionary<string, StreamNodeDiagnostics> nodes)
     {
         var ids = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        while (nodeId is not null && seen.Add(nodeId))
+        if (nodeId is not null)
         {
-            ids.Add(nodeId);
-            nodeId = nodes.TryGetValue(nodeId, out var node) ? node.ParentNodeId : null;
+            Visit(nodeId);
         }
-        ids.Reverse();
         return ids;
+
+        void Visit(string id)
+        {
+            if (!seen.Add(id))
+            {
+                return;
+            }
+            if (nodes.TryGetValue(id, out var node))
+            {
+                foreach (var parent in Parents(node))
+                {
+                    Visit(parent);
+                }
+            }
+            ids.Add(id);
+        }
     }
 }

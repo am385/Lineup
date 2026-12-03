@@ -18,6 +18,127 @@ public partial class WatchTests
 {
     private const string PreferencesStorageKey = "lineup-watch-cmaf-preferences-v2";
 
+    /// <summary>Verifies management and dedicated viewers select camera telemetry by source identity, not a competing receiver's display number.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StreamInformation_CameraSignal_MatchesPlayingSource(bool dedicated)
+    {
+        // Arrange
+        var physicalId = PhysicalDeviceId.New();
+        var foreignId = PhysicalDeviceId.New();
+        var sourceId = new SourceChannelId(physicalId, "camera-a");
+        var deviceState = Substitute.For<IPhysicalDeviceStatusService>();
+        deviceState.Devices.Returns(
+        [
+            CreateStreamSlotStatus(foreignId, new PhysicalReceiverStatus { Index = 1, SourceChannelId = new(foreignId, "camera-a"), VirtualChannel = "42.1", SignalStrength = 11 }),
+            CreateStreamSlotStatus(physicalId,
+                new() { Index = 2, SourceChannelId = new(physicalId, "camera-b"), VirtualChannel = "42.1", SignalStrength = 22 },
+                new() { Index = 3, SourceChannelId = sourceId, Channel = "Front Door", IsActive = true, IsStreaming = true, HasLock = true, SignalStrength = 75 })
+        ]);
+        var registry = new ActiveStreamRegistry();
+        await using var context = CreateContext(deviceState: deviceState, registry: registry);
+        ConfigureSuccessfulSession(context);
+        var component = context.Render<Watch>(parameters => parameters.Add(page => page.ChannelNumber, "42.1"));
+        component.WaitForAssertion(() => Assert.NotNull(component.Find("#cmafVideoPlayer")), timeout: LineupWebBunitContext.WaitTimeout);
+        var clientId = Assert.IsType<string>(typeof(Watch).GetField("_clientId", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(component.Instance));
+
+        // Act
+        registry.Register(new ActiveStreamSnapshot("camera-viewer", "42.1", HostedStreamFormat.Cmaf, DateTime.UtcNow, null, [])
+        {
+            ClientId = dedicated ? null : clientId,
+            WorkerMediaSessionId = dedicated ? "session-1" : null,
+            Flow = new() { PhysicalDeviceId = physicalId, SourceChannelId = sourceId }
+        });
+        await RefreshStreamInfoAsync(component);
+
+        // Assert
+        var signal = component.Find("[data-receiver-signal]");
+        Assert.Equal("75%", signal.TextContent.Trim());
+        Assert.DoesNotContain("SNQ", signal.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("SEQ", signal.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("No active tuner is currently reporting this channel.", component.Markup, StringComparison.Ordinal);
+    }
+
+    /// <summary>Verifies known source identities reject mismatched camera receivers while retaining number-based fallback for legacy receivers on the selected device.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StreamInformation_KnownSource_RestrictsLegacyFallbackToSelectedDevice(bool legacy)
+    {
+        // Arrange
+        var physicalId = PhysicalDeviceId.New();
+        var deviceState = Substitute.For<IPhysicalDeviceStatusService>();
+        deviceState.Devices.Returns(
+        [
+            CreateStreamSlotStatus(PhysicalDeviceId.New(), new PhysicalReceiverStatus { Index = 0, VirtualChannel = "42.1", SignalStrength = 11 }),
+            CreateStreamSlotStatus(physicalId, new PhysicalReceiverStatus
+            {
+                Index = 1, SourceChannelId = legacy ? null : new(physicalId, "other-camera"), VirtualChannel = "42.1", SignalStrength = 66
+            })
+        ]);
+        var registry = new ActiveStreamRegistry();
+        await using var context = CreateContext(deviceState: deviceState, registry: registry);
+        ConfigureSuccessfulSession(context);
+        var component = context.Render<Watch>(parameters => parameters.Add(page => page.ChannelNumber, "42.1"));
+        component.WaitForAssertion(() => Assert.NotNull(component.Find("#cmafVideoPlayer")), timeout: LineupWebBunitContext.WaitTimeout);
+
+        // Act
+        registry.Register(new ActiveStreamSnapshot("camera-viewer", "42.1", HostedStreamFormat.Cmaf, DateTime.UtcNow, null, [])
+        {
+            WorkerMediaSessionId = "session-1",
+            Flow = new() { PhysicalDeviceId = physicalId, SourceChannelId = new(physicalId, "camera-a") }
+        });
+        await RefreshStreamInfoAsync(component);
+
+        // Assert
+        if (legacy)
+        {
+            Assert.Equal("66%", component.Find("[data-receiver-signal]").TextContent.Trim());
+        }
+        else
+        {
+            Assert.Empty(component.FindAll("[data-receiver-signal]"));
+            Assert.Contains("No active tuner is currently reporting this channel.", component.Markup, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Verifies missing camera telemetry remains unavailable and its failure reason is visible instead of rendering fabricated percentages or empty RF metrics.</summary>
+    [Fact]
+    public async Task StreamInformation_CameraSignalUnavailable_ShowsReason()
+    {
+        // Arrange
+        var physicalId = PhysicalDeviceId.New();
+        var sourceId = new SourceChannelId(physicalId, "camera-a");
+        const string error = "Protect Wi-Fi signal is missing, invalid, or ambiguous.";
+        var deviceState = Substitute.For<IPhysicalDeviceStatusService>();
+        deviceState.Devices.Returns([CreateStreamSlotStatus(physicalId, new PhysicalReceiverStatus
+        {
+            Index = 0, SourceChannelId = sourceId, IsActive = true, IsStreaming = true, HasLock = true, SignalError = error
+        })]);
+        var registry = new ActiveStreamRegistry();
+        await using var context = CreateContext(deviceState: deviceState, registry: registry);
+        ConfigureSuccessfulSession(context);
+        var component = context.Render<Watch>(parameters => parameters.Add(page => page.ChannelNumber, "42.1"));
+        component.WaitForAssertion(() => Assert.NotNull(component.Find("#cmafVideoPlayer")), timeout: LineupWebBunitContext.WaitTimeout);
+
+        // Act
+        registry.Register(new ActiveStreamSnapshot("camera-viewer", "42.1", HostedStreamFormat.Cmaf, DateTime.UtcNow, null, [])
+        {
+            WorkerMediaSessionId = "session-1",
+            Flow = new() { PhysicalDeviceId = physicalId, SourceChannelId = sourceId }
+        });
+        await RefreshStreamInfoAsync(component);
+
+        // Assert
+        var signal = component.Find("[data-receiver-signal]");
+        Assert.Contains("N/A", signal.TextContent, StringComparison.Ordinal);
+        Assert.Contains(error, signal.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("%", signal.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("SNQ", signal.TextContent, StringComparison.Ordinal);
+        Assert.DoesNotContain("SEQ", signal.TextContent, StringComparison.Ordinal);
+    }
+
     /// <summary>Verifies Stream Information independently displays source and output encoders for management and dedicated viewers.</summary>
     [Theory]
     [InlineData("h264_amf", "libx264", true, false)]
@@ -1769,6 +1890,12 @@ public partial class WatchTests
             Assert.Contains("included", component.Markup);
             Assert.Contains("playing", component.Markup);
         }, timeout: LineupWebBunitContext.WaitTimeout);
+    }
+
+    private static PhysicalDeviceRuntimeStatus CreateStreamSlotStatus(PhysicalDeviceId physicalId, params PhysicalReceiverStatus[] receivers)
+    {
+        var device = new PhysicalDeviceSnapshot { Id = physicalId, Kind = "unifi-protect", Name = "Cameras", Capacity = new PhysicalTunerCapacity(4) };
+        return new() { Device = device, Status = new() { Device = device, ReceiversAreStreamSlots = true, Receivers = receivers } };
     }
 
     private static BunitContext CreateContext(

@@ -2,10 +2,10 @@ using Lineup.Core.Streaming;
 
 namespace Lineup.App.Web.Components.Streaming;
 
-/// <summary>Orders cards within their fixed lanes to reduce connection crossings without changing stream topology.</summary>
+/// <summary>Orders cards within their fixed lanes by physical input and connections without changing stream topology.</summary>
 internal static class StreamingFlowLayout
 {
-    /// <summary>Groups same-lane processing chains and reduces crossings with stable, bidirectional barycenter sweeps.</summary>
+    /// <summary>Reduces crossings with stable sweeps, keeping source processing grouped by input with native chains before compositors.</summary>
     internal static IReadOnlyList<StreamingFlowNode> Order(IReadOnlyList<StreamingFlowNode> nodes, IReadOnlyList<StreamingFlowEdge> edges)
     {
         var byId = nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
@@ -51,6 +51,16 @@ internal static class StreamingFlowLayout
             if (score >= bestScore) continue;
             bestScore = score;
             best = lanes.Select(lane => lane.ToArray()).ToArray();
+        }
+        var physicalRanks = best.SelectMany(lane => lane.SelectMany(id => chains[id])).Where(node => node.Lane == StreamingFlowLane.PhysicalSource)
+            .Select((node, rank) => (node.Id, Rank: rank)).ToDictionary(item => item.Id, item => item.Rank, StringComparer.Ordinal);
+        var sourceLane = Array.FindIndex(best, lane => byId[lane[0]].Lane == StreamingFlowLane.PhysicalProcessing);
+        if (sourceLane >= 0)
+        {
+            // Input grouping and native-before-compositor ordering take precedence over reducing arrow crossings.
+            best[sourceLane] = best[sourceLane]
+                .OrderBy(id => incoming[id].Where(physicalRanks.ContainsKey).Select(source => physicalRanks[source]).DefaultIfEmpty(int.MaxValue).Max())
+                .ThenBy(id => chains[id].Any(node => node.IsComposition)).ToArray();
         }
         return best.SelectMany(lane => lane.SelectMany(id => chains[id])).ToArray();
 

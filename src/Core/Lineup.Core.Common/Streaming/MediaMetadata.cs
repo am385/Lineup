@@ -47,6 +47,9 @@ public sealed partial record MediaTrackMetadata(int Index, MediaTrackType Type, 
 /// <summary>Provides optional media-track details reported by a source probe.</summary>
 public sealed partial record MediaTrackMetadata
 {
+    /// <summary>Gets whether bitrate metadata describes a configured encoding target instead of a source report.</summary>
+    public bool BitRateIsTarget { get; init; }
+
     /// <summary>Gets the packet identifier of this track in the currently described MPEG-TS input, when known.</summary>
     public int? TransportStreamId { get; init; }
     /// <summary>Gets the codec profile.</summary>

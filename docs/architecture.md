@@ -78,7 +78,7 @@ Projects are organized by dependency role:
 
 - `src/Apps` contains executable presentation hosts.
 - `src/Core` contains the dependency-free shared model, stable plugin API, and provider-neutral application and streaming foundations.
-- `src/Plugins` contains independently composable adapters and support libraries grouped by provider or product family (`SiliconDust`, `LineupLink`, and `WebPlayer`). These plugins are statically composed today and are structured for future dynamic loading.
+- `src/Plugins` contains independently composable adapters and support libraries grouped by provider or product family (`SiliconDust`, `LineupLink`, `UniFiProtect`, and `WebPlayer`). These plugins are statically composed today and are structured for future dynamic loading.
 - `tests` mirrors the same architecture.
 
 `Lineup.Core.Common` is the dependency floor and contains only shared data types. `Lineup.Core.Extensibility` references `Lineup.Core.Common` and adds plugin/runtime interfaces and boundary validation. Adapters may consume designated support libraries from the same provider family, but they do not reference `Lineup.Core` application behavior.
@@ -116,6 +116,7 @@ See [Project Dependency Map](project-dependencies.md) for direct-reference diagr
 | Guide Outputs | `Lineup.Plugin.GuideOutputs.Xmltv.Plugin` | XMLTV Guide Output driver, global-output normalization, publisher adapter, and host registration |
 | Lineup Link | `Lineup.Plugin.LineupLink` | Versioned remote-Lineup protocol plus physical input, virtual output, and optional guide-source adapters |
 | Lineup Link | `Lineup.Plugin.LineupLink.VirtualOutputHost` | Dedicated per-device Lineup Link HTTP/HTTPS listener worker |
+| UniFi Protect | `Lineup.Plugin.UniFiProtect` | Local camera discovery, stable numbered physical channels, owned RTSPS acquisition and optional private connection telemetry (Web composition) |
 | SiliconDust | `Lineup.Plugin.SiliconDust.GuideSource` | Multi-device SiliconDust guide source adapter |
 | SiliconDust | `Lineup.Plugin.SiliconDust.HDHomeRun.Api` | Remote API client — downloads XMLTV guide data from `api.hdhomerun.com` |
 | SiliconDust | `Lineup.Plugin.SiliconDust.HDHomeRun.Device` | Local device communication — discovery, channel lineup, native binary protocol |
@@ -134,7 +135,7 @@ Production and test projects are grouped by dependency role:
 
 - `src/Apps` — executable Web and TUI hosts.
 - `src/Core` — the dependency-free shared model, stable plugin API, and provider-neutral application and streaming foundations.
-- `src/Plugins` — independently composable adapters and their support libraries, grouped by provider or product family (`SiliconDust`, `LineupLink`, and `WebPlayer`).
+- `src/Plugins` — independently composable adapters and their support libraries, grouped by provider or product family (`SiliconDust`, `LineupLink`, `UniFiProtect`, and `WebPlayer`).
 - `tests` — a hierarchy that mirrors the production project roles.
 - `tools` — compiled `Lineup.Tools.*` build and diagnostic utilities, with automated tests under `tests/Tools`.
 - `scripts` — PowerShell entry points for build, packaging, setup, and profiling workflows.

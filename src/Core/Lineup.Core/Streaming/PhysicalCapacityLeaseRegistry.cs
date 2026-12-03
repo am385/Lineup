@@ -46,6 +46,10 @@ public interface IPhysicalCapacityLeaseRegistry
     /// </summary>
     ValueTask<IPhysicalCapacityLease?> TryAcquireAsync(PhysicalDeviceId deviceId, PhysicalAcquisitionKey acquisitionKey, PhysicalTunerCapacity capacity, CancellationToken cancellationToken = default);
 
+    /// <summary>Atomically reserves all distinct source dependencies or none; existing shared acquisitions consume no additional slots.</summary>
+    ValueTask<IReadOnlyList<IPhysicalCapacityLease>?> TryAcquireGroupAsync(
+        PhysicalDeviceId deviceId, IReadOnlyList<PhysicalAcquisitionKey> keys, PhysicalTunerCapacity capacity, CancellationToken cancellationToken = default);
+
     /// <summary>Gets immutable capacity diagnostics.</summary>
     IReadOnlyList<PhysicalCapacityDiagnostics> GetDiagnostics();
 }
@@ -62,6 +66,38 @@ public sealed class PhysicalCapacityLeaseRegistry : IPhysicalCapacityLeaseRegist
 {
     private readonly object _gate = new();
     private readonly Dictionary<PhysicalDeviceId, DeviceState> _devices = [];
+
+    /// <inheritdoc />
+    public ValueTask<IReadOnlyList<IPhysicalCapacityLease>?> TryAcquireGroupAsync(
+        PhysicalDeviceId deviceId, IReadOnlyList<PhysicalAcquisitionKey> keys, PhysicalTunerCapacity capacity, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var distinct = keys.Distinct().ToArray();
+        if (distinct.Any(key => key.ChannelId.PhysicalDeviceId != deviceId))
+        {
+            throw new ArgumentException("All composition dependencies must belong to the requested physical device.", nameof(keys));
+        }
+        lock (_gate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var state = _devices.GetValueOrDefault(deviceId) ?? new DeviceState();
+            var required = distinct.Count(key => !state.Acquisitions.ContainsKey(key));
+            if (capacity.TunerCount is int finite && state.Acquisitions.Count + required > Math.Max(0, finite))
+            {
+                return ValueTask.FromResult<IReadOnlyList<IPhysicalCapacityLease>?>(null);
+            }
+            if (distinct.Length > 0)
+            {
+                state.Capacity = capacity.TunerCount;
+                _devices[deviceId] = state;
+            }
+            foreach (var key in distinct)
+            {
+                state.Acquisitions[key] = state.Acquisitions.GetValueOrDefault(key) + 1;
+            }
+            return ValueTask.FromResult<IReadOnlyList<IPhysicalCapacityLease>?>(distinct.Select(key => (IPhysicalCapacityLease)new Lease(this, deviceId, key)).ToArray());
+        }
+    }
 
     /// <summary>Attempts to acquire asynchronously.</summary>
     /// <param name="deviceId">Identity of the target device.</param>

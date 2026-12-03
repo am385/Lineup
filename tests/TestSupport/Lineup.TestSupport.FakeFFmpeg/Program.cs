@@ -2,6 +2,19 @@ using System.Diagnostics;
 using System.Text.Json;
 using Lineup.TestSupport;
 
+if (args is ["camera-source", var cameraTransport, var cameraError, var cameraExitCode, var cameraHold])
+{
+    await Console.Error.WriteAsync(cameraError);
+    await Console.Error.FlushAsync();
+    await Console.OpenStandardOutput().WriteAsync(Convert.FromBase64String(cameraTransport));
+    await Console.OpenStandardOutput().FlushAsync();
+    if (cameraHold == "hold")
+    {
+        await Console.OpenStandardInput().CopyToAsync(Stream.Null);
+    }
+    return int.Parse(cameraExitCode, System.Globalization.CultureInfo.InvariantCulture);
+}
+
 if (args is ["pipe-pressure", var pressureLength])
 {
     var remaining = int.Parse(pressureLength, System.Globalization.CultureInfo.InvariantCulture);

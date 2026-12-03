@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\Plugins\GuideOutputs\Lineup.Plugin.GuideOutputs.Xmltv.Plugin\Lineup.Plugin.GuideOutputs.Xmltv.Plugin.csproj" />
     <ProjectReference Include="..\..\Plugins\SiliconDust\Lineup.Plugin.SiliconDust.GuideSource\Lineup.Plugin.SiliconDust.GuideSource.csproj" />
     <ProjectReference Include="..\..\Plugins\LineupLink\Lineup.Plugin.LineupLink\Lineup.Plugin.LineupLink.csproj" />
+    <ProjectReference Include="..\..\Plugins\UniFiProtect\Lineup.Plugin.UniFiProtect\Lineup.Plugin.UniFiProtect.csproj" />
     <ProjectReference Include="..\..\Plugins\SiliconDust\Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner\Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner.csproj" />
     <ProjectReference Include="..\..\Plugins\SiliconDust\Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner\Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner.csproj" />
     <ProjectReference Include="..\..\Plugins\WebPlayer\Lineup.Plugin.WebPlayer\Lineup.Plugin.WebPlayer.csproj" />

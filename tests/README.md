@@ -31,6 +31,9 @@ Active Streams operation badges report video and audio copy/encoding independent
 Focused planner, producer, worker IPC, flow projection and component tests cover same-codec re-encoding, copied AC-4,
 mixed audio renditions, explicit absence versus incomplete discovery, stage attribution and selected-node track details.
 These reporting tests do not require live tuners or change encoding policy.
+Compositor-label regressions retain the original graph layout and distinguish composition from downstream normalization.
+Physical-source badges cover all shared native inputs, cached names and fallback identifiers, retained inputs, direct-source coexistence, and lists longer than four sources.
+Source-processing ordering regressions keep each physical input's native copy/transcoding cards above its compositor chains, preserve downstream normalization and selection, and cover active/warm telemetry refreshes.
 
 Slate parser regressions additionally support native FFmpeg through `LINEUP_TEST_SLATE_FFMPEG`, an explicit executable path with drawtext support.
 With that variable set, `ProtectedContentSlateServiceTests` renders one synthetic frame per case and checks literal text, disabled expansion and filter isolation;
@@ -42,6 +45,11 @@ With that variable set, `FfmpegStreamDiagnosticsTests.NativeMpegTs_MidstreamJoin
 local transport with sparse program tables and video initialization, joins after its initial headers, and verifies complete
 input discovery and decoded audio/video for Copy and forced H.264. No broadcast recording, network, GPU or tuner is required.
 These cases explicitly skip when the executable is not configured.
+
+Protect's `NativeRtspMediaTests` use `LINEUP_TEST_PROTECT_FFMPEG` with the pinned Jellyfin FFmpeg build.
+They generate H.264/HEVC video with out-of-band parameter sets and ten-second keyframe intervals, apply production
+acquisition output arguments, and verify late-joining CMAF discovery and decoded video without a camera or network.
+The same opt-in variable enables the loopback TLS checks documented in the Protect plugin guide.
 
 Shared-stream buffering regressions cover one-time transform-input, metadata-probe and hosted CMAF processing-input startup grace, unchanged byte/entry limits, ordinary viewer eviction,
 and the steady-state age deadline. AC-4 signaling tests verify buffered packets are batched without waiting for another live input chunk.
@@ -99,6 +107,56 @@ reference supplies that driver fix without requiring an EF Core or Extensions up
 serializing readers or disabling pooling to hide the race.
 
 ## Tests
+
+UniFi Protect grid certification is synthetic and opt-in; it never contacts a
+console or tunes hardware. Set `LINEUP_TEST_PROTECT_FFMPEG` to the pinned Jellyfin
+FFmpeg executable (with FFprobe alongside it), then run:
+
+```powershell
+dotnet test --project tests\Plugins\UniFiProtect\Lineup.Plugin.UniFiProtect.Tests\Lineup.Plugin.UniFiProtect.Tests.csproj -c Release -- --filter-class "*NativeCameraGridTests"
+```
+
+These cases decode the actual 1080p/15 fps video-only output, check tile pixels,
+offline/empty states, independent input failure and process cleanup, and measure
+one- and seven-camera software walls. Optional `LINEUP_TEST_PROTECT_GRID_REPORTS`
+selects a directory for unique JSON benchmark reports. Native FFmpeg working set
+and CPU are read from identity-pinned target counters, separately from lifetime
+helpers; synthetic camera generators are excluded. Results describe 720p/15 fps
+flat-color synthetic inputs, not live-camera motion, 4K/HEVC cost or hardware-encoder
+performance. Ordinary solution tests skip these cases when the opt-in variable is unset.
+
+To additionally certify an installed GPU, set `LINEUP_TEST_PROTECT_GRID_ENCODER`
+to its `HardwareVideoEncoder` name, for example `Amf`, alongside the FFmpeg variable.
+The hardware case requires the selected encoder with software fallback disabled,
+discards the beginning of the generated transport, and verifies late-join dimensions,
+frame rate, decoded pixels and owned-process cleanup. Without that second explicit
+opt-in, ordinary tests do not use a GPU.
+
+Protect's ordinary Live View regressions exercise serialized API admission,
+shared HTTP 429 cooldowns, one bounded GET retry, non-replayed creation,
+cancellation and truthful aggregate startup failures using controlled time.
+Core composition tests additionally verify decoder-input startup grace and
+unchanged steady-state buffer eviction without hardware or native media.
+Controlled-clock retention regressions cover overlapping composition switches at full
+physical capacity, independent source reuse by direct viewers, bounded idle expiry,
+zero retention, failed sources, shutdown, active-viewer protection and cancellation
+before or after a reserved source's original idle deadline. Startup reservations
+do not create unread media subscriptions or renew an unused source's deadline.
+Boundary regressions additionally verify retention without composition support,
+composition without retention or video tiles, and per-source eligibility within one
+adapter. Protect tests verify only known camera sources opt in, without policy-query I/O.
+
+Core's optional native shared-grid regression uses `LINEUP_TEST_GRID_FFMPEG` to run
+seven synthetic sources through the actual acquisition graph, simultaneous reordered
+grids and a subsequent warm switch. It asserts one acquisition per source, continued
+first-viewer progress, zero buffer evictions, decoded pixels and owned-process cleanup
+within the existing 20-second acquisition allowance. Set `LINEUP_TEST_GRID_ENCODER`
+(for example `Amf`) to additionally exercise the installed GPU with software fallback
+disabled. Neither variable enables networking or physical devices.
+Ordinary Windows diagnostic tests verify sparse synchronous pipe readers run off the
+shared thread pool and preserve borrowed-reader ownership. Management playback's
+embedded-caption lifecycle regressions verify owned extractors stop before joining
+their diagnostic drains during output cleanup.
 
 - Add or update focused regression tests for every behavior change and bug fix.
 - Every test must contain explicit `// Arrange`, `// Act`, and `// Assert` sections.

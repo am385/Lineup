@@ -1,0 +1,169 @@
+@using System.Text.Json
+@using Lineup.Plugin.UniFiProtect
+@inject Microsoft.Extensions.Localization.IStringLocalizer<UiStrings> Text
+
+<div class="col-12">
+    <div class="alert alert-info">@Text["Settings_ProtectHelp"]</div>
+</div>
+<section class="col-12 protect-connection" aria-labelledby="@FieldId("connectionHeading")">
+    <h6 id="@FieldId("connectionHeading")">@Text["Settings_ProtectConnectionHeading"]</h6>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("baseUrl")">@Text["Settings_ProtectUrl"]</label>
+            <input id="@FieldId("baseUrl")" class="form-control protect-url" type="url" value="@Configuration.BaseUrl"
+                   @onchange="e => UpdateAsync(Configuration with { BaseUrl = Read(e).Trim() })" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("apiKey")">@Text["Settings_ProtectApiKey"]</label>
+            <input @key="Device.AdapterConfiguration" id="@FieldId("apiKey")" class="form-control protect-api-key" type="password" autocomplete="new-password"
+                   placeholder="@(!string.IsNullOrEmpty(Configuration.ApiKey) ? Text["Settings_ConfiguredSecretPlaceholder"].Value : null)"
+                   @onchange="e => UpdateSecretAsync(e, false)" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("certificateAuthorityFile")">@Text["Settings_ProtectCaFile"]</label>
+            <input id="@FieldId("certificateAuthorityFile")" class="form-control protect-ca-file" value="@Configuration.CertificateAuthorityFile"
+                   disabled="@Configuration.SkipCertificateValidation" aria-describedby="@FieldId("caFileHelp")"
+                   @onchange="e => UpdateAsync(Configuration with { CertificateAuthorityFile = Read(e).Trim() })" />
+            <div id="@FieldId("caFileHelp")" class="form-text">@Text["Settings_ProtectCaFileHelp"]</div>
+        </div>
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input id="@FieldId("skipCertificateValidation")" class="form-check-input protect-skip-certificate-validation" type="checkbox"
+                       aria-describedby="@FieldId("skipCertificateValidationHelp")" @bind="SkipCertificateValidation" @bind:after="NotifyAsync" />
+                <label class="form-check-label" for="@FieldId("skipCertificateValidation")">@Text["Settings_ProtectSkipCertificateValidation"]</label>
+            </div>
+            <div id="@FieldId("skipCertificateValidationHelp")" class="alert alert-warning mt-2 mb-0">@Text["Settings_ProtectSkipCertificateValidationHelp"]</div>
+        </div>
+    </div>
+</section>
+<section class="col-12 protect-streams" aria-labelledby="@FieldId("streamsHeading")">
+    <h6 id="@FieldId("streamsHeading")">@Text["Settings_ProtectStreamsHeading"]</h6>
+    <p class="small text-body-secondary">@Text["Settings_ProtectStreamsHelp"]</p>
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("maximumStreams")">@Text["Settings_ProtectMaximumStreams"]</label>
+            <input id="@FieldId("maximumStreams")" class="form-control protect-maximum-streams" type="number" min="1" max="255"
+                   @bind="MaximumStreams" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("quality")">@Text["Settings_ProtectQuality"]</label>
+            <select id="@FieldId("quality")" class="form-select protect-quality" value="@Configuration.Quality"
+                    @onchange="e => UpdateAsync(Configuration with { Quality = Read(e) })">
+                <option value="high">@Text["Settings_ProtectQualityHigh"]</option>
+                <option value="medium">@Text["Settings_ProtectQualityMedium"]</option>
+                <option value="low">@Text["Settings_ProtectQualityLow"]</option>
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("startingChannelNumber")">@Text["Settings_ProtectMajorChannel"]</label>
+            <input id="@FieldId("startingChannelNumber")" class="form-control protect-major-channel" type="number" min="1" max="999999"
+                   @bind="MajorChannelNumber" @bind:after="NotifyAsync" />
+        </div>
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input id="@FieldId("createRtspsStreamsIfMissing")" class="form-check-input protect-create-rtsps-streams" type="checkbox"
+                       aria-describedby="@FieldId("createRtspsStreamsHelp")" @bind="CreateRtspsStreamsIfMissing" @bind:after="NotifyAsync" />
+                <label class="form-check-label" for="@FieldId("createRtspsStreamsIfMissing")">@Text["Settings_ProtectCreateRtspsStreams"]</label>
+            </div>
+            <div id="@FieldId("createRtspsStreamsHelp")" class="form-text">@Text["Settings_ProtectCreateRtspsStreamsHelp"]</div>
+        </div>
+    </div>
+</section>
+<section class="col-12 protect-live-views" aria-labelledby="@FieldId("liveViewsHeading")">
+    <h6 id="@FieldId("liveViewsHeading")">@Text["Settings_ProtectLiveViewsHeading"]</h6>
+    <p id="@FieldId("liveViewsHelp")" class="small text-body-secondary">@Text["Settings_ProtectLiveViewsHelp"]</p>
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input id="@FieldId("enableLiveViews")" class="form-check-input protect-enable-live-views" type="checkbox"
+                       aria-describedby="@FieldId("liveViewsHelp")" @bind="EnableLiveViews" @bind:after="NotifyAsync" />
+                <label class="form-check-label" for="@FieldId("enableLiveViews")">@Text["Settings_ProtectEnableLiveViews"]</label>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("liveViewMajorChannelNumber")">@Text["Settings_ProtectLiveViewMajorChannel"]</label>
+            <input id="@FieldId("liveViewMajorChannelNumber")" class="form-control protect-live-view-major-channel" type="number" min="1" max="999999"
+                   disabled="@(!Configuration.EnableLiveViews)" required="@Configuration.EnableLiveViews" aria-describedby="@FieldId("liveViewsHelp")"
+                   @bind="LiveViewMajorChannelNumber" @bind:after="NotifyAsync" />
+        </div>
+    </div>
+</section>
+<section class="col-12 protect-optional-data" aria-labelledby="@FieldId("optionalDataHeading")">
+    <h6 id="@FieldId("optionalDataHeading")">@Text["Settings_ProtectOptionalDataHeading"]</h6>
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="alert alert-warning">@Text["Settings_ProtectTelemetryHelp"]</div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("telemetryUsername")">@Text["Settings_ProtectTelemetryUser"]</label>
+            <input id="@FieldId("telemetryUsername")" class="form-control protect-telemetry-user" autocomplete="off" value="@Configuration.TelemetryUsername"
+                   @onchange="e => UpdateAsync(Configuration with { TelemetryUsername = Read(e).Trim() })" />
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("telemetryPassword")">@Text["Settings_ProtectTelemetryPassword"]</label>
+            <input @key="Device.AdapterConfiguration" id="@FieldId("telemetryPassword")" class="form-control protect-telemetry-password" type="password" autocomplete="new-password"
+                   placeholder="@(!string.IsNullOrEmpty(Configuration.TelemetryPassword) ? Text["Settings_ConfiguredSecretPlaceholder"].Value : null)"
+                   @onchange="e => UpdateSecretAsync(e, true)" />
+            <button class="btn btn-sm btn-outline-secondary mt-2 protect-clear-telemetry" type="button"
+                    @onclick="() => UpdateAsync(Configuration with { TelemetryUsername = null, TelemetryPassword = null })">@Text["Settings_ClearButton"]</button>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>Gets or sets the physical device being edited.</summary>
+    [Parameter, EditorRequired]
+    public PhysicalDeviceSettingsModel Device { get; set; } = default!;
+
+    /// <summary>Gets or sets the notification that invalidates a prior connection test.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private UniFiProtectConfiguration Configuration => UniFiProtectConfiguration.Read(Device.AdapterConfiguration);
+    private int MajorChannelNumber
+    {
+        get => Configuration.StartingChannelNumber;
+        set => Save(Configuration with { StartingChannelNumber = value });
+    }
+    private int MaximumStreams
+    {
+        get => Configuration.MaximumStreams;
+        set => Save(Configuration with { MaximumStreams = value });
+    }
+    private bool SkipCertificateValidation
+    {
+        get => Configuration.SkipCertificateValidation;
+        set => Save(Configuration with { SkipCertificateValidation = value });
+    }
+    private bool CreateRtspsStreamsIfMissing
+    {
+        get => Configuration.CreateRtspsStreamsIfMissing;
+        set => Save(Configuration with { CreateRtspsStreamsIfMissing = value });
+    }
+    private bool EnableLiveViews
+    {
+        get => Configuration.EnableLiveViews;
+        set => Save(Configuration with { EnableLiveViews = value });
+    }
+    private int? LiveViewMajorChannelNumber
+    {
+        get => Configuration.LiveViewMajorChannelNumber;
+        set => Save(Configuration with { LiveViewMajorChannelNumber = value });
+    }
+
+    private string FieldId(string key) => $"protect-{Device.Id}-{key}";
+    private static string Read(ChangeEventArgs args) => args.Value?.ToString() ?? string.Empty;
+    private void Save(UniFiProtectConfiguration configuration) => Device.AdapterConfiguration = JsonSerializer.SerializeToElement(configuration);
+    private Task NotifyAsync() => Changed.InvokeAsync();
+    private async Task UpdateAsync(UniFiProtectConfiguration configuration)
+    {
+        Save(configuration);
+        await NotifyAsync();
+    }
+    private Task UpdateSecretAsync(ChangeEventArgs args, bool telemetry)
+    {
+        var value = Read(args);
+        return string.IsNullOrEmpty(value) ? Task.CompletedTask :
+            UpdateAsync(telemetry ? Configuration with { TelemetryPassword = value } : Configuration with { ApiKey = value });
+    }
+}

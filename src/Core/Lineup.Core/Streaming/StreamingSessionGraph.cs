@@ -44,6 +44,13 @@ public sealed record StreamAcquisitionDescriptor(PhysicalDeviceId DeviceId, Phys
     /// <summary>Gets the host runtime captured when this route was resolved, without changing the plugin contract.</summary>
     internal IPhysicalTunerDevice? Runtime { get; init; }
 
+    /// <summary>Gets the authorized multi-source definition captured during route resolution.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal PhysicalStreamComposition? Composition { get; init; }
+
+    /// <summary>Gets the configured physical encoder selection for a generated composition.</summary>
+    internal HardwareEncodingSettings CompositionEncoding { get; init; } = new();
+
     /// <summary>Gets the adapter kind captured when the physical route was resolved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? AdapterKind { get; init; }
@@ -165,7 +172,7 @@ public sealed class StreamStartupInput(IStreamSessionLease lease, TimeSpan maxim
 /// <summary>
 /// Describes one active shared stream node.
 /// </summary>
-/// <param name="Kind">Acquisition or transform.</param>
+/// <param name="Kind">Acquisition, composition or transform.</param>
 /// <param name="Key">Stable diagnostic key.</param>
 /// <param name="ReceiverCount">Current direct receiver count.</param>
 /// <param name="IsRunning">Whether the node producer is active.</param>
@@ -178,6 +185,9 @@ public sealed record StreamNodeDiagnostics(string Kind, string Key, int Receiver
 
     /// <summary>Gets the stable identity of the parent node, or <see langword="null"/> for a physical acquisition.</summary>
     public string? ParentNodeId { get; init; }
+
+    /// <summary>Gets all declared source parents for a composition; empty for ordinary single-parent nodes.</summary>
+    public IReadOnlyList<string> ParentNodeIds { get; init; } = [];
 
     /// <summary>Gets the owning physical device for an acquisition node.</summary>
     public PhysicalDeviceId? PhysicalDeviceId { get; init; }
@@ -196,6 +206,9 @@ public sealed record StreamNodeDiagnostics(string Kind, string Key, int Receiver
 
     /// <summary>Gets process resource identities belonging to this running producer.</summary>
     public IReadOnlyList<string> ResourceIds { get; init; } = [];
+
+    /// <summary>Gets producer measurements taken once before subscriber fan-out.</summary>
+    public StreamBitRateSnapshot? BitRates { get; init; }
 }
 
 /// <summary>
@@ -309,6 +322,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
     private readonly TimeProvider _timeProvider;
     private readonly PhysicalDeviceRuntimeState? _runtimes;
     private readonly IMediaWorkAdmission _mediaWork;
+    private readonly Func<TimeSpan> _sourceKeepWarmPeriod;
     private readonly ConcurrentDictionary<AcquisitionNodeKey, SharedNode> _acquisitions = [];
     private readonly ConcurrentDictionary<TransformNodeKey, SharedNode> _transforms = [];
     private readonly ConcurrentDictionary<AcquisitionMetadataKey, Lazy<Task<AcquisitionMetadataSnapshot>>> _metadata = [];
@@ -335,7 +349,8 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         TimeProvider timeProvider,
         PhysicalDeviceRuntimeState? runtimes,
         StreamingResourceOptions? resources = null,
-        IMediaWorkAdmission? mediaWork = null
+        IMediaWorkAdmission? mediaWork = null,
+        Func<TimeSpan>? sourceKeepWarmPeriod = null
     )
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -345,6 +360,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         _runtimes = runtimes;
         _buffers = new(resources ?? new(), timeProvider);
         _mediaWork = mediaWork ?? new MediaWorkAdmission(resources ?? new());
+        _sourceKeepWarmPeriod = sourceKeepWarmPeriod ?? (() => TimeSpan.Zero);
         if (_runtimes is not null)
         {
             _runtimes.Retiring += RetireDevicesAsync;
@@ -777,14 +793,24 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
 
     private SharedNode GetOrCreateAcquisitionNode(StreamAcquisitionDescriptor descriptor, StreamAcquisitionFactory acquisitionFactory)
     {
+        var eligible = descriptor.Composition is null && descriptor.Runtime is IPhysicalStreamRetentionCapability policy && policy.CanRetainSource(descriptor.AcquisitionKey.ChannelId);
+        var retention = eligible ? _sourceKeepWarmPeriod() : TimeSpan.Zero;
+        if (retention < TimeSpan.Zero || retention > TimeSpan.FromMinutes(5))
+        {
+            throw new InvalidOperationException("Source keep-warm period must be between zero and five minutes.");
+        }
         var key = AcquisitionNodeKey.Create(descriptor);
-        return _acquisitions.GetOrAdd(
+        var node = _acquisitions.GetOrAdd(
             key,
             _ => new SharedNode(
-                "acquisition",
+                descriptor.Composition is null ? "acquisition" : "composition",
                 key,
                 async lifetime =>
                 {
+                    if (descriptor.Composition is not null)
+                    {
+                        return await OpenCompositionAsync(descriptor, lifetime);
+                    }
                     if (!descriptor.EnforceCapacity)
                     {
                         return await acquisitionFactory(lifetime);
@@ -793,8 +819,15 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                     var capacityLease = await _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime);
                     if (capacityLease is null)
                     {
+                        capacityLease = await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, new HashSet<AcquisitionNodeKey> { key },
+                            () => _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime), lifetime);
+                    }
+                    if (capacityLease is null)
+                    {
                         await _mediaWork.ReclaimIdleAsync(lifetime);
                         capacityLease = await _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime)
+                            ?? await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, new HashSet<AcquisitionNodeKey> { key },
+                                () => _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime), lifetime)
                             ?? throw new StreamCapacityExceededException(descriptor.DeviceId, descriptor.Capacity);
                     }
                     try
@@ -816,7 +849,147 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                     RemoveAcquisitionNode(key, completed);
                 },
                 _buffers,
-                _mediaWork));
+                _mediaWork,
+                descriptor.Composition?.Inputs.Select(input => AcquisitionNodeKey.Create(CompositionDependency(descriptor, input.Request)).NodeId).ToArray()));
+        node.SetIdleRetention(retention);
+        return node;
+    }
+
+    private static StreamAcquisitionDescriptor CompositionDependency(StreamAcquisitionDescriptor descriptor, PhysicalStreamRequest request) =>
+        new(descriptor.DeviceId, PhysicalAcquisitionKey.Create(request), descriptor.Capacity)
+        {
+            Runtime = descriptor.Runtime,
+            AdapterKind = descriptor.AdapterKind
+        };
+
+    private async ValueTask<IStreamSourceLease> OpenCompositionAsync(StreamAcquisitionDescriptor descriptor, CancellationToken cancellationToken)
+    {
+        var plan = descriptor.Composition ?? throw new InvalidOperationException("The composition plan is missing.");
+        var runtime = descriptor.Runtime ?? throw new InvalidOperationException("A composition requires a captured physical runtime.");
+        if (runtime is not IPhysicalStreamCompositionCapability compositor || plan.ChannelId != descriptor.AcquisitionKey.ChannelId ||
+            plan.Inputs.Any(input => input.Request.ChannelId.PhysicalDeviceId != descriptor.DeviceId ||
+                input.Request.ChannelId == descriptor.AcquisitionKey.ChannelId))
+        {
+            throw new InvalidOperationException("The composition contains invalid physical dependencies.");
+        }
+        var dependencies = plan.Inputs.ToDictionary(input => input.Request.ChannelId, input => CompositionDependency(descriptor, input.Request));
+        var protectedKeys = dependencies.Values.Select(AcquisitionNodeKey.Create).ToHashSet();
+        var reservations = new List<IAsyncDisposable>();
+        lock (_lifecycleGate)
+        {
+            ThrowIfStopping();
+            ThrowIfRuntimeUnavailable(descriptor);
+            foreach (var key in protectedKeys)
+            {
+                if (_acquisitions.TryGetValue(key, out var node) && node.TryReserve() is { } reservation)
+                {
+                    reservations.Add(reservation);
+                }
+            }
+        }
+        var keys = plan.Inputs.Where(input => input.Available).Select(input => dependencies[input.Request.ChannelId].AcquisitionKey with
+        {
+            RuntimeId = StreamAcquisitionDescriptor.GetRuntimeId(runtime)
+        }).ToArray();
+        IReadOnlyList<IPhysicalCapacityLease>? capacityReservation = null;
+        try
+        {
+            capacityReservation = await _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken);
+            if (capacityReservation is null)
+            {
+                capacityReservation = await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, protectedKeys,
+                    () => _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken), cancellationToken);
+            }
+            if (capacityReservation is null)
+            {
+                await _mediaWork.ReclaimIdleAsync(cancellationToken);
+                capacityReservation = await _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken)
+                    ?? await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, protectedKeys,
+                        () => _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken), cancellationToken)
+                    ?? throw new StreamCapacityExceededException(descriptor.DeviceId, descriptor.Capacity);
+            }
+            async ValueTask<IPhysicalStreamLease> AcquireInputAsync(PhysicalStreamRequest request, CancellationToken token)
+            {
+                if (!dependencies.TryGetValue(request.ChannelId, out var dependency) ||
+                    PhysicalAcquisitionKey.Create(request) != dependency.AcquisitionKey)
+                {
+                    throw new InvalidOperationException("The compositor requested an undeclared source dependency.");
+                }
+                try
+                {
+                    var lease = await AcquirePipelineAsync(dependency, async lifetime =>
+                        new CompositionSourceLease(await runtime.OpenStreamAsync(request, lifetime)), [], TimeSpan.Zero, token, processingInput: true);
+                    return new CompositionInputLease(lease);
+                }
+                catch (StreamCapacityExceededException)
+                {
+                    throw new PhysicalStreamAcquisitionException(PhysicalStreamFailureCategory.Capacity, "source_capacity_exceeded",
+                        "A composition input cannot reconnect because physical source capacity is exhausted.", true, descriptor.DeviceId, request.ChannelId);
+                }
+            }
+            return new CompositionSourceLease(await compositor.OpenCompositionAsync(plan, AcquireInputAsync, descriptor.CompositionEncoding, cancellationToken));
+        }
+        finally
+        {
+            foreach (var lease in capacityReservation ?? [])
+            {
+                await lease.DisposeAsync();
+            }
+            foreach (var reservation in reservations)
+            {
+                await reservation.DisposeAsync();
+            }
+        }
+    }
+
+    private async ValueTask<T?> ReclaimPhysicalCapacityAsync<T>(
+        PhysicalDeviceId deviceId,
+        IReadOnlySet<AcquisitionNodeKey> requested,
+        Func<ValueTask<T?>> tryAcquire,
+        CancellationToken cancellationToken
+    ) where T : class
+    {
+        foreach (var pair in _acquisitions.Where(pair => pair.Key.DeviceId == deviceId && !requested.Contains(pair.Key)))
+        {
+            if (await pair.Value.RetireIdleAsync(cancellationToken) && await tryAcquire() is { } reservation)
+            {
+                return reservation;
+            }
+        }
+        return null;
+    }
+
+    private sealed class CompositionInputLease(IStreamSessionLease lease) : IPhysicalStreamLease
+    {
+        /// <inheritdoc />
+        public Stream Stream => lease.Stream;
+
+        /// <inheritdoc />
+        public string? ContentType => lease.ContentType;
+
+        /// <inheritdoc />
+        public ValueTask DisposeAsync() => lease.DisposeAsync();
+    }
+
+    private sealed class CompositionSourceLease(IPhysicalStreamLease lease) : IStreamSourceLease
+    {
+        /// <inheritdoc />
+        public Stream Stream => lease.Stream;
+
+        /// <inheritdoc />
+        public string? ContentType => lease.ContentType;
+
+        /// <inheritdoc />
+        public IReadOnlyList<string> ResourceIds => lease.ResourceIds;
+
+        /// <inheritdoc />
+        public VideoEncodingSnapshot? VideoEncoding => lease.VideoEncoding;
+
+        /// <inheritdoc />
+        public StreamProcessingSnapshot? Processing => lease.Processing;
+
+        /// <inheritdoc />
+        public ValueTask DisposeAsync() => lease.DisposeAsync();
     }
 
     /// <summary>Checks that the graph-owned lease can still be transferred to a processor.</summary>
@@ -993,11 +1166,17 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Task? _runTask;
         private CancellationTokenSource? _warmCancellation;
+        private TimeSpan _idleRetention;
+        private int _reservations;
+        private bool _warmExpired;
         private long _totalSubscriptions;
         private bool _completed;
         private VideoEncodingSnapshot? _videoEncoding;
         private StreamProcessingSnapshot? _processing;
         private IReadOnlyList<string> _resourceIds = [];
+        private IStreamSourceLease? _source;
+        private readonly IReadOnlyList<string> _parentNodeIds;
+        private StreamBitRateSampler? _bitRates;
         private readonly string? _traceParent = System.Diagnostics.Activity.Current?.Id;
 
         /// <summary>Gets a terminal reason only for unexpected completion.</summary>
@@ -1012,6 +1191,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         /// <param name="onCompleted">The on completed value.</param>
         /// <param name="buffers">The buffers value.</param>
         /// <param name="mediaWork">The media work value.</param>
+        /// <param name="parentNodeIds">Declared source parents for a multi-source composition.</param>
         public SharedNode(
             string kind,
             GraphNodeKey key,
@@ -1020,7 +1200,8 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             TimeProvider timeProvider,
             Action<SharedNode> onCompleted,
             StreamBufferBudget buffers,
-            IMediaWorkAdmission mediaWork
+            IMediaWorkAdmission mediaWork,
+            IReadOnlyList<string>? parentNodeIds = null
         )
         {
             _kind = kind;
@@ -1031,6 +1212,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             _onCompleted = onCompleted;
             _buffers = buffers;
             _mediaWork = mediaWork;
+            _parentNodeIds = parentNodeIds ?? [];
             _lifetimeToken = _lifetime.Token;
         }
 
@@ -1052,6 +1234,46 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 {
                     return !_completed;
                 }
+            }
+        }
+
+        /// <summary>Sets the source's independent idle policy, including when a direct viewer is its last consumer.</summary>
+        public void SetIdleRetention(TimeSpan retention)
+        {
+            lock (_gate)
+            {
+                _idleRetention = retention;
+            }
+        }
+
+        /// <summary>Protects a requested source during admission without creating an unread media subscription or renewing its idle deadline.</summary>
+        public IAsyncDisposable? TryReserve()
+        {
+            lock (_gate)
+            {
+                if (_completed)
+                {
+                    return null;
+                }
+                _reservations++;
+                return new IdleReservation(this);
+            }
+        }
+
+        private async ValueTask ReleaseReservationAsync()
+        {
+            Task? completion = null;
+            lock (_gate)
+            {
+                if (--_reservations == 0 && _subscribers.Count == 0 && _warmExpired)
+                {
+                    Stop();
+                    completion = Completion;
+                }
+            }
+            if (completion is not null)
+            {
+                await completion;
             }
         }
 
@@ -1096,12 +1318,14 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 {
                     NodeId = _key.NodeId,
                     ParentNodeId = (_key as TransformNodeKey)?.Parent.NodeId,
+                    ParentNodeIds = _parentNodeIds,
                     PhysicalDeviceId = (_key as AcquisitionNodeKey)?.DeviceId,
                     SourceChannelId = (_key as AcquisitionNodeKey)?.AcquisitionKey.ChannelId,
                     Stage = (_key as TransformNodeKey)?.Transform.Stage,
                     VideoEncoding = _videoEncoding,
                     Processing = _processing,
-                    ResourceIds = _resourceIds
+                    ResourceIds = _source?.ResourceIds ?? _resourceIds,
+                    BitRates = _bitRates?.GetSnapshot()
                 };
             }
         }
@@ -1126,12 +1350,13 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             }
         }
 
-        private async Task<bool> RetireIdleAsync(CancellationToken cancellationToken)
+        /// <summary>Retires an unreserved idle producer and awaits release of its physical resources.</summary>
+        public async Task<bool> RetireIdleAsync(CancellationToken cancellationToken)
         {
             Task completion;
             lock (_gate)
             {
-                if (!_completed && (_warmCancellation is null || _subscribers.Count != 0))
+                if (_reservations != 0 || !_completed && (_warmCancellation is null || _subscribers.Count != 0))
                 {
                     return false;
                 }
@@ -1157,6 +1382,10 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                     _videoEncoding = source.VideoEncoding;
                     _processing = source.Processing;
                     _resourceIds = source.ResourceIds;
+                    _source = source;
+                    var contentType = source.ContentType?.Split(';')[0].Trim();
+                    _bitRates = new(_timeProvider, string.Equals(contentType, "video/mp2t", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(contentType, "video/mpeg", StringComparison.OrdinalIgnoreCase));
                 }
                 _started.TrySetResult();
                 var buffer = new byte[BufferSize];
@@ -1177,11 +1406,12 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                     {
                         observedBytes = true;
                         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(startedAt);
-                        var stage = _kind == "acquisition" ? "acquisition_first_bytes" : "transform_first_bytes";
+                        var stage = _kind is "acquisition" or "composition" ? "acquisition_first_bytes" : "transform_first_bytes";
                         Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Record(stage, "success", elapsed);
                         _logger.LogDebug("Shared {StreamKind} producer {ProducerNodeId} supplied first bytes after {ElapsedMs:F0} ms.",
                             _kind, _key.NodeId, elapsed.TotalMilliseconds);
                     }
+                    _bitRates.Observe(buffer.AsSpan(0, count));
                     if (count == buffer.Length)
                     {
                         // Transfer full buffers without copying; never reuse an array retained by subscribers.
@@ -1281,12 +1511,21 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
 
         private Task? BeginIdle(TimeSpan keepWarmPeriod)
         {
-            if (_subscribers.Count != 0 || _completed || _warmCancellation is not null)
+            if (_subscribers.Count != 0 || _completed || _warmCancellation is not null || _warmExpired)
             {
                 return null;
             }
+            if (_started.Task.IsCompletedSuccessfully && _idleRetention > keepWarmPeriod)
+            {
+                keepWarmPeriod = _idleRetention;
+            }
             if (keepWarmPeriod <= TimeSpan.Zero)
             {
+                if (_reservations != 0)
+                {
+                    _warmExpired = true;
+                    return null;
+                }
                 _completed = true;
                 _lifetime.Cancel();
                 return _runTask;
@@ -1310,6 +1549,13 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                     {
                         return;
                     }
+                    if (_reservations != 0)
+                    {
+                        _warmCancellation = null;
+                        Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.WarmProducers.Add(-1);
+                        _warmExpired = true;
+                        return;
+                    }
                     _warmCancellation = null;
                     Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.WarmProducers.Add(-1);
                     _completed = true;
@@ -1327,6 +1573,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
 
         private void CancelWarmExpiration()
         {
+            _warmExpired = false;
             var expiration = _warmCancellation;
             _warmCancellation = null;
             if (expiration is not null)
@@ -1337,6 +1584,14 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         }
 
         private sealed record Subscriber(StreamBufferBudget.Subscription Subscription, TimeSpan KeepWarmPeriod);
+
+        private sealed class IdleReservation(SharedNode owner) : IAsyncDisposable
+        {
+            private SharedNode? _owner = owner;
+
+            /// <inheritdoc />
+            public ValueTask DisposeAsync() => Interlocked.Exchange(ref _owner, null)?.ReleaseReservationAsync() ?? ValueTask.CompletedTask;
+        }
     }
 
     private sealed class SessionLease : IStreamSessionLease

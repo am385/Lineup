@@ -7,6 +7,47 @@ namespace Lineup.Core.Tests.Streaming;
 /// </summary>
 public sealed class PhysicalCapacityLeaseRegistryTests
 {
+    /// <summary>Verifies overlapping walls share existing cameras and rejected groups reserve no partial capacity.</summary>
+    [Fact]
+    public async Task TryAcquireGroupAsync_OverlappingGroups_AreAllOrNothing()
+    {
+        // Arrange
+        var registry = new PhysicalCapacityLeaseRegistry();
+        var id = PhysicalDeviceId.New();
+        var keys = Enumerable.Range(0, 4).Select(index => new PhysicalAcquisitionKey(new(id, index.ToString()), "")).ToArray();
+        var first = await registry.TryAcquireGroupAsync(id, keys[..2], new(3), TestContext.Current.CancellationToken);
+        Assert.NotNull(first);
+        var second = await registry.TryAcquireGroupAsync(id, keys[1..3], new(3), TestContext.Current.CancellationToken);
+        Assert.NotNull(second);
+
+        try
+        {
+            // Act
+            var rejected = await registry.TryAcquireGroupAsync(id, [keys[0], keys[3]], new(3), TestContext.Current.CancellationToken);
+            var diagnostics = Assert.Single(registry.GetDiagnostics());
+            foreach (var lease in first)
+            {
+                await lease.DisposeAsync();
+            }
+            var retained = Assert.Single(registry.GetDiagnostics());
+
+            // Assert
+            Assert.Null(rejected);
+            Assert.Equal(3, diagnostics.ActiveAcquisitions);
+            Assert.Equal(4, diagnostics.Receivers);
+            Assert.Equal(2, retained.ActiveAcquisitions);
+            Assert.Equal(2, retained.Receivers);
+        }
+        finally
+        {
+            foreach (var lease in first.Concat(second))
+            {
+                await lease.DisposeAsync();
+            }
+        }
+        Assert.Empty(registry.GetDiagnostics());
+    }
+
     /// <summary>Verifies concurrent distinct acquisitions cannot exceed finite capacity.</summary>
     [Fact]
     public async Task TryAcquireAsync_ConcurrentDifferentAcquisitions_GrantsOnlyCapacity()

@@ -11,6 +11,92 @@ namespace Lineup.Core.Tests.Streaming;
 /// <summary>Verifies lazy lineup initialization recovers without caching unsuccessful refreshes.</summary>
 public sealed class StreamingRouteResolverTests
 {
+    /// <summary>Verifies refreshed composition revisions change shared media identity, while display-name-only edits do not.</summary>
+    [Fact]
+    public async Task ResolveVirtualAsync_CompositionRevision_IsPartOfAcquisitionIdentity()
+    {
+        // Arrange
+        using var fixture = new Fixture(compositions: true);
+        var physical = fixture.AddPhysical("2000.1");
+        fixture.Configure(physical);
+        var revision = "first";
+        var name = "Wall";
+        fixture.Composition = request => Task.FromResult<PhysicalStreamComposition?>(new()
+        {
+            ChannelId = request.ChannelId,
+            DisplayName = name,
+            Revision = revision,
+            Inputs = [],
+            Tiles = []
+        });
+        var original = (await fixture.ResolveAsync("2000.1"))!;
+
+        // Act
+        name = "Renamed";
+        var renamed = (await fixture.ResolveAsync("2000.1"))!;
+        revision = "changed";
+        var changed = (await fixture.ResolveAsync("2000.1"))!;
+
+        // Assert
+        Assert.Equal(original.Acquisition.AcquisitionKey, renamed.Acquisition.AcquisitionKey);
+        Assert.NotEqual(original.Acquisition.AcquisitionKey, changed.Acquisition.AcquisitionKey);
+        Assert.Equal("Renamed", changed.Acquisition.Composition!.DisplayName);
+    }
+
+    /// <summary>Verifies a rejected secondary wall cannot prevent a healthy preferred source from being resolved.</summary>
+    [Fact]
+    public async Task ResolveVirtualAsync_CompositionLookupFailure_RemainsCandidateSpecific()
+    {
+        // Arrange
+        using var fixture = new Fixture(compositions: true);
+        var first = fixture.AddPhysical("2000.1");
+        var second = fixture.AddPhysical("2000.1");
+        fixture.Configure(first, second);
+        await fixture.ResolveAsync("2000.1");
+        var topology = await fixture.Store.ReadActiveAsync(TestContext.Current.CancellationToken);
+        await fixture.Store.GroupChannelsAsync(topology, topology.Select(channel => channel.Source.Id).ToArray(), TestContext.Current.CancellationToken);
+        fixture.Composition = request => request.ChannelId.PhysicalDeviceId == second.Id
+            ? Task.FromException<PhysicalStreamComposition?>(new PhysicalStreamAcquisitionException(PhysicalStreamFailureCategory.InvalidInput,
+                "protect_authorization_failed", "The integration key cannot read this view.", false, second.Id, request.ChannelId))
+            : Task.FromResult<PhysicalStreamComposition?>(null);
+
+        // Act
+        var route = (await fixture.ResolveAsync("2000.1"))!;
+        var failure = await Assert.ThrowsAsync<PhysicalStreamAcquisitionException>(async () => await route.Candidates[1].OpenAsync(TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(first.Id, route.PhysicalDevice.Snapshot.Id);
+        Assert.Equal(2, route.Candidates.Count);
+        Assert.True(route.Candidates[0].Acquisition.EnforceCapacity);
+        Assert.False(route.Candidates[1].Acquisition.EnforceCapacity);
+        Assert.Equal("protect_authorization_failed", failure.Code);
+        await route.Candidates[1].PhysicalDevice.DidNotReceive().OpenStreamAsync(Arg.Any<PhysicalStreamRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    /// <summary>Verifies physical acquisition process identities reach graph diagnostics without exposing acquisition URLs.</summary>
+    [Fact]
+    public async Task OpenAsync_ForwardsPhysicalResourceIdentityAndOwnership()
+    {
+        // Arrange
+        using var fixture = new Fixture();
+        fixture.Configure(fixture.AddPhysical("1000"));
+        var route = (await fixture.ResolveAsync("1000"))!;
+        using var stream = new MemoryStream([1, 2, 3]);
+        var physical = Substitute.For<IPhysicalStreamLease>();
+        physical.Stream.Returns(stream);
+        physical.ResourceIds.Returns(["process:camera"]);
+        route.PhysicalDevice.OpenStreamAsync(Arg.Any<PhysicalStreamRequest>(), Arg.Any<CancellationToken>()).Returns(physical);
+
+        // Act
+        await using (var source = await route.OpenAsync(TestContext.Current.CancellationToken))
+        {
+            // Assert
+            Assert.Same(stream, source.Stream);
+            Assert.Equal(["process:camera"], source.ResourceIds);
+        }
+        await physical.Received(1).DisposeAsync();
+    }
+
     /// <summary>Verifies an initially empty topology recovers on the next tune, including after status polling activates the device.</summary>
     [Theory]
     [InlineData("activation", false)]
@@ -340,7 +426,7 @@ public sealed class StreamingRouteResolverTests
         private readonly HashSet<PhysicalDeviceId> _lineupFailures = [];
 
         /// <summary>Initializes the fixture.</summary>
-        internal Fixture(bool requireInitializedDiagnostic = false)
+        internal Fixture(bool requireInitializedDiagnostic = false, bool compositions = false)
         {
             var connectionString = new SqliteConnectionStringBuilder { DataSource = Path.Combine(_directory.FullName, "topology.db"), Pooling = false }.ToString();
             Store = new StreamingTopologyStore(new ContextFactory(new DbContextOptionsBuilder<EpgDbContext>().UseSqlite(connectionString).Options));
@@ -355,11 +441,18 @@ public sealed class StreamingRouteResolverTests
                 {
                     return ValueTask.FromException<IPhysicalTunerDevice>(new IOException("Synthetic activation failure."));
                 }
-                var device = requireInitializedDiagnostic
+                var device = compositions
+                    ? Substitute.For<IPhysicalTunerDevice, IPhysicalStreamCompositionCapability>()
+                    : requireInitializedDiagnostic
                     ? Substitute.For<IPhysicalTunerDevice, IPhysicalStreamDiagnosticCapability>()
                     : Substitute.For<IPhysicalTunerDevice>();
                 var initialized = false;
                 device.Snapshot.Returns(new PhysicalDeviceSnapshot { Id = id, Name = call.Arg<string>(), Kind = "route-test", Capacity = new PhysicalTunerCapacity(1) });
+                if (device is IPhysicalStreamCompositionCapability capability)
+                {
+                    capability.ResolveCompositionAsync(Arg.Any<PhysicalStreamRequest>(), Arg.Any<CancellationToken>())
+                        .Returns(call => Composition?.Invoke(call.Arg<PhysicalStreamRequest>()) ?? Task.FromResult<PhysicalStreamComposition?>(null));
+                }
                 if (device is IPhysicalStreamDiagnosticCapability diagnostic)
                 {
                     diagnostic.CreateDiagnosticUri(Arg.Any<string>()).Returns(call =>
@@ -435,6 +528,9 @@ public sealed class StreamingRouteResolverTests
 
         /// <summary>Gets or sets the before refresh.</summary>
         internal Func<CancellationToken, Task>? BeforeRefresh { get; set; }
+
+        /// <summary>Gets or sets the controlled authoritative composition lookup.</summary>
+        internal Func<PhysicalStreamRequest, Task<PhysicalStreamComposition?>>? Composition { get; set; }
 
         /// <summary>Gets or sets the refresh count.</summary>
         internal int RefreshCount { get; private set; }

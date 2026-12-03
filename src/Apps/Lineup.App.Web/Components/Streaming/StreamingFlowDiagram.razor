@@ -342,11 +342,11 @@
         @if (node.ActiveChannels.Count > 0)
         {
             <span class="streaming-flow-channel-list">
-                @foreach (var channel in node.ActiveChannels.Take(4))
+                @foreach (var channel in node.ActiveChannels.Take(node.Lane == StreamingFlowLane.PhysicalSource ? node.ActiveChannels.Count : 4))
                 {
                     <span class="badge text-bg-dark">@channel</span>
                 }
-                @if (node.ActiveChannels.Count > 4)
+                @if (node.Lane != StreamingFlowLane.PhysicalSource && node.ActiveChannels.Count > 4)
                 {
                     <span class="badge text-bg-secondary">+@(node.ActiveChannels.Count - 4)</span>
                 }

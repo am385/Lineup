@@ -378,6 +378,19 @@ public sealed class TopologySettingsEditor
                 }
             }
         }
+        if (physicalTunerDrivers is not null)
+        {
+            var physicalDrivers = physicalTunerDrivers.ToDictionary(driver => driver.Kind, StringComparer.OrdinalIgnoreCase);
+            foreach (var device in configuration.PhysicalDevices)
+            {
+                if (!physicalDrivers.TryGetValue(device.Adapter.Kind, out var physicalDriver))
+                {
+                    errors.Add($"Physical device {device.Name} uses unregistered adapter kind '{device.Adapter.Kind}'.");
+                    continue;
+                }
+                errors.AddRange(physicalDriver.Validate(device.Adapter).Select(error => $"Physical device {device.Name}: {error}"));
+            }
+        }
         if (guideSourceDrivers is not null)
         {
             var drivers = guideSourceDrivers.ToDictionary(driver => driver.Kind, StringComparer.OrdinalIgnoreCase);
@@ -396,19 +409,6 @@ public sealed class TopologySettingsEditor
                 catch (InvalidOperationException exception)
                 {
                     errors.Add(exception.Message);
-                }
-            }
-            if (physicalTunerDrivers is not null)
-            {
-                var physicalDrivers = physicalTunerDrivers.ToDictionary(driver => driver.Kind, StringComparer.OrdinalIgnoreCase);
-                foreach (var device in configuration.PhysicalDevices)
-                {
-                    if (!physicalDrivers.TryGetValue(device.Adapter.Kind, out var physicalDriver))
-                    {
-                        errors.Add($"Physical device {device.Name} uses unregistered adapter kind '{device.Adapter.Kind}'.");
-                        continue;
-                    }
-                    errors.AddRange(physicalDriver.Validate(device.Adapter).Select(error => $"Physical device {device.Name}: {error}"));
                 }
             }
             if (virtualTunerDrivers is not null)

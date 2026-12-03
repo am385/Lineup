@@ -197,7 +197,7 @@ internal static class StreamingFlowTopologyBuilder
             {
                 Id = id,
                 Lane = lane,
-                Label = GetProcessorLabel(lane, encodings, resources, operations),
+                Label = producer.IsComposition ? "Compositor" : GetProcessorLabel(lane, encodings, resources, operations),
                 State = producer.State == StreamingFlowState.Active && (operations.Any(operation => operation.Transcodes) ||
                     encodings.Any(encoding => encoding.Encoder != "copy")) ? StreamingFlowState.Transcoding : producer.State,
                 Subtitle = "Output attribution not reported",

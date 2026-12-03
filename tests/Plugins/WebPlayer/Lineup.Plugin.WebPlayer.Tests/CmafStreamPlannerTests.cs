@@ -1002,6 +1002,8 @@ public class CmafStreamPlannerTests
         Assert.DoesNotContain("-c:a:3", arguments);
         Assert.Equal(["aac", "ac3", "aac"], snapshot.VirtualOutput!.Tracks.Where(track => track.Type == MediaTrackType.Audio).Select(track => track.Codec));
         Assert.Single(snapshot.VirtualOutput!.Tracks, track => track.RenditionTitle?.Contains("Browser compatibility", StringComparison.Ordinal) == true);
+        Assert.Equal(selectedAudio == 1 ? [1, 2, 3] : new int?[] { 3, 1, 2 },
+            snapshot.VirtualOutput.Tracks.Where(track => track.Type == MediaTrackType.Audio).Select(track => track.BitRateStreamId));
     }
 
     /// <summary>

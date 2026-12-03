@@ -162,11 +162,12 @@ public static class ActiveStreamPlanFactory
                     MediaTrackType.Video when selected => primaryVideoPlan.Title,
                     _ => null
                 },
+                OutputBitRateStreamId = track.Type == MediaTrackType.Video && selected ? 0 : null,
                 SubtitlePresentation = track.Type == MediaTrackType.Subtitle ? track.SubtitlePresentation : null
             };
         }).ToList();
 
-        tracks.AddRange(audioRenditions.Select(rendition =>
+        tracks.AddRange(audioRenditions.Select((rendition, index) =>
             CreateTrack(
                 rendition.Source,
                 rendition.Plan.CopySource ? "copy" : rendition.Plan.Codec,
@@ -175,7 +176,8 @@ public static class ActiveStreamPlanFactory
                 rendition.Plan.SampleRate) with
             {
                 IsSelected = true,
-                OutputTitle = rendition.Plan.Title
+                OutputTitle = rendition.Plan.Title,
+                OutputBitRateStreamId = videoPlans.Count + index
             }));
 
         if (videoPlans.Count > 1 && sourceVideo is not null)
@@ -189,7 +191,8 @@ public static class ActiveStreamPlanFactory
                 null) with
             {
                 IsSelected = true,
-                OutputTitle = secondaryVideoPlan.Title
+                OutputTitle = secondaryVideoPlan.Title,
+                OutputBitRateStreamId = 1
             });
         }
 
@@ -222,7 +225,10 @@ public static class ActiveStreamPlanFactory
             new(MediaTrackType.Video, sourceCodec, "h264", null, 2_500_000, 1280, 720, null, null, null),
             new(MediaTrackType.Audio, sourceCodec, "aac", null, 128_000, null, null, null, 2, 44_100)
         ];
-        var synthetic = new ActiveStreamMediaSnapshot(null, tracks.Select(ToOutputMediaTrack).ToArray()) { AudioDiscovery = AudioDiscoveryStatus.Detected };
+        var synthetic = new ActiveStreamMediaSnapshot(null, tracks.Select(track => ToOutputMediaTrack(track, sourceBitRateIsTarget: false)).ToArray())
+        {
+            AudioDiscovery = AudioDiscoveryStatus.Detected
+        };
         return new ActiveStreamSnapshot(sessionId, channel, format, startedAtUtc, null, tracks)
         {
             PhysicalInput = synthetic,
@@ -239,8 +245,8 @@ public static class ActiveStreamPlanFactory
             ?? new MediaTrackMetadata(1, MediaTrackType.Audio, "unknown", null, null, null, null, null);
         ActiveStreamTrack[] tracks =
         [
-            CreateTrack(video, copyVideo ? "copy" : "h264", copyVideo ? video.BitRate : outputVideoBitRate, null, null),
-            CreateTrack(audio, "aac", 128_000, 2, 44_100)
+            CreateTrack(video, copyVideo ? "copy" : "h264", copyVideo ? video.BitRate : outputVideoBitRate, null, null) with { OutputBitRateStreamId = 0 },
+            CreateTrack(audio, "aac", 128_000, 2, 44_100) with { OutputBitRateStreamId = 1 }
         ];
         return CreateSnapshot(sessionId, channel, format, startedAtUtc, source, source, tracks);
     }
@@ -265,10 +271,14 @@ public static class ActiveStreamPlanFactory
                 }
                 : null,
             PhysicalInput = ToMediaSnapshot(rawSource),
-            PhysicalOutput = ToMediaSnapshot(source),
+            PhysicalOutput = ToMediaSnapshot(source, source.Tracks.Any(track => track.BitRateIsTarget)),
             VirtualOutput = new ActiveStreamMediaSnapshot(
-                GetOutputBitRate(source, tracks),
-                tracks.Where(IsMappedOutput).Select(ToOutputMediaTrack).ToArray())
+                format == HostedStreamFormat.MpegTs ? GetOutputBitRate(source, tracks) : null,
+                tracks.Where(IsMappedOutput).Select((track, index) =>
+                    ToOutputMediaTrack(track, source.Tracks.FirstOrDefault(sourceTrack => sourceTrack.Index == track.SourceIndex)?.BitRateIsTarget == true) with
+                    {
+                        BitRateStreamId = format == HostedStreamFormat.Cmaf ? track.OutputBitRateStreamId : 0x100 + index
+                    }).ToArray())
             {
                 AudioDiscovery = tracks.Any(track => IsMappedOutput(track) && track.Type == MediaTrackType.Audio) ? AudioDiscoveryStatus.Detected : source.AudioDiscovery
             }
@@ -281,15 +291,13 @@ public static class ActiveStreamPlanFactory
         {
             return source.BitRate;
         }
-        return selected.All(track => track.OutputBitRate.HasValue)
-            ? selected.Sum(track => track.OutputBitRate!.Value)
-            : null;
+        return null;
     }
 
     private static bool IsMappedOutput(ActiveStreamTrack track) =>
         track.IsSelected && !string.Equals(track.OutputCodec, "not-mapped", StringComparison.OrdinalIgnoreCase);
 
-    private static ActiveStreamMediaSnapshot ToMediaSnapshot(MediaProbeResult source) =>
+    private static ActiveStreamMediaSnapshot ToMediaSnapshot(MediaProbeResult source, bool useDefaultTransportIds = false) =>
         new(source.BitRate, source.Tracks.Select(track => new ActiveStreamMediaTrack(
             track.Index,
             track.Type,
@@ -300,6 +308,8 @@ public static class ActiveStreamPlanFactory
             track.Channels,
             track.SampleRate)
         {
+            BitRateStreamId = track.TransportStreamId ?? (useDefaultTransportIds ? 0x100 + track.Index : null),
+            BitRateIsTarget = track.BitRateIsTarget,
             Language = track.Language,
             Title = track.Title
         }).ToArray())
@@ -307,7 +317,7 @@ public static class ActiveStreamPlanFactory
             AudioDiscovery = MediaProbeResultPolicy.HasAudio(source) ? AudioDiscoveryStatus.Detected : source.AudioDiscovery
         };
 
-    private static ActiveStreamMediaTrack ToOutputMediaTrack(ActiveStreamTrack track) =>
+    private static ActiveStreamMediaTrack ToOutputMediaTrack(ActiveStreamTrack track, bool sourceBitRateIsTarget) =>
         new(
             track.SourceIndex,
             track.Type,
@@ -318,6 +328,7 @@ public static class ActiveStreamPlanFactory
             track.OutputChannels,
             track.OutputSampleRate)
         {
+            BitRateIsTarget = (track.OutputCodec != "copy" || sourceBitRateIsTarget) && track.OutputBitRate.HasValue,
             Language = track.Language,
             Title = track.Title,
             RenditionTitle = track.OutputTitle
