@@ -223,7 +223,10 @@ The same generated MPEG-TS source feeds Web/CMAF, HDHomeRun and Lineup Link outp
 including their existing dedicated-worker path.
 
 Inputs start concurrently with 20-second acquisition/first-frame and five-second
-subsequent-frame deadlines. Frames older than three seconds are never presented
+subsequent-frame deadlines. The wall starts encoding as soon as one camera delivers
+a fresh decoded frame; it does not wait for the other cameras to connect or time out.
+Pending and unavailable cameras show placeholders and join the running wall independently
+when their video becomes available. Frames older than three seconds are never presented
 as live: stale/offline tiles become a dark red cross while healthy tiles continue.
 Compressed connections remain shared across reordered views, but each new wall still
 starts its own decoders and encoder; camera retention does not promise an instantaneous switch.

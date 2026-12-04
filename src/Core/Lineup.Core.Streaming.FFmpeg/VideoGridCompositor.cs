@@ -5,7 +5,7 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
 
-    /// <summary>Starts bounded input decoders and an owned encoder, retaining only two decoded frames per distinct tile size.</summary>
+    /// <summary>Starts the owned encoder after the first fresh decoded input, retaining only two decoded frames per distinct tile size.</summary>
     public async ValueTask<IMediaStreamLease> OpenAsync(
         PhysicalStreamComposition composition,
         Func<PhysicalStreamRequest, CancellationToken, ValueTask<IPhysicalStreamLease>> acquireInput,
@@ -21,9 +21,10 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
         }
         var canvas = new CanvasStream(_clock, reportHealth);
         var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var firstFrame = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var frames = composition.Tiles.Where(tile => tile.SourceKey is not null).Select(Pixels)
             .DistinctBy(tile => (tile.SourceKey, tile.Width, tile.Height))
-            .Select(tile => new SourceFrame(tile.SourceKey!, tile.Width, tile.Height, _clock)).ToArray();
+            .Select(tile => new SourceFrame(tile.SourceKey!, tile.Width, tile.Height, _clock, firstFrame)).ToArray();
         var workers = frames.Select(frame => ReadInputAsync(frame, inputs[frame.SourceKey].Request, acquireInput, lifetime.Token)).ToArray();
         canvas.Configure(composition.Tiles.Select(tile =>
         {
@@ -33,7 +34,7 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
         IMediaStreamLease? encoder = null;
         try
         {
-            await Task.WhenAll(frames.Select(frame => frame.Settled.Task)).WaitAsync(cancellationToken);
+            await Task.WhenAny(firstFrame.Task, Task.WhenAll(frames.Select(frame => frame.Settled.Task))).WaitAsync(cancellationToken);
             foreach (var worker in workers.Where(worker => worker.IsFaulted))
             {
                 await worker;
@@ -182,7 +183,7 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
 
     private sealed record PixelTile(string? SourceKey, int X, int Y, int Width, int Height);
 
-    private sealed class SourceFrame(string sourceKey, int width, int height, TimeProvider clock)
+    private sealed class SourceFrame(string sourceKey, int width, int height, TimeProvider clock, TaskCompletionSource firstFrame)
     {
         private readonly object _gate = new();
         private byte[] _latest = new byte[width * height * 3];
@@ -215,6 +216,7 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
                 _published = clock.GetTimestamp();
                 Failure = null;
             }
+            firstFrame.TrySetResult();
         }
 
         /// <summary>Invalidates a failed decoder immediately instead of presenting frozen footage as live.</summary>

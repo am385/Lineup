@@ -117,7 +117,8 @@ dotnet test --project tests\Plugins\UniFiProtect\Lineup.Plugin.UniFiProtect.Test
 ```
 
 These cases decode the actual 1080p/15 fps video-only output, check tile pixels,
-offline/empty states, independent input failure and process cleanup, and measure
+offline/empty states, first-camera startup with a pending tile that later recovers,
+independent input failure and process cleanup, and measure
 one- and seven-camera software walls. Optional `LINEUP_TEST_PROTECT_GRID_REPORTS`
 selects a directory for unique JSON benchmark reports. Native FFmpeg working set
 and CPU are read from identity-pinned target counters, separately from lifetime
@@ -135,6 +136,9 @@ opt-in, ordinary tests do not use a GPU.
 Protect's ordinary Live View regressions exercise serialized API admission,
 shared HTTP 429 cooldowns, one bounded GET retry, non-replayed creation,
 cancellation and truthful aggregate startup failures using controlled time.
+First-camera startup regressions keep six acquisitions blocked while one decoded
+camera starts a seven-input wall, including when an earlier input has failed.
+They also verify a wall with no decoded input waits and cancels all owned attempts.
 Core composition tests additionally verify decoder-input startup grace and
 unchanged steady-state buffer eviction without hardware or native media.
 Controlled-clock retention regressions cover overlapping composition switches at full

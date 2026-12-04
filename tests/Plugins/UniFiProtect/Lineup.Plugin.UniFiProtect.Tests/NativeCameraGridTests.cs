@@ -173,6 +173,83 @@ public sealed class NativeCameraGridTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Verifies a pending camera cannot delay the first playable wall and its tile recovers without replacing the healthy stream.</summary>
+    [Fact]
+    public async Task NativeGrid_PendingCamera_StartsWithPlaceholderAndJoinsTheRunningWall()
+    {
+        // Arrange
+        var factory = new Factory(Executable());
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        lifetime.CancelAfter(TimeSpan.FromSeconds(90));
+        var plan = Plan(PhysicalDeviceId.New(), 2, ["red", "blue"]);
+        var releaseBlue = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bluePending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blueCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bothHealthy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IMediaStreamLease? grid = null;
+        try
+        {
+            grid = await new VideoGridCompositor(factory, NullLogger.Instance).OpenAsync(plan, AcquireAsync, new(), (active, _) =>
+            {
+                if (active == 2)
+                {
+                    bothHealthy.TrySetResult();
+                }
+            }, lifetime.Token);
+            await bluePending.Task.WaitAsync(lifetime.Token);
+
+            // Act
+            var initial = await CaptureAsync(grid.Stream, TimeSpan.FromSeconds(3), lifetime.Token);
+            var first = await LastFrameAsync(factory, initial, lifetime.Token);
+
+            // Assert
+            Assert.False(releaseBlue.Task.IsCompleted);
+            Assert.False(blueCanceled.Task.IsCompleted);
+            Assert.True(Pixel(first, 480, 540).Red > 220);
+            Assert.InRange(Pixel(first, 1440, 540).Red, 140, 210);
+
+            // Act
+            releaseBlue.TrySetResult();
+            var changed = await CaptureAsync(grid.Stream, TimeSpan.FromSeconds(10), lifetime.Token);
+            await bothHealthy.Task.WaitAsync(lifetime.Token);
+            var last = await LastFrameAsync(factory, changed, lifetime.Token);
+
+            // Assert
+            Assert.True(Pixel(last, 480, 540).Red > 220);
+            Assert.True(Pixel(last, 1440, 540).Blue > 220);
+            Assert.Equal(1, factory.Measure().Encoders);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            releaseBlue.TrySetResult();
+            if (grid is not null)
+            {
+                await grid.DisposeAsync();
+            }
+            await factory.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+
+        async ValueTask<IPhysicalStreamLease> AcquireAsync(PhysicalStreamRequest request, CancellationToken token)
+        {
+            var color = request.ChannelId.ProviderKey;
+            if (color == "blue")
+            {
+                bluePending.TrySetResult();
+                try
+                {
+                    await releaseBlue.Task.WaitAsync(token);
+                }
+                catch (OperationCanceledException)
+                {
+                    blueCanceled.TrySetResult();
+                    throw;
+                }
+            }
+            return new PhysicalLease(await SyntheticCameraAsync(factory, color, token));
+        }
+    }
+
     private static string Executable()
     {
         var executable = Environment.GetEnvironmentVariable("LINEUP_TEST_PROTECT_FFMPEG");

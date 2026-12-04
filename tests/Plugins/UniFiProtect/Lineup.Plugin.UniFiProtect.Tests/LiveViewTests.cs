@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.IO.Pipelines;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -508,6 +510,143 @@ public sealed class LiveViewTests
         Assert.Equal(plan.ChannelId, error.ChannelId);
     }
 
+    /// <summary>Verifies one decoded camera starts a seven-input wall without waiting for stalled cameras, including after an earlier source failure.</summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(6, false)]
+    [InlineData(6, true)]
+    public async Task Composition_FirstDecodedCamera_StartsWhileOtherInputsArePending(int healthyIndex, bool offlineFirst)
+    {
+        // Arrange
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        lifetime.CancelAfter(TimeSpan.FromSeconds(30));
+        var clock = new ControlledTimeProvider();
+        var id = PhysicalDeviceId.New();
+        var inputs = Enumerable.Range(0, 7).Select(index => new PhysicalCompositionInput(
+            new PhysicalStreamRequest { ChannelId = new(id, $"camera-{index}") }, true)).ToArray();
+        var plan = new PhysicalStreamComposition
+        {
+            ChannelId = new(id, "liveview:wall"),
+            Revision = "first-frame",
+            Inputs = inputs,
+            Tiles = inputs.Select((input, index) => new PhysicalCompositionTile(input.Request.ChannelId.ProviderKey, index * 2d / 1920, 0, 2d / 1920, 2d / 1080)).ToArray()
+        };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseHealthy = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        var canceled = 0;
+        var source = new Pipe();
+        var factory = new GridMedia();
+        var pending = new VideoGridCompositor(factory, NullLogger.Instance, clock).OpenAsync(plan, AcquireAsync, new(), (_, _) => { }, lifetime.Token).AsTask();
+        var observed = Record.ExceptionAsync(async () => { await using var grid = await pending; }).AsTask();
+        try
+        {
+            await entered.Task.WaitAsync(lifetime.Token);
+
+            // Assert
+            Assert.False(pending.IsCompleted);
+            Assert.Equal(0, factory.Count);
+
+            // Act
+            releaseHealthy.TrySetResult();
+            await pending.WaitAsync(lifetime.Token);
+            var failure = await observed.WaitAsync(lifetime.Token);
+
+            // Assert
+            Assert.Null(failure);
+            Assert.False(blocked.Task.IsCompleted);
+            Assert.Equal(2, factory.Count);
+            Assert.Equal(offlineFirst ? 5 : 6, canceled);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            releaseHealthy.TrySetResult();
+            await observed;
+            await source.Writer.CompleteAsync();
+            await factory.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+
+        async ValueTask<IPhysicalStreamLease> AcquireAsync(PhysicalStreamRequest request, CancellationToken token)
+        {
+            if (Interlocked.Increment(ref attempts) == inputs.Length)
+            {
+                entered.TrySetResult();
+            }
+            if (offlineFirst && request.ChannelId == inputs[0].Request.ChannelId)
+            {
+                throw new PhysicalStreamAcquisitionException(PhysicalStreamFailureCategory.NoSignal, "source_no_signal", "Camera is offline.", true, id, request.ChannelId);
+            }
+            if (request.ChannelId == inputs[healthyIndex].Request.ChannelId)
+            {
+                await releaseHealthy.Task.WaitAsync(token);
+                return new GridInput(source.Reader.AsStream());
+            }
+            try
+            {
+                await blocked.Task.WaitAsync(token);
+                throw new InvalidOperationException("The stalled camera must remain pending until the wall is disposed.");
+            }
+            finally
+            {
+                Interlocked.Increment(ref canceled);
+            }
+        }
+    }
+
+    /// <summary>Verifies an entirely pending wall never publishes an empty stream and cancellation releases every input attempt.</summary>
+    [Fact]
+    public async Task Composition_NoDecodedCamera_WaitsAndCancelsAllInputs()
+    {
+        // Arrange
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var id = PhysicalDeviceId.New();
+        var plan = Parse(View("view", "Wall", ["first"], ["second"])).Compose(id, [new("first", "First", "CONNECTED"), new("second", "Second", "CONNECTED")]);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+        var canceled = 0;
+        var pending = new VideoGridCompositor(new RejectMedia(), NullLogger.Instance, new ControlledTimeProvider())
+            .OpenAsync(plan, AcquireAsync, new(), (_, _) => { }, lifetime.Token).AsTask();
+        var observed = Record.ExceptionAsync(async () => { await using var grid = await pending; }).AsTask();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.False(pending.IsCompleted);
+
+            // Act
+            await lifetime.CancelAsync();
+            var failure = await observed;
+
+            // Assert
+            Assert.IsAssignableFrom<OperationCanceledException>(failure);
+            Assert.Equal(2, canceled);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            await observed;
+        }
+
+        async ValueTask<IPhysicalStreamLease> AcquireAsync(PhysicalStreamRequest request, CancellationToken token)
+        {
+            if (Interlocked.Increment(ref attempts) == 2)
+            {
+                entered.TrySetResult();
+            }
+            try
+            {
+                await blocked.Task.WaitAsync(token);
+                throw new InvalidOperationException("No synthetic camera was released.");
+            }
+            finally
+            {
+                Interlocked.Increment(ref canceled);
+            }
+        }
+    }
+
     /// <summary>Verifies an exhausted console throttle is reported against the requested Live View, not as camera no-signal.</summary>
     [Fact]
     public async Task Resolve_RateLimited_IsExplicitlyUnavailable()
@@ -593,5 +732,35 @@ public sealed class LiveViewTests
     {
         /// <inheritdoc />
         public System.Diagnostics.Process Start(MediaProcessRequest request) => throw new InvalidOperationException("Discovery must not start media.");
+    }
+
+    private sealed class GridInput(Stream stream) : IPhysicalStreamLease
+    {
+        /// <inheritdoc />
+        public Stream Stream => stream;
+        /// <inheritdoc />
+        public string? ContentType => null;
+        /// <inheritdoc />
+        public ValueTask DisposeAsync() => stream.DisposeAsync();
+    }
+
+    private sealed class GridMedia : IMediaProcessFactory
+    {
+        private readonly ConcurrentBag<RtspStreamAcquisitionTests.CameraProcessFactory> _processes = [];
+
+        /// <summary>Gets the number of decoder and encoder processes transferred to the compositor.</summary>
+        public int Count => _processes.Count;
+
+        /// <inheritdoc />
+        public System.Diagnostics.Process Start(MediaProcessRequest request)
+        {
+            var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(new byte[2 * 2 * 3]);
+            var process = factory.Start(request);
+            _processes.Add(factory);
+            return process;
+        }
+
+        /// <summary>Verifies every test-owned decoder and encoder exits after compositor cleanup.</summary>
+        public Task WaitForExitAsync(CancellationToken token) => Task.WhenAll(_processes.Select(process => process.Exited)).WaitAsync(TimeSpan.FromSeconds(30), token);
     }
 }
