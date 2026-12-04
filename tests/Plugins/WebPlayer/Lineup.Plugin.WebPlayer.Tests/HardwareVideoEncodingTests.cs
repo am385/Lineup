@@ -673,7 +673,7 @@ public sealed class HardwareVideoEncodingTests
             // Assert
             Assert.Contains("encoder", error.Message, StringComparison.OrdinalIgnoreCase);
         }
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     /// <summary>Verifies cancellation cannot initialize a GPU or become permission for software fallback.</summary>
@@ -717,7 +717,7 @@ public sealed class HardwareVideoEncodingTests
             Assert.Equal(new VideoEncodingSnapshot("copy", HardwareVideoEncoder.Nvenc, false), lease.VideoEncoding);
             _ = Assert.Single(factory.ProcessExits);
         }
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     /// <summary>Verifies hardware readiness retains the first transport bytes instead of dropping the prefix before publication.</summary>
@@ -744,7 +744,7 @@ public sealed class HardwareVideoEncodingTests
             Assert.Equal(new VideoEncodingSnapshot(HardwareVideoEncodingPlanner.GetEncoderName(encoder), encoder, false), lease.VideoEncoding);
             Assert.True(input.CanRead);
         }
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     /// <summary>Verifies a real startup error cannot trigger an unapproved retry or overlap the preceding process.</summary>
@@ -783,7 +783,7 @@ public sealed class HardwareVideoEncodingTests
             Assert.True(HardwareEncodingRuntime.IsInitializationFailure(error.Diagnostics));
             Assert.Equal(3, factory.ProcessExits.Count);
         }
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.True(input.CanRead);
     }
 

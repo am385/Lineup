@@ -112,7 +112,7 @@ public sealed class CmafSharingTests
 
         // Assert
         _ = Assert.Single(fixture.HardwareProbeExits);
-        Assert.All(fixture.HardwareProbeExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
         if (fallback)
         {
             var presentation = Assert.IsType<ManagementPlaybackPresentation>(result.Presentation);
@@ -180,7 +180,7 @@ public sealed class CmafSharingTests
 
         // Assert
         Assert.Equal(2, fixture.HardwareProbeExits.Count);
-        Assert.All(fixture.HardwareProbeExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(fallback ? 2 : 1, fixture.EncoderCount);
         Assert.Contains("h264_nvenc", fixture.EncoderRequests[0].Arguments);
         if (fallback)
@@ -221,7 +221,8 @@ public sealed class CmafSharingTests
 
         // Assert
         Assert.True(result.IsCanceled);
-        await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.HasPresentationWorkspace && fixture.HardwareProbeExits.All(exit => exit.IsCompletedSuccessfully) &&
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.HasPresentationWorkspace &&
             fixture.Admission.GetDiagnostics().Processing == 0);
         Assert.Equal(0, fixture.EncoderCount);
         Assert.Empty(fixture.Outputs.GetViewers());
@@ -265,7 +266,7 @@ public sealed class CmafSharingTests
         Assert.Equal(failure == "process" ? 0 : 1, fixture.EncoderCount);
         Assert.All(fixture.EncoderRequests, request => Assert.Contains("h264_nvenc", request.Arguments));
         Assert.Equal(2, fixture.HardwareProbeExits.Count);
-        Assert.All(fixture.HardwareProbeExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
         await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.IsEncoderRunning && !fixture.HasPresentationWorkspace &&
             fixture.Admission.GetDiagnostics().Processing == 0);
         Assert.Empty(fixture.Outputs.GetViewers());
@@ -2294,7 +2295,7 @@ public sealed class CmafSharingTests
             var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the deterministic CMAF encoder.");
             if (hardwareProbe)
             {
-                _hardwareProbeExits.Enqueue(process.WaitForExitAsync());
+                _hardwareProbeExits.Enqueue(TestProcessSupport.ObserveExit(process));
                 _hardwareProbeStarted.TrySetResult();
                 return process;
             }
@@ -2369,6 +2370,7 @@ public sealed class CmafSharingTests
                     await _playback.DisposeAsync();
                 }
                 await Task.WhenAll(_outputCleanups).WaitAsync(TimeSpan.FromSeconds(30));
+                await Task.WhenAll(_hardwareProbeExits).WaitAsync(TimeSpan.FromSeconds(30));
                 foreach (var encoder in _encoders)
                 {
                     if (!encoder.Observer.HasExited)

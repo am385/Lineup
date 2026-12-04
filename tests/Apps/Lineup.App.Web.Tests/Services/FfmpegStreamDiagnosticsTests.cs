@@ -44,7 +44,7 @@ public sealed class FfmpegStreamDiagnosticsTests
         else
         {
             Assert.Null(lease);
-            Assert.True(Assert.Single(factory.ProcessExits).IsCompletedSuccessfully);
+            await Assert.Single(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), token);
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class FfmpegStreamDiagnosticsTests
             {
                 Assert.Null(await attempt);
             }
-            Assert.True(Assert.Single(factory.ProcessExits).IsCompletedSuccessfully);
+            await Assert.Single(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         }
         finally
         {
@@ -190,7 +190,7 @@ public sealed class FfmpegStreamDiagnosticsTests
             }
         }
         Assert.Equal(3, factory.ProcessExits.Count);
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.True(input.Canceled);
     }
 
@@ -272,7 +272,7 @@ public sealed class FfmpegStreamDiagnosticsTests
         // Assert
         Assert.Equal(expected, received);
         Assert.Equal(gpu ? failHardware ? 4 : 3 : 1, factory.ProcessExits.Count);
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.True(input.Canceled);
         Assert.Equal(gpu && failHardware, lease.VideoEncoding?.SoftwareFallbackApplied);
         Assert.Equal(StreamTransportOperation.Remux, lease.Processing!.Transport);
@@ -298,7 +298,7 @@ public sealed class FfmpegStreamDiagnosticsTests
         var failure = Assert.IsType<MediaProcessException>(exception);
         Assert.Equal(7, failure.ExitCode);
         Assert.Contains("Synthetic transport failure.", failure.Diagnostics, StringComparison.Ordinal);
-        Assert.All(factory.ProcessExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     /// <summary>Verifies a real failing child retains its exit status separately from its bounded stderr tail.</summary>
@@ -564,14 +564,7 @@ public sealed class FfmpegStreamDiagnosticsTests
                 start.ArgumentList.Add(waitForInput ? "prime-input" : exitCode == 0 && !closeAfterOutput ? "hold" : "exit");
             }
             var process = OwnedMediaProcess.Start(start);
-            var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            process.Exited += (_, _) => exited.TrySetResult();
-            process.EnableRaisingEvents = true;
-            if (process.HasExited)
-            {
-                exited.TrySetResult();
-            }
-            ProcessExits.Add(exited.Task);
+            ProcessExits.Add(TestProcessSupport.ObserveExit(process));
             return process;
         }
     }

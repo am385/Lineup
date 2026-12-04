@@ -7,6 +7,85 @@ namespace Lineup.Core.VirtualOutputs.Runtime.Tests;
 /// <summary>Exercises shared process I/O and readiness contracts without SDK inventory, GPU hardware or scheduling thresholds.</summary>
 public sealed class TestProcessSupportTests
 {
+    /// <summary>Original-process exit signals remain awaitable after owner cleanup, including observation of an already-exited probe.</summary>
+    /// <param name="exitBeforeObservation">Whether the probe exits before its retained exit signal is registered.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExitObservation_OwnerDisposesOriginalProcess_RetainsCompletion(bool exitBeforeObservation)
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        var process = exitBeforeObservation
+            ? await TestProcessSupport.StartExitedAsync(CreateStart("probe-json", string.Empty), token)
+            : Process.Start(CreateStart("transport", string.Empty, "0", "hold"))!;
+        var output = TestProcessSupport.DrainOutputAsync(process.StandardOutput);
+        var error = TestProcessSupport.DrainOutputAsync(process.StandardError);
+        var cleanupStarted = false;
+        try
+        {
+            var exited = TestProcessSupport.ObserveExit(process);
+            if (!exitBeforeObservation)
+            {
+                Assert.False(exited.IsCompleted);
+            }
+
+            // Act
+            cleanupStarted = true;
+            await TestProcessSupport.StopAndDrainAsync(process, output, error);
+
+            // Assert
+            await exited.WaitAsync(TimeSpan.FromSeconds(10), token);
+        }
+        finally
+        {
+            if (!cleanupStarted)
+            {
+                await TestProcessSupport.StopAndDrainAsync(process, output, error);
+            }
+        }
+    }
+
+    /// <summary>Exit observation does not inherit an independent asynchronous exit wait's pending redirected-output callbacks.</summary>
+    [Fact]
+    public async Task ExitObservation_PendingOutputCallback_DoesNotWaitForOutputDrain()
+    {
+        // Arrange
+        var token = TestContext.Current.CancellationToken;
+        using var release = new ManualResetEventSlim();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var process = Process.Start(CreateStart("probe-json", $"ready{Environment.NewLine}"))!;
+        var error = TestProcessSupport.DrainOutputAsync(process.StandardError);
+        process.OutputDataReceived += (_, line) =>
+        {
+            if (line.Data == "ready")
+            {
+                entered.TrySetResult();
+                release.Wait();
+            }
+        };
+        process.BeginOutputReadLine();
+        Task? drainedExit = null;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            var exited = TestProcessSupport.ObserveExit(process);
+            drainedExit = process.WaitForExitAsync(token);
+
+            // Act
+            await exited.WaitAsync(TimeSpan.FromSeconds(10), token);
+
+            // Assert
+            Assert.True(process.HasExited);
+            Assert.False(drainedExit.IsCompleted);
+        }
+        finally
+        {
+            release.Set();
+            await TestProcessSupport.StopAndDrainAsync(process, error, drainedExit ?? Task.CompletedTask);
+        }
+    }
+
     /// <summary>Large output on both pipes cannot prevent child exit when fixture consumers start before waiting.</summary>
     [Fact]
     public async Task OutputPressure_DrainsBothPipesBeforeWaitingForExit()

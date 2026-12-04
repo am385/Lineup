@@ -171,6 +171,7 @@ Open <http://localhost:8080>. Development profiles keep runtime data under ignor
 - On .NET 10 Windows, redirected process-output reads can block thread-pool workers for the child's lifetime. Keep long-lived test-worker output drains off the broker's thread pool and await them after stopping the child.
 - When replacing a stateful NSubstitute callback, use `Configure()` so configuring a failure does not execute the previous callback. Verify Arrange leaves controlled workers alive until the intended exit or stop.
 - Observe short-lived test processes through their original `Process` instance before handing ownership to the code under test; retain exit signals after disposal instead of reopening a PID that may already be gone. Cover probes that exit before the factory returns.
+- Await retained process-exit signals with a bounded watchdog before terminal assertions and during teardown. Another owner's completed exit wait does not synchronize an independent observer; never substitute immediate task-status checks or sleeps.
 - Real Web Player process tests run in an isolated collection to keep unrelated launch/IPC stress from consuming production admission deadlines. Keep their explicit concurrent-viewer tests and production deadlines unchanged.
 - Unobserved task calls (`CS4014`) and unawaited async assertions (`xUnit2021`) are errors in test code; retain and eventually await tasks intentionally started in flight.
 - Read [test conventions](tests/README.md) before changing tests: they preserve controlled-clock ordering, asynchronous
