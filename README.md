@@ -6,7 +6,8 @@
 
 **Lineup** is a .NET live-TV routing and guide platform with a Blazor management UI and a terminal host.
 It combines physical tuners, shared streaming pipelines, guide sources and independently configured virtual outputs.
-The built-in physical adapter supports [HDHomeRun](https://www.silicondust.com/) devices; Lineup Link connects other Lineup instances.
+Physical adapters support [HDHomeRun](https://www.silicondust.com/) devices and, in the Web host,
+[local UniFi Protect cameras](src/Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/README.md); Lineup Link connects other Lineup instances.
 
 Use it to bring your tuners and programme guides together, watch live TV in a browser, or provide virtual tuners and
 guide data to media servers such as Jellyfin and Plex. You need a reachable TV source; Lineup does not supply broadcasts
@@ -17,6 +18,7 @@ or bypass protected-content restrictions.
 - Live MPEG-TS streaming and browser HLS/DASH playback with selectable audio and subtitles.
 - Shared acquisitions and transcoding across viewers, with optional GPU video encoding.
 - Aggregated virtual HDHomeRun devices and authenticated Lineup-to-Lineup sharing.
+- Local UniFi Protect camera channels with stable numbering, RTSPS acquisition and optional wired/Wi-Fi telemetry (pending live-hardware certification).
 - Multi-source guides, channel preferences, and global or scoped XMLTV/JSON publications.
 - Dashboard stream-flow/resource diagnostics, structured logs and a passive status API.
 - Inherited device profiles, management-hosted or isolated outputs, and local SQLite storage.
@@ -282,6 +284,7 @@ For improvements rather than bugs, use the
 | Watch, compatibility profiles and captions | [Web Player](src/Plugins/WebPlayer/Lineup.Plugin.WebPlayer/README.md) |
 | Transcoding, GPU access and slate behavior | [FFmpeg](src/Core/Lineup.Core.Streaming.FFmpeg/README.md) |
 | Physical tuners and EXTEND | [HDHomeRun physical adapter](src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner/README.md) |
+| Local camera inputs and optional signal telemetry | [UniFi Protect](src/Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/README.md) |
 | Virtual tuner URLs and discovery | [Virtual HDHomeRun](src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner/README.md) |
 | Remote sharing and access grants | [Lineup Link](src/Plugins/LineupLink/Lineup.Plugin.LineupLink/README.md) |
 | Guides, topology and shared-stream resource limits | [Core](src/Core/Lineup.Core/README.md) |

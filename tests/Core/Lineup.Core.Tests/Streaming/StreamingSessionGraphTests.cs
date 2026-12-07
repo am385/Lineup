@@ -10,6 +10,55 @@ namespace Lineup.Core.Tests.Streaming;
 /// </summary>
 public sealed class StreamingSessionGraphTests
 {
+    /// <summary>Verifies acquisition bytes are measured once even when multiple viewers retain independent copies of the shared subscription.</summary>
+    [Theory]
+    [InlineData("video/mp2t")]
+    [InlineData("video/mpeg")]
+    [InlineData("VIDEO/MPEG; codecs=h264")]
+    public async Task AcquireAsync_MultipleViewers_BitRateCountsProducerOnce(string contentType)
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(30));
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, clock);
+        var source = new ControlledSourceStream();
+        var reads = new ReadTrackingStream(source);
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        await using var first = await graph.AcquireAsync(descriptor, _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(reads) { ContentType = contentType }), watchdog.Token);
+        await using var second = await graph.AcquireAsync(descriptor, _ => throw new InvalidOperationException("The acquisition must stay shared."), watchdog.Token);
+        var transport = new byte[1_316];
+        for (var index = 0; index < 7; index++)
+        {
+            var packet = transport.AsSpan(index * 188, 188);
+            packet[0] = 0x47;
+            packet[1] = 0x41;
+            packet[3] = 0x10;
+            packet[6] = 1;
+            packet[7] = 0xe0;
+            packet[10] = 0x80;
+        }
+        try
+        {
+            // Act
+            source.Write(transport);
+            await reads.WaitForReadCountAsync(2, watchdog.Token);
+            clock.Advance(TimeSpan.FromSeconds(1));
+            var diagnostics = graph.GetDiagnostics();
+
+            // Assert
+            var node = Assert.Single(diagnostics.Nodes);
+            Assert.Equal(2, node.ReceiverCount);
+            Assert.Equal(1_316 * 8, node.BitRates!.BitsPerSecond);
+            Assert.Equal(7, node.BitRates.PacketsPerSecond);
+            Assert.Equal(7 * 175 * 8, node.BitRates.Tracks[0x100]);
+        }
+        finally
+        {
+            await graph.StopAsync(watchdog.Token);
+        }
+    }
+
     /// <summary>Verifies short reads allocate near their payload size and full reads do not require a second payload copy.</summary>
     [Theory]
     [InlineData(1316, 256)]
@@ -2633,7 +2682,7 @@ public sealed class StreamingSessionGraphTests
         public Stream Stream { get; } = stream;
 
         /// <summary>Gets the content type.</summary>
-        public string? ContentType => "video/mp2t";
+        public string? ContentType { get; init; } = "video/mp2t";
 
         /// <inheritdoc />
         public async ValueTask DisposeAsync()

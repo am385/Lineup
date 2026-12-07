@@ -53,6 +53,7 @@ public static class SourceDeinterlacePlanner
                     TransportStreamId = null,
                     Codec = "h264",
                     BitRate = profile.MaximumVideoBitRateMbps * 1_000_000L,
+                    BitRateIsTarget = true,
                     Profile = "High",
                     Level = 42,
                     FrameRate = ShouldDeinterlace(primaryVideo, profile.Deinterlace) && profile.Deinterlace == SourceDeinterlacePolicy.SourceFieldRate
@@ -77,6 +78,7 @@ public static class SourceDeinterlacePlanner
                         TransportStreamId = null,
                         Codec = codec,
                         BitRate = codec == "ac3" ? 448_000 : 640_000,
+                        BitRateIsTarget = true,
                         Channels = track.Channels is > 6 ? 6 : track.Channels,
                         SampleRate = AudioResamplePlanner.GetOutputSampleRate(track.Codec, track.SampleRate)
                     };
@@ -84,7 +86,7 @@ public static class SourceDeinterlacePlanner
         tracks.AddRange(source.Tracks
             .Where(track => track.Type == MediaTrackType.Subtitle && (track.IsEmbeddedClosedCaptions || SubtitleCapabilityPolicy.CanCopyToMpegTs(track.Codec)))
             .Select(track => track with { Index = outputIndex++, TransportStreamId = null }));
-        return source with { Tracks = tracks };
+        return source with { Tracks = tracks, BitRate = null };
     }
 
     /// <summary>Returns metadata for the remuxed virtual MPEG-TS stream delivered to isolated output workers.</summary>

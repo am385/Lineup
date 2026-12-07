@@ -228,6 +228,7 @@ public sealed class LineupLinkPhysicalTunerDevice :
                     IsActive = true,
                     IsStreaming = true,
                     Channel = active.Name,
+                    ChannelName = active.Name,
                     VirtualChannel = active.Number,
                     Target = active.Target,
                     HasLock = signal?.Error is null && signal?.HasLock == true,

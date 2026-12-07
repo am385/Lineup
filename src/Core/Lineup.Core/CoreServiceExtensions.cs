@@ -38,7 +38,8 @@ public static class CoreServiceExtensions
             provider.GetService<TimeProvider>() ?? TimeProvider.System,
             provider.GetRequiredService<PhysicalDeviceRuntimeState>(),
             provider.GetRequiredService<StreamingResourceOptions>(),
-            provider.GetRequiredService<Lineup.Core.Common.Streaming.IMediaWorkAdmission>()));
+            provider.GetRequiredService<Lineup.Core.Common.Streaming.IMediaWorkAdmission>(),
+            () => TimeSpan.FromSeconds(provider.GetRequiredService<Lineup.Core.Settings.ILineupSettingsService>().Settings.Streaming.KeepWarmPeriodSeconds)));
         services.AddSingleton<IStreamingAdapterRegistry, StreamingAdapterRegistry>();
         services.AddSingleton<PhysicalDeviceRuntimeState>();
         services.AddSingleton<IPhysicalDeviceResolver>(provider => provider.GetRequiredService<PhysicalDeviceRuntimeState>());

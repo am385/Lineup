@@ -225,6 +225,7 @@ internal sealed partial class DedicatedPlaybackRuntime : IAsyncDisposable
     {
         var streamId = viewer.Source.Response.StreamSessionId ?? throw new InvalidDataException("The broker did not return a stream identity.");
         var snapshot = CreateViewerPlan(viewer, plan).CreateActiveStreamSnapshot(streamId.ToString(), viewer.Channel, viewer.StartedAtUtc);
+        snapshot = snapshot with { VirtualOutput = StreamBitRateProjection.Apply(snapshot.VirtualOutput, viewer.Producer.Session?.BitRates.GetSnapshot()) };
         var result = await _worker.Broker.ReportStreamStatusAsync(new VirtualOutputStreamStatusReport
         {
             Session = _worker.Context!,

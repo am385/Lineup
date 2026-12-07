@@ -13,6 +13,23 @@ The Physical Devices and Virtual Devices tabs provide inherited Video and Audio 
 
 Lineup builds each live stream as a reference-counted graph: exact physical acquisition, optional physical normalization, and virtual output packaging. Consumers share the longest byte-identical prefix, including across different virtual devices, and branch only where their effective output settings differ. Physical failover is resolved to an exact device before its profile is applied, so a fallback source shares with other consumers of that source and uses its own overrides. FFprobe metadata is also shared for the lifetime of the acquisition. The Dashboard's **Active Streams** graph shows actual runtime acquisitions, processing, reusable outputs, and consumer branches. The status API exposes active graph nodes, stable node and parent identities, processing stages, receiver counts, warm state, subscription totals, and physical-capacity use.
 
+Independent acquisition retention is explicitly declared per source through Extensibility's
+`IPhysicalStreamRetentionCapability`, not inferred from composition support, adapter kind or source names.
+Core applies the global streaming keep-warm duration (0–300 seconds) to eligible ordinary acquisitions.
+After their last subscriber leaves, Core retains their underlying source pipeline without an unread
+subscriber queue. Another composition or direct consumer can reuse the same runtime-scoped acquisition.
+Zero disables this independent retention. The grace starts when the last downstream subscriber releases
+the source; existing output warm timers are unchanged, so output and acquisition grace can occur in sequence.
+Warm sources still occupy physical and media-work capacity. Admission reclaims unrelated idle sources
+before rejecting a new composition and temporarily protects requested shared sources during startup
+without renewing their idle deadline. Source failure, device retirement and shutdown release retained
+sources; active viewers are never evicted to make room.
+
+Composition is independently supported by `IPhysicalStreamCompositionCapability`: plugins declare generic
+source dependencies and their media revision, and Core owns shared acquisition and atomic group admission.
+Compositors interpret any optional video layout; Core does not require tiles for non-grid compositions.
+Provider discovery, naming, layout mapping and source-retention eligibility remain behind the plugin boundary.
+
 Stream admission reserves both a logical viewer slot and a pending-startup slot **before** source acquisition, probing, or
 transcoding. Overload is rejected immediately with HTTP 429 (`stream_limit` for Lineup Link); dedicated workers receive the
 existing `ResourceLimit` broker rejection. Existing viewers are not displaced. Producer sharing is unchanged: each admitted

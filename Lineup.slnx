@@ -40,6 +40,9 @@
     <Project Path="src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner.csproj" />
     <Project Path="src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualOutputHost/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualOutputHost.csproj" />
   </Folder>
+  <Folder Name="/src/Plugins/UniFiProtect/">
+    <Project Path="src/Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/Lineup.Plugin.UniFiProtect.csproj" />
+  </Folder>
   <Folder Name="/src/Plugins/WebPlayer/">
     <Project Path="src/Plugins/WebPlayer/Lineup.Plugin.WebPlayer.VirtualOutputHost/Lineup.Plugin.WebPlayer.VirtualOutputHost.csproj" />
     <Project Path="src/Plugins/WebPlayer/Lineup.Plugin.WebPlayer/Lineup.Plugin.WebPlayer.csproj" />
@@ -81,6 +84,9 @@
     <Project Path="tests/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.Device.Tests/Lineup.Plugin.SiliconDust.HDHomeRun.Device.Tests.csproj" />
     <Project Path="tests/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner.Tests/Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner.Tests.csproj" />
     <Project Path="tests/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner.Tests/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Plugins/UniFiProtect/">
+    <Project Path="tests/Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect.Tests/Lineup.Plugin.UniFiProtect.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Plugins/WebPlayer/">
     <Project Path="tests/Plugins/WebPlayer/Lineup.Plugin.WebPlayer.Tests/Lineup.Plugin.WebPlayer.Tests.csproj" />

@@ -210,7 +210,11 @@ internal sealed record StreamingGraphStatusResponse(IReadOnlyList<StreamingGraph
 }
 
 /// <summary>Represents one active shared acquisition or transform node.</summary>
-internal sealed record StreamingGraphNodeStatusResponse(string Kind, string Key, int ReceiverCount, bool Running, bool Warm, long TotalSubscriptions, string NodeId, string? ParentNodeId, string? Stage);
+internal sealed record StreamingGraphNodeStatusResponse(string Kind, string Key, int ReceiverCount, bool Running, bool Warm, long TotalSubscriptions, string NodeId, string? ParentNodeId, string? Stage)
+{
+    /// <summary>Gets declared camera dependencies for a composed physical channel.</summary>
+    public IReadOnlyList<string> ParentNodeIds { get; init; } = [];
+}
 
 /// <summary>Represents physical tuner capacity consumed by shared acquisitions.</summary>
 internal sealed record StreamingCapacityStatusResponse(string PhysicalDeviceId, int? Capacity, int ActiveAcquisitions, int Receivers);
@@ -911,7 +915,8 @@ internal sealed class StatusApiService
                     node.TotalSubscriptions,
                     node.NodeId,
                     node.ParentNodeId,
-                    node.Stage)).ToArray(),
+                    node.Stage)
+                { ParentNodeIds = node.ParentNodeIds }).ToArray(),
                 diagnostics.Capacity.Select(capacity => new StreamingCapacityStatusResponse(
                     capacity.DeviceId.ToString(),
                     capacity.Capacity,

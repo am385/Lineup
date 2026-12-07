@@ -11,6 +11,37 @@ namespace Lineup.App.Web.Tests.Components;
 /// <summary>Verifies the accessible dashboard streaming-flow visualization and selected-node diagnostics.</summary>
 public sealed class StreamingFlowDiagramTests
 {
+    /// <summary>Physical cards expose all native inputs while other channel summaries and the original single-column lanes remain unchanged.</summary>
+    [Fact]
+    public async Task Render_PhysicalSource_ShowsAllInputBadgesWithoutExpandingOtherLanes()
+    {
+        // Arrange
+        await using var context = new BunitContext();
+        var inputs = Enumerable.Range(1, 7).Select(index => $"Input {index}").ToArray();
+        var outputs = Enumerable.Range(1, 5).Select(index => $"1001.{index}").ToArray();
+        StreamingFlowNode[] nodes =
+        [
+            new("physical:one", StreamingFlowLane.PhysicalSource, "Physical device", "test-input", StreamingFlowState.Active, []) { ActiveChannels = inputs },
+            new("composition", StreamingFlowLane.PhysicalProcessing, "Compositor", "Physical device", StreamingFlowState.Transcoding, []) { ActiveChannels = outputs }
+        ];
+        var snapshot = new StreamingFlowSnapshot(nodes, [], 0, 1, 0);
+        var cut = context.Render<StreamingFlowDiagram>(parameters => parameters.Add(value => value.Snapshot, snapshot));
+        var source = cut.Find("[data-flow-node-id='physical:one']");
+
+        // Act
+        await source.ClickAsync(new());
+
+        // Assert
+        Assert.Equal(inputs, source.QuerySelectorAll(".streaming-flow-channel-list .badge").Select(badge => badge.TextContent));
+        var composition = cut.Find("[data-flow-node-id='composition']");
+        Assert.Equal(outputs.Take(4).Append("+1"), composition.QuerySelectorAll(".streaming-flow-channel-list .badge").Select(badge => badge.TextContent));
+        var lanes = cut.FindAll(".streaming-flow-lane");
+        Assert.Equal(5, lanes.Count);
+        Assert.All(lanes, lane => Assert.Single(lane.QuerySelectorAll(":scope > .streaming-flow-node-list")));
+        Assert.Empty(cut.FindAll(".streaming-flow-columns, .streaming-flow-node-compact"));
+        Assert.All(inputs, input => Assert.Contains(input, cut.Find("#streamingFlowDetails").TextContent));
+    }
+
     /// <summary>Compact cards expose independent operations and selected details retain every audio rendition and same-codec encode.</summary>
     [Fact]
     public async Task Render_ProcessingOperations_KeepCardsCompactAndExposeTrackDetails()
@@ -263,6 +294,101 @@ public sealed class StreamingFlowDiagramTests
         Assert.Equal(1, Math.Abs(Array.IndexOf(consumers, "consumer:a") - Array.IndexOf(consumers, "consumer:c")));
         Assert.Equal("true", cut.Find("[data-flow-node-id='consumer:c']").GetAttribute("aria-pressed"));
         Assert.Contains("Updated", cut.Find("#streamingFlowDetails").TextContent);
+    }
+
+    /// <summary>Native copy and transcoding cards precede compositors even when there are no arrow crossings to reduce.</summary>
+    [Fact]
+    public void Order_SinglePhysicalInput_PutsNativeProcessorsBeforeCompositors()
+    {
+        // Arrange
+        StreamingFlowNode[] nodes =
+        [
+            new("physical:one", StreamingFlowLane.PhysicalSource, "Input", "", StreamingFlowState.Active, []),
+            new("a:composition", StreamingFlowLane.PhysicalProcessing, "Compositor", "Input", StreamingFlowState.Shared, []) { IsComposition = true },
+            new("b:composition", StreamingFlowLane.PhysicalProcessing, "Compositor", "Input", StreamingFlowState.Shared, []) { IsComposition = true },
+            new("y:transcode", StreamingFlowLane.PhysicalProcessing, "Source Transcoder", "Input", StreamingFlowState.Transcoding, []),
+            new("z:copy", StreamingFlowLane.PhysicalProcessing, "Copy / processing", "Input", StreamingFlowState.Shared, [])
+        ];
+        StreamingFlowEdge[] edges =
+        [
+            new("a", "physical:one", "a:composition"), new("b", "physical:one", "y:transcode"),
+            new("c", "physical:one", "z:copy"), new("d", "physical:one", "b:composition")
+        ];
+
+        // Act
+        var ordered = StreamingFlowLayout.Order(nodes, edges);
+
+        // Assert
+        Assert.Equal(0, CountCrossings(nodes, edges));
+        Assert.Equal(["y:transcode", "z:copy", "a:composition", "b:composition"],
+            ordered.Where(node => node.Lane == StreamingFlowLane.PhysicalProcessing).Select(node => node.Id));
+    }
+
+    /// <summary>Source processing follows physical inputs, preserves compositor dependencies and stays stable through telemetry refreshes.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Render_SourceProcessing_GroupsNativeProcessorsBeforeCompositorsPerInput(bool warm)
+    {
+        // Arrange
+        await using var context = new BunitContext();
+        var state = warm ? StreamingFlowState.Warm : StreamingFlowState.Shared;
+        StreamingFlowNode[] nodes =
+        [
+            new("physical:a", StreamingFlowLane.PhysicalSource, "Same device name", "", state, []),
+            new("physical:b", StreamingFlowLane.PhysicalSource, "Same device name", "", state, []),
+            new("a:composition-a", StreamingFlowLane.PhysicalProcessing, "Compositor", "Same device name", state, []) { IsComposition = true },
+            new("a:composition-b", StreamingFlowLane.PhysicalProcessing, "Compositor", "Same device name", state, []) { IsComposition = true },
+            new("0:normalized-a", StreamingFlowLane.PhysicalProcessing, "Source Transcoder", "Same device name", state, []),
+            new("y:transcode-a", StreamingFlowLane.PhysicalProcessing, "Source Transcoder", "Same device name", state, []),
+            new("z:copy-a", StreamingFlowLane.PhysicalProcessing, "Copy / processing", "Same device name", state, []),
+            new("z:copy-b", StreamingFlowLane.PhysicalProcessing, "Copy / processing", "Same device name", state, []),
+            new("0:unassigned", StreamingFlowLane.PhysicalProcessing, "Unreported", "", state, [])
+        ];
+        StreamingFlowEdge[] edges =
+        [
+            new("a", "physical:a", "a:composition-a"), new("b", "physical:b", "a:composition-b"),
+            new("c", "a:composition-a", "0:normalized-a"), new("d", "physical:a", "y:transcode-a"),
+            new("e", "physical:a", "z:copy-a"), new("f", "physical:b", "z:copy-b")
+        ];
+        var inputs = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["a:composition-a"] = "physical:a",
+            ["0:normalized-a"] = "physical:a",
+            ["y:transcode-a"] = "physical:a",
+            ["z:copy-a"] = "physical:a",
+            ["a:composition-b"] = "physical:b",
+            ["z:copy-b"] = "physical:b"
+        };
+        var snapshot = new StreamingFlowSnapshot([], [], 0, 0, 0) { Topology = new(nodes, edges, [], []) };
+        var cut = context.Render<StreamingFlowDiagram>(parameters => parameters.Add(component => component.Snapshot, snapshot));
+        string[] ReadOrder(string lane) => cut.FindAll($"[data-flow-lane='{lane}'] [data-flow-node-id]")
+            .Select(card => card.GetAttribute("data-flow-node-id")!).ToArray();
+        var physical = ReadOrder("PhysicalSource");
+        var originalOrder = ReadOrder("PhysicalProcessing");
+
+        // Act
+        await cut.Find("[data-flow-node-id='z:copy-a']").ClickAsync(new());
+        cut.Render(parameters => parameters.Add(component => component.Snapshot, snapshot with
+        {
+            Topology = new(nodes.Reverse().Select(node => node with { ActiveSessionCount = 4, Details = [new("Telemetry", "Updated")] }).ToArray(),
+                edges.Reverse().ToArray(), [], [])
+        }));
+
+        // Assert
+        Assert.Equal(physical.SelectMany(input => originalOrder.Where(id => inputs.GetValueOrDefault(id) == input)).Append("0:unassigned"), originalOrder);
+        Assert.True(Array.IndexOf(originalOrder, "z:copy-a") < Array.IndexOf(originalOrder, "a:composition-a"));
+        Assert.True(Array.IndexOf(originalOrder, "y:transcode-a") < Array.IndexOf(originalOrder, "a:composition-a"));
+        Assert.True(Array.IndexOf(originalOrder, "z:copy-b") < Array.IndexOf(originalOrder, "a:composition-b"));
+        Assert.Equal(Array.IndexOf(originalOrder, "a:composition-a") + 1, Array.IndexOf(originalOrder, "0:normalized-a"));
+        Assert.Equal(physical, ReadOrder("PhysicalSource"));
+        Assert.Equal(originalOrder, ReadOrder("PhysicalProcessing"));
+        Assert.Equal(nodes.Select(node => node.Id).Order(StringComparer.Ordinal),
+            cut.FindAll("[data-flow-node-id]").Select(card => card.GetAttribute("data-flow-node-id")).Order(StringComparer.Ordinal));
+        Assert.Equal("true", cut.Find("[data-flow-node-id='z:copy-a']").GetAttribute("aria-pressed"));
+        Assert.Contains("Updated", cut.Find("#streamingFlowDetails").TextContent);
+        Assert.Equal(5, cut.FindAll(".streaming-flow-lane > .streaming-flow-node-list").Count);
+        Assert.Empty(cut.FindAll(".streaming-flow-columns, .streaming-flow-node-compact"));
     }
 
     /// <summary>Verifies retained processing chains remain contiguous and upstream-first while crossings are reduced.</summary>

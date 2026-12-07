@@ -7,6 +7,147 @@ namespace Lineup.App.Web.Tests.Services;
 /// <summary>Verifies configured and runtime streaming-flow projection.</summary>
 public sealed class StreamingFlowSnapshotServiceTests
 {
+    /// <summary>Verifies wall diagnostics retain each camera parent without inventing a serial camera-to-camera edge.</summary>
+    [Fact]
+    public void GetSnapshot_Composition_ProjectsIndependentParentsAndSharedEncoder()
+    {
+        // Arrange
+        var physicalId = PhysicalDeviceId.New();
+        var virtualId = VirtualDeviceId.New();
+        var settings = Substitute.For<ILineupSettingsService>();
+        settings.Settings.Returns(new LineupSettings { Streaming = Configuration(physicalId, virtualId) });
+        var graph = Substitute.For<IStreamingSessionGraph>();
+        graph.GetDiagnostics().Returns(new StreamingSessionGraphDiagnostics(
+        [
+            new("acquisition", "a", 1, true) { NodeId = "a", PhysicalDeviceId = physicalId, SourceChannelId = new(physicalId, "a") },
+            new("acquisition", "b", 1, true) { NodeId = "b", PhysicalDeviceId = physicalId, SourceChannelId = new(physicalId, "b") },
+            new("composition", "wall", 1, true)
+            {
+                NodeId = "wall", ParentNodeIds = ["a", "b"], PhysicalDeviceId = physicalId,
+                SourceChannelId = new(physicalId, "liveview:wall"), ResourceIds = ["decoder-a", "decoder-b", "encoder"], VideoEncoding = new("libx264", null, false)
+            }
+        ], []));
+        var stream = ActiveStream("viewer", "localhost", physicalId, virtualId, new(physicalId, "liveview:wall"));
+        stream = stream with { Flow = stream.Flow! with { ProducerNodeId = "wall", ReusableOutputId = null } };
+        var streams = Substitute.For<IActiveStreamRegistry>();
+        streams.GetActiveStreams().Returns([stream]);
+        var devices = Substitute.For<IPhysicalDeviceStatusService>();
+        devices.Devices.Returns([]);
+
+        // Act
+        var snapshot = new StreamingFlowSnapshotService(settings, graph, [], streams, devices).GetSnapshot();
+
+        // Assert
+        var runtime = Assert.IsType<StreamingFlowGraph>(snapshot.Graph);
+        Assert.Contains(runtime.Edges, edge => edge.Source == "runtime:a" && edge.Target == "runtime:wall");
+        Assert.Contains(runtime.Edges, edge => edge.Source == "runtime:b" && edge.Target == "runtime:wall");
+        Assert.DoesNotContain(runtime.Edges, edge => edge.Source == "runtime:a" && edge.Target == "runtime:b");
+        Assert.DoesNotContain(runtime.Edges, edge => edge.Source == "runtime:b" && edge.Target == "runtime:a");
+        var wall = Assert.Single(runtime.Nodes, node => node.Id == "runtime:wall");
+        Assert.Equal(StreamingFlowLane.PhysicalProcessing, wall.Lane);
+        Assert.Equal(1, wall.ActiveSessionCount);
+        Assert.Equal(3, wall.ResourceIds.Count);
+        var sourceStage = snapshot.ActivePaths[0].Stages.Single(stage => stage.Kind == StreamingFlowStageKind.SourceProcessing);
+        Assert.Equal("libx264", sourceStage.VideoEncoding!.Encoder);
+        Assert.Equal(wall.ResourceIds, sourceStage.ResourceIds);
+        var path = Assert.Single(runtime.Paths);
+        Assert.Contains("runtime:a", path.NodeIds);
+        Assert.Contains("runtime:b", path.NodeIds);
+        Assert.All(path.EdgeIds, edgeId => Assert.Contains(runtime.Edges, edge => edge.Id == edgeId));
+        var topology = Assert.IsType<StreamingFlowTopology>(snapshot.Topology);
+        Assert.Equal("Compositor", topology.Nodes.Single(node => node.Id == "source-processing:runtime:wall").Label);
+        Assert.Equal(["a", "b"], topology.Nodes.Single(node => node.Id == $"physical:{physicalId}").ActiveChannels);
+    }
+
+    /// <summary>Shared compositions list every native input once using passive names, without changing direct sources or downstream normalization.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void GetSnapshot_CompositionSources_ShowNativeInputsInsteadOfComposedChannels(bool warm, bool metadata)
+    {
+        // Arrange
+        var physicalId = PhysicalDeviceId.New();
+        var virtualId = VirtualDeviceId.New();
+        var otherId = PhysicalDeviceId.New();
+        var channels = Enumerable.Range(1, 7).Select(index => new SourceChannelId(physicalId, $"source:{index}")).ToArray();
+        var native = channels.Select(channel => new StreamNodeDiagnostics("acquisition", channel.ProviderKey, 1, true, warm)
+        {
+            NodeId = channel.ProviderKey,
+            PhysicalDeviceId = physicalId,
+            SourceChannelId = channel
+        }).ToArray();
+        var settings = Substitute.For<ILineupSettingsService>();
+        settings.Settings.Returns(new LineupSettings { Streaming = Configuration(physicalId, virtualId) });
+        var graph = Substitute.For<IStreamingSessionGraph>();
+        graph.GetDiagnostics().Returns(new StreamingSessionGraphDiagnostics(
+        [
+            .. native,
+            new("acquisition", "stopped", 0, false) { NodeId = "stopped", PhysicalDeviceId = physicalId, SourceChannelId = new(physicalId, "stopped") },
+            new("acquisition", "other", 1, true) { NodeId = "other", PhysicalDeviceId = otherId, SourceChannelId = new(otherId, "other") },
+            new("composition", "first", warm ? 0 : 1, true, warm)
+            {
+                NodeId = "first", ParentNodeIds = native.Take(6).Select(node => node.NodeId).ToArray(),
+                PhysicalDeviceId = physicalId, SourceChannelId = new(physicalId, "view:first"), VideoEncoding = new("libx264", null, false)
+            },
+            new("composition", "second", warm ? 0 : 1, true, warm)
+            {
+                NodeId = "second", ParentNodeIds = native.Skip(1).Select(node => node.NodeId).ToArray(),
+                PhysicalDeviceId = physicalId, SourceChannelId = new(physicalId, "view:second"), VideoEncoding = new("libx264", null, false)
+            },
+            new("transform", "normalized", warm ? 0 : 1, true, warm)
+            {
+                NodeId = "normalized", ParentNodeId = "first", Stage = "source-normalization", VideoEncoding = new("libx264", null, false)
+            }
+        ], []));
+        var first = ActiveStream("first", "localhost", physicalId, virtualId, new(physicalId, "view:first")) with { Channel = "1001.2" };
+        first = first with { Flow = first.Flow! with { ProducerNodeId = "normalized", ReusableOutputId = null } };
+        var second = first with { SessionId = "second", Channel = "1001.3", Flow = first.Flow! with { ProducerNodeId = "second", SourceChannelId = new(physicalId, "view:second") } };
+        var direct = first with { SessionId = "direct", Channel = "1000.1", Flow = first.Flow! with { ProducerNodeId = native[0].NodeId, SourceChannelId = channels[0] } };
+        var remote = first with { SessionId = "remote", Channel = "99.1", Flow = first.Flow! with { ProducerNodeId = "remote", SourceChannelId = new(physicalId, "remote") } };
+        var streams = Substitute.For<IActiveStreamRegistry>();
+        streams.GetActiveStreams().Returns(warm ? [] : [first, second, direct, remote]);
+        var devices = Substitute.For<IPhysicalDeviceStatusService>();
+        var device = new PhysicalDeviceSnapshot { Id = physicalId, Name = "Shared input device", Kind = "test-input", Capacity = new(8) };
+        devices.Devices.Returns(metadata ?
+        [
+            new()
+            {
+                Device = device,
+                Status = new()
+                {
+                    Device = device,
+                    Receivers = channels.Select((channel, index) => new PhysicalReceiverStatus
+                    {
+                        Index = index, SourceChannelId = channel, IsActive = true, Channel = "8vsb:599000000",
+                        ChannelName = index == 6 ? " " : $"Input {index + 1}", VirtualChannel = index == 6 ? "2.1" : null
+                    }).Append(new() { Index = 7, SourceChannelId = new(physicalId, "stopped"), ChannelName = "Stopped input" }).ToArray()
+                }
+            }
+        ] : []);
+
+        // Act
+        var snapshot = new StreamingFlowSnapshotService(settings, graph, [], streams, devices).GetSnapshot();
+
+        // Assert
+        var expected = metadata ? Enumerable.Range(1, 6).Select(index => $"Input {index}").Append("2.1")
+            : channels.Select((channel, index) => !warm && index == 0 ? "1000.1" : channel.ProviderKey);
+        if (!warm) expected = expected.Append("99.1");
+        var topology = Assert.IsType<StreamingFlowTopology>(snapshot.Topology);
+        var physical = topology.Nodes.Single(node => node.Id == $"physical:{physicalId}");
+        Assert.Equal(expected.Order(StringComparer.OrdinalIgnoreCase), physical.ActiveChannels);
+        Assert.Equal(physical.ActiveChannels, snapshot.Nodes.Single(node => node.Id == physical.Id).ActiveChannels);
+        Assert.Equal(warm ? StreamingFlowState.Warm : StreamingFlowState.Shared, physical.State);
+        Assert.DoesNotContain("1001.2", physical.ActiveChannels);
+        Assert.DoesNotContain("1001.3", physical.ActiveChannels);
+        Assert.All(topology.Nodes.Where(node => node.IsComposition), node => Assert.Equal("Compositor", node.Label));
+        Assert.Equal(2, topology.Nodes.Count(node => node.IsComposition));
+        var normalized = topology.Nodes.Single(node => node.Id == "source-processing:runtime:normalized");
+        Assert.Equal("Source Transcoder", normalized.Label);
+        Assert.False(normalized.IsComposition);
+    }
+
     /// <summary>Audio-only conversion belongs to its actual processor, not to the shared source or logical output.</summary>
     [Fact]
     public void GetSnapshot_AudioTranscodeAndRemux_PreserveStageAttribution()
@@ -917,6 +1058,7 @@ public sealed class StreamingFlowSnapshotServiceTests
         Assert.Equal(2, snapshot.WarmProducerCount);
         Assert.Equal(StreamingFlowState.Warm, snapshot.Nodes.Single(node => node.Id == "multiplexer").State);
         Assert.Equal(StreamingFlowState.Warm, snapshot.Nodes.Single(node => node.Id == $"physical:{physicalId}").State);
+        Assert.Equal(["9.1"], snapshot.Topology!.Nodes.Single(node => node.Id == $"physical:{physicalId}").ActiveChannels);
         Assert.Empty(snapshot.ActivePaths);
     }
 

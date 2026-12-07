@@ -52,6 +52,23 @@ Sparse initialization may increase startup latency; unavailable or malformed ini
 
 ## Transcoding and shared stream graph
 
+`VideoGridCompositor` is a provider-neutral video-grid helper over Extensibility composition inputs and
+normalized video tiles. It has no provider discovery, API access or source-retention policy; callers supply
+source acquisition through the host boundary. It retains bounded decoded frames and produces 1080p/15 fps
+video-only H.264 with the existing software/hardware encoder policy. Generic non-grid composition remains
+independent of this optional renderer.
+
+Grid decoders stop MPEG-TS discovery once the selected program is known, without reducing codec-probe limits.
+On Windows, synchronous process diagnostic pipes drain on dedicated threads instead of occupying shared
+thread-pool workers. This keeps overlapping decoders from starving existing media readers and startup deadlines.
+The diagnostic reader remains borrowed: its process owner must stop the process before joining drainage;
+cancellation is checked between synchronous reads.
+
+Resource monitoring verifies the original media and lifetime-helper process identities before attaching counters.
+On Linux, launch helpers and observers exchange the kernel's boot-relative process start ticks rather than comparing
+independently reconstructed UTC timestamps. PID-reuse checks remain exact; genuinely unavailable process counters
+still make the affected Dashboard totals unavailable rather than counting missing measurements as zero.
+
 Virtual Tuner Video can optionally transcode HEVC to H.264 for clients that cannot process HEVC Live TV, at the cost of CPU and generation loss. Virtual Tuner Audio can preserve non-AC-4 codecs or transcode those tracks to AC-3/E-AC-3. AC-4 can be preserved for compatible receivers or transcoded separately. Audio above 5.1 channels is capped at 5.1 when transcoded. Transcoding is configured through inherited physical and virtual device profiles; topology routes reject unsupported per-request HDHomeRun hardware profile parameters.
 
 Software H.264 uses a shared automatic frame-threading policy across physical normalization, virtual MPEG-TS,

@@ -82,11 +82,23 @@ public sealed record ActiveStreamTrack(
 
     /// <summary>Gets the subtitle presentation used for this output.</summary>
     public SubtitlePresentation? SubtitlePresentation { get; init; }
+
+    /// <summary>Gets the packaged representation identifier used for measured output payload.</summary>
+    public int? OutputBitRateStreamId { get; init; }
 }
 
 /// <summary>Describes one media track at a specific streaming stage.</summary>
 public sealed record ActiveStreamMediaTrack(int Index, MediaTrackType Type, string Codec, long? BitRate, int? Width, int? Height, int? Channels, int? SampleRate)
 {
+    /// <summary>Gets the transport PID or packaged representation identifier for this stage.</summary>
+    public int? BitRateStreamId { get; init; }
+
+    /// <summary>Gets the measured elementary payload bitrate, independently of reported metadata.</summary>
+    public long? MeasuredBitRate { get; init; }
+
+    /// <summary>Gets whether the reported bitrate is a configured encoder target rather than observed input metadata.</summary>
+    public bool BitRateIsTarget { get; init; }
+
     /// <summary>Gets the language tag.</summary>
     public string? Language { get; init; }
 
@@ -100,6 +112,9 @@ public sealed record ActiveStreamMediaTrack(int Index, MediaTrackType Type, stri
 /// <summary>Describes the complete media presented at one streaming stage.</summary>
 public sealed record ActiveStreamMediaSnapshot(long? BitRate, IReadOnlyList<ActiveStreamMediaTrack> Tracks)
 {
+    /// <summary>Gets the measured container throughput for this exact producer stage.</summary>
+    public StreamBitRateSnapshot? MeasuredRate { get; init; }
+
     /// <summary>Gets audio discovery completeness independently of decoded or audible playback evidence.</summary>
     public AudioDiscoveryStatus AudioDiscovery { get; init; }
 }

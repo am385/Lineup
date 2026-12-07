@@ -100,7 +100,7 @@ public class SourceDeinterlacePlannerTests
             new MediaTrackMetadata(0, MediaTrackType.Video, "h264", 12_000_000, 1920, 1080, null, null)
                 { ScanType = VideoScanType.Progressive, FrameRate = new(25, 1) },
             new MediaTrackMetadata(1, MediaTrackType.Audio, "aac", 128_000, null, null, 2, 48_000)
-        ], null);
+        ], 13_000_000);
         var profile = new PhysicalTranscodeProfile
         {
             AlwaysTranscodeVideo = true,
@@ -134,6 +134,8 @@ public class SourceDeinterlacePlannerTests
         }
         var video = Assert.Single(effective.Tracks, track => track.Type == MediaTrackType.Video);
         Assert.Equal(3_000_000, video.BitRate);
+        Assert.True(video.BitRateIsTarget);
+        Assert.Null(effective.BitRate);
         Assert.Equal(new MediaFrameRate(25, 1), video.FrameRate);
         Assert.Equal("aac", Assert.Single(effective.Tracks, track => track.Type == MediaTrackType.Audio).Codec);
         Assert.Equal(video, Assert.Single(virtualSource.Tracks, track => track.Type == MediaTrackType.Video));
@@ -521,11 +523,13 @@ public class SourceDeinterlacePlannerTests
                 Index = index,
                 Codec = codec,
                 BitRate = codec == "ac3" ? 448_000 : 640_000,
+                BitRateIsTarget = true,
                 Channels = original.Channels is > 6 ? 6 : original.Channels
             };
             Assert.Equal(expected, audio[index]);
         }
         Assert.Equal(source.Tracks[2] with { Index = 2 }, Assert.Single(effective.Tracks, track => track.Type == MediaTrackType.Subtitle));
+        Assert.Null(effective.BitRate);
         Assert.Equal([3, 8, 10, 11], source.Tracks.Select(track => track.Index));
     }
 

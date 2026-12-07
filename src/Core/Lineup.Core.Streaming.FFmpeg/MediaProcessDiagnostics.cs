@@ -73,9 +73,21 @@ public static class MediaProcessDiagnostics
     /// <param name="reader">The borrowed diagnostic reader.</param>
     /// <param name="cancellationToken">Stops diagnostic drainage.</param>
     /// <param name="lineObserved">Optional observer of complete lines no longer than 1,024 characters.</param>
+    /// <remarks>Synchronous Windows process pipes observe cancellation between reads; the owner must stop the process before joining drainage.</remarks>
     public static async Task<string> ReadTailAsync(TextReader reader, CancellationToken cancellationToken = default, Action<string>? lineObserved = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
+        if (OperatingSystem.IsWindows() && reader is StreamReader { BaseStream: FileStream { IsAsync: false } })
+        {
+            // Windows process pipes are synchronous; sparse stderr must not pin shared thread-pool workers.
+            return await Task.Factory.StartNew(() => ReadTailCoreAsync(reader, cancellationToken, lineObserved, synchronous: true).GetAwaiter().GetResult(),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
+        }
+        return await ReadTailCoreAsync(reader, cancellationToken, lineObserved, synchronous: false).ConfigureAwait(false);
+    }
+
+    private static async Task<string> ReadTailCoreAsync(TextReader reader, CancellationToken cancellationToken, Action<string>? lineObserved, bool synchronous)
+    {
         var buffer = new char[16_384];
         var offset = 0;
         var retained = 0;
@@ -84,7 +96,8 @@ public static class MediaProcessDiagnostics
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var count = await reader.ReadAsync(buffer.AsMemory(offset), cancellationToken);
+            var count = synchronous ? reader.Read(buffer, offset, buffer.Length - offset) : await reader.ReadAsync(buffer.AsMemory(offset), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             if (count == 0)
             {
                 break;

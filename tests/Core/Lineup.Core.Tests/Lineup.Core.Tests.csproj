@@ -29,6 +29,7 @@
     <Compile Include="..\..\TestSupport\TestProcessSupport.cs" Link="TestSupport\TestProcessSupport.cs" />
     <ProjectReference Include="..\..\..\src\Core\Lineup.Core.Extensibility\Lineup.Core.Extensibility.csproj" />
     <ProjectReference Include="..\..\..\src\Core\Lineup.Core\Lineup.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Core\Lineup.Core.Streaming.FFmpeg\Lineup.Core.Streaming.FFmpeg.csproj" />
     <ProjectReference Include="..\..\..\src\Plugins\GuideOutputs\Lineup.Plugin.GuideOutputs.Json\Lineup.Plugin.GuideOutputs.Json.csproj" />
     <ProjectReference Include="..\..\..\src\Plugins\GuideOutputs\Lineup.Plugin.GuideOutputs.Json.Plugin\Lineup.Plugin.GuideOutputs.Json.Plugin.csproj" />
     <ProjectReference Include="..\..\..\src\Plugins\GuideOutputs\Lineup.Plugin.GuideOutputs.Xmltv\Lineup.Plugin.GuideOutputs.Xmltv.csproj" />

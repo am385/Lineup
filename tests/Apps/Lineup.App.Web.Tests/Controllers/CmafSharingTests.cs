@@ -112,7 +112,7 @@ public sealed class CmafSharingTests
 
         // Assert
         _ = Assert.Single(fixture.HardwareProbeExits);
-        Assert.All(fixture.HardwareProbeExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
         if (fallback)
         {
             var presentation = Assert.IsType<ManagementPlaybackPresentation>(result.Presentation);
@@ -180,7 +180,7 @@ public sealed class CmafSharingTests
 
         // Assert
         Assert.Equal(2, fixture.HardwareProbeExits.Count);
-        Assert.All(fixture.HardwareProbeExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
         Assert.Equal(fallback ? 2 : 1, fixture.EncoderCount);
         Assert.Contains("h264_nvenc", fixture.EncoderRequests[0].Arguments);
         if (fallback)
@@ -221,7 +221,8 @@ public sealed class CmafSharingTests
 
         // Assert
         Assert.True(result.IsCanceled);
-        await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.HasPresentationWorkspace && fixture.HardwareProbeExits.All(exit => exit.IsCompletedSuccessfully) &&
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.HasPresentationWorkspace &&
             fixture.Admission.GetDiagnostics().Processing == 0);
         Assert.Equal(0, fixture.EncoderCount);
         Assert.Empty(fixture.Outputs.GetViewers());
@@ -265,7 +266,7 @@ public sealed class CmafSharingTests
         Assert.Equal(failure == "process" ? 0 : 1, fixture.EncoderCount);
         Assert.All(fixture.EncoderRequests, request => Assert.Contains("h264_nvenc", request.Arguments));
         Assert.Equal(2, fixture.HardwareProbeExits.Count);
-        Assert.All(fixture.HardwareProbeExits, exit => Assert.True(exit.IsCompletedSuccessfully));
+        await Task.WhenAll(fixture.HardwareProbeExits).WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
         await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.IsEncoderRunning && !fixture.HasPresentationWorkspace &&
             fixture.Admission.GetDiagnostics().Processing == 0);
         Assert.Empty(fixture.Outputs.GetViewers());
@@ -1312,6 +1313,42 @@ public sealed class CmafSharingTests
         Assert.DoesNotContain("internal.invalid", body, StringComparison.Ordinal);
     }
 
+    /// <summary>Verifies processor startup exits skip HTTP diagnostics for opaque source identities while preserving HTTP tuner lookup and structured failure cleanup.</summary>
+    [Theory]
+    [InlineData("unifi-protect", false)]
+    [InlineData("rtsp", false)]
+    [InlineData("http", true)]
+    [InlineData("https", true)]
+    public async Task Service_ProcessorExits_DiagnosticsRespectSourceScheme(string scheme, bool usesHttpDiagnostics)
+    {
+        // Arrange
+        await using var fixture = new Fixture { HoldReadiness = true, DiagnosticUri = new Uri($"{scheme}://source.invalid/camera"), StartupTimeout = TimeSpan.FromSeconds(30) };
+        var request = fixture.BeginServiceStart("viewer");
+        await fixture.EncoderStarted.WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
+
+        // Act
+        await fixture.TerminateEncoderAsync();
+        var result = await request.Start.WaitAsync(BunitContext.WaitTimeout, TestContext.Current.CancellationToken);
+        await WaitUntilAsync(() => fixture.ActiveInputs == 0 && !fixture.IsEncoderRunning && !fixture.HasEncoderDirectory);
+
+        // Assert
+        var error = Assert.IsType<ManagementPlaybackFailure>(result.Failure);
+        Assert.Equal(ManagementPlaybackFailureKind.MediaFailure, error.Kind);
+        Assert.Equal("media_process_failed", error.Code);
+        Assert.Equal("readiness", error.Stage);
+        Assert.DoesNotContain("source.invalid", error.Error, StringComparison.Ordinal);
+        Assert.Null(result.Presentation);
+        _ = fixture.HttpClients.Received(usesHttpDiagnostics ? 1 : 0).CreateClient("StreamProxy");
+        var failure = Assert.Single(fixture.Logger.ReceivedCalls()
+            .Where(call => call.GetMethodInfo().Name == "Log" && Equals(call.GetArguments()[0], LogLevel.Warning))
+            .Select(call => Assert.IsAssignableFrom<IEnumerable<KeyValuePair<string, object?>>>(call.GetArguments()[2]).ToDictionary(pair => pair.Key, pair => pair.Value)),
+            state => state.ContainsKey("StartupStage"));
+        Assert.Equal("readiness", failure["StartupStage"]);
+        Assert.IsType<int>(failure["ProcessExitCode"]);
+        Assert.Empty(fixture.Outputs.GetViewers());
+        Assert.Empty(fixture.ActiveStreams.GetActiveStreams());
+    }
+
     /// <summary>Verifies a terminal upstream subscription failure is returned before the unrelated presentation-readiness deadline.</summary>
     [Theory]
     [InlineData(false)]
@@ -1838,6 +1875,7 @@ public sealed class CmafSharingTests
             _topology = new StreamingTopologyStore(new PooledDbContextFactory<EpgDbContext>(
                 new DbContextOptionsBuilder<EpgDbContext>().UseSqlite($"Data Source={Path.Combine(_root.FullName, "topology.db")};Pooling=False").Options));
             _settings.Settings.Returns(Settings);
+            HttpClients.CreateClient("StreamProxy").Returns(_diagnosticClient);
             Outputs = new CmafOutputCoordinator(Clock, TimeSpan.FromMilliseconds(200));
             _routes.ResolveVirtualAsync(Arg.Any<VirtualDeviceId>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call => Route(call.Arg<string>()));
             _multiplexer.SubscribeFirstAvailableAsync(Arg.Any<ResolvedStreamingRoute>(), Arg.Any<CancellationToken>())
@@ -1995,6 +2033,12 @@ public sealed class CmafSharingTests
         /// <summary>Gets or sets the source's normalized audio declaration.</summary>
         internal string? AudioHint { get; set; }
 
+        /// <summary>Gets or sets the non-secret source diagnostic identity independently of media acquisition.</summary>
+        internal Uri? DiagnosticUri { get; set; }
+
+        /// <summary>Gets the HTTP factory used only for applicable tuner diagnostics.</summary>
+        internal IHttpClientFactory HttpClients { get; } = Substitute.For<IHttpClientFactory>();
+
         /// <summary>Gets or sets whether route metadata marks the source as protected.</summary>
         internal bool ProtectedContent { get; set; }
 
@@ -2052,10 +2096,8 @@ public sealed class CmafSharingTests
         {
             var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
             _cancellations.Add(cancellation);
-            var httpClients = Substitute.For<IHttpClientFactory>();
-            httpClients.CreateClient("StreamProxy").Returns(_diagnosticClient);
             _playback ??= new ManagementPlaybackService(
-                httpClients, Substitute.For<ILineupGuideReader>(), _settings, _topology, _probe, ActiveStreams,
+                HttpClients, Substitute.For<ILineupGuideReader>(), _settings, _topology, _probe, ActiveStreams,
                 _slates, _playbackMultiplexer ?? _multiplexer, Logger,
                 timeProvider: StartupClock, transientData: _files, mediaProcessFactory: _processes, streamRoutes: _routes,
                 cmafOutputs: PlaybackOutputs ?? Outputs, cmafStartupTimeout: StartupTimeout, mediaWork: Admission);
@@ -2253,7 +2295,7 @@ public sealed class CmafSharingTests
             var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the deterministic CMAF encoder.");
             if (hardwareProbe)
             {
-                _hardwareProbeExits.Enqueue(process.WaitForExitAsync());
+                _hardwareProbeExits.Enqueue(TestProcessSupport.ObserveExit(process));
                 _hardwareProbeStarted.TrySetResult();
                 return process;
             }
@@ -2286,7 +2328,7 @@ public sealed class CmafSharingTests
                 SourceMetadata = ProtectedContent
                     ? new Dictionary<string, string> { ["drm"] = bool.TrueString }
                     : AudioHint is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["audioCodec"] = AudioHint },
-                DiagnosticUri = new Uri($"http://source.invalid/auto/v{channel}")
+                DiagnosticUri = DiagnosticUri ?? new Uri($"http://source.invalid/auto/v{channel}")
             };
             return new ResolvedStreamingRoute
             {
@@ -2328,6 +2370,7 @@ public sealed class CmafSharingTests
                     await _playback.DisposeAsync();
                 }
                 await Task.WhenAll(_outputCleanups).WaitAsync(TimeSpan.FromSeconds(30));
+                await Task.WhenAll(_hardwareProbeExits).WaitAsync(TimeSpan.FromSeconds(30));
                 foreach (var encoder in _encoders)
                 {
                     if (!encoder.Observer.HasExited)

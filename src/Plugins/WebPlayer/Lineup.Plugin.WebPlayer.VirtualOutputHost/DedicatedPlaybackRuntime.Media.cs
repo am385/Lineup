@@ -184,6 +184,7 @@ internal sealed partial class DedicatedPlaybackRuntime
             Plan = plan;
             Lifetime = lifetime;
             Logger = logger;
+            BitRates = new(directory, logger);
             ExitTask = WaitForExitCodeAsync(process);
             ErrorTask = ReadDiagnosticTailAsync(process.StandardError);
             if (captionProcess is not null)
@@ -198,6 +199,9 @@ internal sealed partial class DedicatedPlaybackRuntime
 
         /// <summary>Gets the producer-owned artifact directory.</summary>
         public string Directory { get; }
+
+        /// <summary>Gets the sampler shared by every viewer of this packaged producer.</summary>
+        public CmafBitRateSampler BitRates { get; }
 
         /// <summary>Gets the main media process.</summary>
         public Process Process { get; }

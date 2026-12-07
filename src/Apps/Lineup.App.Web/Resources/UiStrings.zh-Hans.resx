@@ -814,6 +814,32 @@
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>除非在相应选项卡中启用覆盖，否则每个物理设备都会继承这些源阶段设置。</value></data>
   <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>主要端点操作</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>主要端点</value></data>
+  <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect 集成 API 密钥</value></data>
+  <data name="Settings_ProtectCaFile" xml:space="preserve"><value>受信任的 CA PEM 文件（可选，服务器本地路径）</value></data>
+  <data name="Settings_ProtectCaFileHelp" xml:space="preserve"><value>跳过证书验证时，已保存的 PEM 路径会保留，但会被忽略。Windows/Schannel 则要求将 CA 加入操作系统的信任存储。</value></data>
+  <data name="Settings_ProtectConnectionHeading" xml:space="preserve"><value>连接</value></data>
+  <data name="Settings_ProtectCreateRtspsStreams" xml:space="preserve"><value>所选摄像头未提供 RTSPS 流时创建</value></data>
+  <data name="Settings_ProtectCreateRtspsStreamsHelp" xml:space="preserve"><value>默认关闭。保存后，调谐频道时可仅启用摄像头上所请求但缺失的 RTSPS 画质，也适用于实时视图成员。需要 API 密钥的写入权限。编辑、连接测试和发现绝不会创建流。关闭此选项不会删除已有流。</value></data>
+  <data name="Settings_ProtectEnableLiveViews" xml:space="preserve"><value>启用实时视图</value></data>
+  <data name="Settings_ProtectHelp" xml:space="preserve"><value>使用集成 API 密钥连接本地 Protect 控制台。发现和重启后保留摄像头编号。默认验证证书。保存更改以应用这些设置。</value></data>
+  <data name="Settings_ProtectLiveViewMajorChannel" xml:space="preserve"><value>实时视图主频道号</value></data>
+  <data name="Settings_ProtectLiveViewsHeading" xml:space="preserve"><value>实时视图</value></data>
+  <data name="Settings_ProtectLiveViewsHelp" xml:space="preserve"><value>默认关闭。保存后将获授权的实时视图纳入合成频道；单独的摄像头频道仍然可用。启用时必须填写 1 至 999999 之间且不同于摄像头主频道号的号码。关闭后会保留已输入的号码及频道预留。</value></data>
+  <data name="Settings_ProtectMajorChannel" xml:space="preserve"><value>分配的主频道号（例如，1000 对应 1000.1、1000.2）</value></data>
+  <data name="Settings_ProtectMaximumStreams" xml:space="preserve"><value>最大并发源流数（不是摄像头数量）</value></data>
+  <data name="Settings_ProtectOptionalDataHeading" xml:space="preserve"><value>可选数据</value></data>
+  <data name="Settings_ProtectQuality" xml:space="preserve"><value>Protect 流画质</value></data>
+  <data name="Settings_ProtectQualityHigh" xml:space="preserve"><value>高</value></data>
+  <data name="Settings_ProtectQualityLow" xml:space="preserve"><value>低</value></data>
+  <data name="Settings_ProtectQualityMedium" xml:space="preserve"><value>中</value></data>
+  <data name="Settings_ProtectSkipCertificateValidation" xml:space="preserve"><value>跳过证书验证（不安全）</value></data>
+  <data name="Settings_ProtectSkipCertificateValidationHelp" xml:space="preserve"><value>仅对本设备的 HTTPS API 和 RTSPS 流禁用证书及主机名验证。流量仍然加密，但冒充的控制台可能窃取 API 密钥或遥测密码。仅在可信网络中使用。启用时将忽略 CA 文件。</value></data>
+  <data name="Settings_ProtectStreamsHeading" xml:space="preserve"><value>流</value></data>
+  <data name="Settings_ProtectStreamsHelp" xml:space="preserve"><value>容量按单独频道与实时视图共享的实际摄像头采集计数。流画质适用于两者。此处的主频道号仅用于单独的摄像头频道。若未在下方启用流创建，请先在 Protect 中启用所选 RTSPS 画质。</value></data>
+  <data name="Settings_ProtectTelemetryHelp" xml:space="preserve"><value>可选的私有 API 遥测需要专用本地 Protect 用户，固件更新后可能失效。未配置时信号强度不可用。有线连接为 100%；Wi-Fi 按 -100 至 -50 dBm 估算百分比。清除将删除两项遥测凭据。</value></data>
+  <data name="Settings_ProtectTelemetryPassword" xml:space="preserve"><value>本地遥测密码（可选）</value></data>
+  <data name="Settings_ProtectTelemetryUser" xml:space="preserve"><value>本地遥测用户名（可选）</value></data>
+  <data name="Settings_ProtectUrl" xml:space="preserve"><value>本地 Protect 控制台 HTTPS URL</value></data>
   <data name="Settings_ProtectedContentHelp" xml:space="preserve"><value>返回错误或合成兼容性提示画面。受保护的节目绝不会被解密。</value></data>
   <data name="Settings_ProtectedContentLabel" xml:space="preserve"><value>受 DRM 保护的内容</value></data>
   <data name="Settings_ProtectedContentReturnError" xml:space="preserve"><value>返回“内容受保护”错误</value></data>
@@ -963,6 +989,9 @@
   <data name="Streaming_ActiveProducerCountMany" xml:space="preserve"><value>{0} 个活动生产者</value></data>
   <data name="Streaming_ActiveProducerCountOne" xml:space="preserve"><value>{0} 个活动生产者</value></data>
   <data name="Streaming_ActiveSessions" xml:space="preserve"><value>活动会话</value></data>
+  <data name="Streaming_BitRateMeasured" xml:space="preserve"><value>{0} (实测)</value></data>
+  <data name="Streaming_BitRateReported" xml:space="preserve"><value>{0} (报告值)</value></data>
+  <data name="Streaming_BitRateTarget" xml:space="preserve"><value>{0} (目标)</value></data>
   <data name="Streaming_Channel" xml:space="preserve"><value>频道 {0}</value></data>
   <data name="Streaming_ChannelCountAbbreviation" xml:space="preserve"><value>{0} 个频道</value></data>
   <data name="Streaming_ConfigureDevicesPrompt" xml:space="preserve"><value>配置物理设备和虚拟设备以构建流式传输流程。</value></data>

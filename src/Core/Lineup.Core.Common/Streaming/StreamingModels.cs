@@ -129,6 +129,9 @@ public sealed record PhysicalReceiverStatus
     /// <summary>Gets the physical channel descriptor.</summary>
     public string? Channel { get; init; }
 
+    /// <summary>Gets the friendly source-channel name explicitly reported by the adapter, distinct from a tuning descriptor.</summary>
+    public string? ChannelName { get; init; }
+
     /// <summary>Gets the virtual channel number.</summary>
     public string? VirtualChannel { get; init; }
 

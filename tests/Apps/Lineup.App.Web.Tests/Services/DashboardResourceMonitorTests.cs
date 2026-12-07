@@ -61,7 +61,7 @@ public sealed class DashboardResourceMonitorTests
         // Arrange
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         var registry = new ProcessResourceRegistry();
-        var id = registry.Register(process.Id, "management", process.StartTime.ToUniversalTime().Ticks);
+        var id = registry.Register(process.Id, "management", ProcessResourceRegistry.GetStartIdentity(process));
 
         // Act
         registry.Attach(id);
@@ -79,7 +79,7 @@ public sealed class DashboardResourceMonitorTests
     public void ProcessCounters_ChangedCreationIdentity_RejectsReusedPid()
     {
         // Arrange
-        var counter = new Counter { StartTimeUtcTicks = 2 };
+        var counter = new Counter { StartIdentity = 2 };
         var registry = new ProcessResourceRegistry(_ => counter);
         var id = registry.Register(123, "output", 1);
         var warnings = new List<string>();
@@ -864,7 +864,7 @@ public sealed class DashboardResourceMonitorTests
 
     private sealed class Counter : IProcessResourceCounter
     {
-        public long? StartTimeUtcTicks { get; set; }
+        public long? StartIdentity { get; set; }
         public TimeSpan Cpu { get; set; }
         public long ResidentBytes { get; set; } = 1024;
         public int Reads { get; private set; }

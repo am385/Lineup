@@ -12,8 +12,8 @@ public sealed record ProcessResourceSample(string Id, string Role, int ProcessId
 /// <summary>Provides cumulative process counters without exposing process control to monitoring consumers.</summary>
 public interface IProcessResourceCounter : IDisposable
 {
-    /// <summary>Gets the original process creation identity when supplied by native counters.</summary>
-    long? StartTimeUtcTicks => null;
+    /// <summary>Gets the original process creation token: kernel start ticks on Linux, UTC creation ticks elsewhere.</summary>
+    long? StartIdentity => null;
 
     /// <summary>Reads cumulative CPU time and current resident bytes, or throws when the original process is unavailable.</summary>
     (TimeSpan Cpu, long ResidentBytes) Read();
@@ -57,14 +57,25 @@ public sealed class ProcessResourceRegistry
     public event Action<string>? ObservationFailed;
 
     /// <summary>Registers a known owned process until its independent lifetime owner unregisters it.</summary>
-    public string Register(int processId, string role, long? expectedStartTimeUtcTicks = null)
+    public string Register(int processId, string role, long? expectedStartIdentity = null)
     {
         var id = Guid.NewGuid().ToString("N");
         lock (_gate)
         {
-            _entries.Add(id, new(processId, role, expectedStartTimeUtcTicks));
+            _entries.Add(id, new(processId, role, expectedStartIdentity));
         }
         return id;
+    }
+
+    /// <summary>Reads a live original process's creation token without Linux's process-local boot-to-UTC conversion.</summary>
+    public static long GetStartIdentity(Process process)
+    {
+        var identity = OperatingSystem.IsLinux() ? ReadLinuxStat(GetLinuxStatPath(process.Id)).StartTicks : process.StartTime.ToUniversalTime().Ticks;
+        if (process.HasExited)
+        {
+            throw new InvalidOperationException("The original process has exited.");
+        }
+        return identity;
     }
 
     /// <summary>Changes the safe resource role without replacing process identity or counter baselines.</summary>
@@ -103,7 +114,7 @@ public sealed class ProcessResourceRegistry
                 try
                 {
                     var counter = _open(entry.ProcessId);
-                    if (entry.ExpectedStartTimeUtcTicks is { } expected && counter.StartTimeUtcTicks != expected)
+                    if (entry.ExpectedStartIdentity is { } expected && counter.StartIdentity != expected)
                     {
                         counter.Dispose();
                         throw new InvalidOperationException("The original process creation identity no longer matches.");
@@ -187,10 +198,31 @@ public sealed class ProcessResourceRegistry
         }
     }
 
-    private sealed class Entry(int processId, string role, long? expectedStartTimeUtcTicks)
+    private static string GetLinuxStatPath(int processId) =>
+        Path.Combine(Path.DirectorySeparatorChar.ToString(), "proc", processId.ToString(CultureInfo.InvariantCulture), "stat");
+
+    private static (ulong User, ulong System, long StartTicks, long Pages) ReadLinuxStat(string path)
+    {
+        var stat = File.ReadAllText(path);
+        var nameEnd = stat.LastIndexOf(')');
+        // The tail starts at field 3; the command name can contain spaces and parentheses.
+        var fields = nameEnd < 0 ? [] : stat[(nameEnd + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 22 ||
+            !ulong.TryParse(fields[11], NumberStyles.None, CultureInfo.InvariantCulture, out var user) ||
+            !ulong.TryParse(fields[12], NumberStyles.None, CultureInfo.InvariantCulture, out var system) ||
+            !long.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out var start) ||
+            !long.TryParse(fields[21], NumberStyles.None, CultureInfo.InvariantCulture, out var pages) ||
+            pages < 0 || pages > long.MaxValue / Environment.SystemPageSize)
+        {
+            throw new InvalidDataException("The owned process returned invalid CPU or resident counters.");
+        }
+        return (user, system, start, pages);
+    }
+
+    private sealed class Entry(int processId, string role, long? expectedStartIdentity)
     {
         public int ProcessId { get; } = processId;
-        public long? ExpectedStartTimeUtcTicks { get; } = expectedStartTimeUtcTicks;
+        public long? ExpectedStartIdentity { get; } = expectedStartIdentity;
         public string Role { get; set; } = role;
         public bool OpenAttempted { get; set; }
         public IProcessResourceCounter? Counter { get; set; }
@@ -205,7 +237,7 @@ public sealed class ProcessResourceRegistry
         private readonly Process _process;
         private readonly string? _linuxStatPath;
         private readonly long _linuxClockTicks;
-        private readonly ulong _linuxStartTicks;
+        private readonly long _linuxStartTicks;
 
         public NativeCounter(int id)
         {
@@ -220,10 +252,10 @@ public sealed class ProcessResourceRegistry
                     {
                         throw new NotSupportedException("The operating system did not provide its process CPU clock frequency.");
                     }
-                    _linuxStatPath = Path.Combine(Path.DirectorySeparatorChar.ToString(), "proc", id.ToString(CultureInfo.InvariantCulture), "stat");
+                    _linuxStatPath = GetLinuxStatPath(id);
                     _linuxStartTicks = ReadLinuxCounters().StartTicks;
                 }
-                StartTimeUtcTicks = _process.StartTime.ToUniversalTime().Ticks;
+                StartIdentity = _linuxStatPath is not null ? _linuxStartTicks : _process.StartTime.ToUniversalTime().Ticks;
                 _process.EnableRaisingEvents = true;
             }
 
@@ -234,7 +266,7 @@ public sealed class ProcessResourceRegistry
             }
         }
 
-        public long? StartTimeUtcTicks { get; }
+        public long? StartIdentity { get; }
 
         public (TimeSpan Cpu, long ResidentBytes) Read()
         {
@@ -267,22 +299,10 @@ public sealed class ProcessResourceRegistry
             return (_process.TotalProcessorTime, _process.WorkingSet64);
         }
 
-        private (TimeSpan Cpu, long ResidentBytes, ulong StartTicks) ReadLinuxCounters()
+        private (TimeSpan Cpu, long ResidentBytes, long StartTicks) ReadLinuxCounters()
         {
-            var stat = File.ReadAllText(_linuxStatPath!);
-            var nameEnd = stat.LastIndexOf(')');
-            // The tail starts at field 3; the command name can contain spaces and parentheses.
-            var fields = nameEnd < 0 ? [] : stat[(nameEnd + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length < 22 ||
-                !ulong.TryParse(fields[11], NumberStyles.None, CultureInfo.InvariantCulture, out var user) ||
-                !ulong.TryParse(fields[12], NumberStyles.None, CultureInfo.InvariantCulture, out var system) ||
-                !ulong.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out var start) ||
-                !long.TryParse(fields[21], NumberStyles.None, CultureInfo.InvariantCulture, out var pages) ||
-                pages < 0 || pages > long.MaxValue / Environment.SystemPageSize)
-            {
-                throw new InvalidDataException("The owned process returned invalid CPU or resident counters.");
-            }
-            return (TimeSpan.FromSeconds(user / (double)_linuxClockTicks + system / (double)_linuxClockTicks), pages * Environment.SystemPageSize, start);
+            var stat = ReadLinuxStat(_linuxStatPath!);
+            return (TimeSpan.FromSeconds(stat.User / (double)_linuxClockTicks + stat.System / (double)_linuxClockTicks), stat.Pages * Environment.SystemPageSize, stat.StartTicks);
         }
 
         public void Dispose() => _process.Dispose();

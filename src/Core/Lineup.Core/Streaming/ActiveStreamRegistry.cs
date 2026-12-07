@@ -37,6 +37,9 @@ public interface IActiveStreamRegistry
     /// <summary>Atomically updates an existing active stream while preserving its stop callback.</summary>
     bool TryUpdate(string sessionId, Func<ActiveStreamSnapshot, ActiveStreamSnapshot> update);
 
+    /// <summary>Attaches a shared packaged-output sampler to an existing viewer without owning another sampling loop.</summary>
+    void SetOutputBitRateSource(string sessionId, Func<StreamBitRateSnapshot?> read);
+
     /// <summary>Returns immutable active stream snapshots ordered by start time.</summary>
     IReadOnlyList<ActiveStreamSnapshot> GetActiveStreams();
 }
@@ -58,14 +61,16 @@ public sealed class ActiveStreamRegistry : IActiveStreamRegistry
     private readonly ILogger<ActiveStreamRegistry> _logger;
     private TaskCompletionSource _allStreamsStopped = CompletedTaskCompletionSource();
     private bool _isStopping;
+    private readonly IStreamingSessionGraph? _streamingGraph;
 
     /// <summary>Initializes an active stream registry.</summary>
-    public ActiveStreamRegistry(ILogger<ActiveStreamRegistry>? logger = null, StreamingResourceOptions? resources = null)
+    public ActiveStreamRegistry(ILogger<ActiveStreamRegistry>? logger = null, StreamingResourceOptions? resources = null, IStreamingSessionGraph? streamingGraph = null)
     {
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ActiveStreamRegistry>.Instance;
         resources ??= new();
         resources.Validate();
         _maximumPendingStarts = resources.MaximumPendingStarts;
+        _streamingGraph = streamingGraph;
     }
 
     /// <summary>Attempts to begin startup.</summary>
@@ -265,14 +270,75 @@ public sealed class ActiveStreamRegistry : IActiveStreamRegistry
 
     /// <summary>Gets active streams.</summary>
     /// <returns>The operation's result.</returns>
-    public IReadOnlyList<ActiveStreamSnapshot> GetActiveStreams() =>
-        _streams.Values
-            .Select(registration => registration.Snapshot)
+    public IReadOnlyList<ActiveStreamSnapshot> GetActiveStreams()
+    {
+        var nodes = _streamingGraph?.GetDiagnostics().Nodes.ToDictionary(node => node.NodeId);
+        return _streams.Values
+            .Select(registration => Measure(registration, nodes))
             .OrderBy(stream => stream.StartedAtUtc)
             .Select(CloneSnapshot)
             .ToArray();
+    }
 
-    private sealed record ActiveStreamRegistration(ActiveStreamSnapshot Snapshot, Action? Stop);
+    /// <inheritdoc />
+    public void SetOutputBitRateSource(string sessionId, Func<StreamBitRateSnapshot?> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        lock (_registrationLock)
+        {
+            if (_streams.TryGetValue(sessionId, out var current))
+            {
+                _streams[sessionId] = current with { OutputBitRates = read };
+            }
+        }
+    }
+
+    private static ActiveStreamSnapshot Measure(ActiveStreamRegistration registration, IReadOnlyDictionary<string, StreamNodeDiagnostics>? nodes)
+    {
+        var stream = registration.Snapshot;
+        var nodeId = stream.Flow?.ProducerNodeId;
+        StreamNodeDiagnostics? acquisition = null;
+        StreamNodeDiagnostics? normalization = null;
+        StreamNodeDiagnostics? output = null;
+        if (nodes is not null)
+        {
+            for (var depth = 0; depth < nodes.Count && nodeId is not null && nodes.TryGetValue(nodeId, out var node); depth++)
+            {
+                if (node.Kind is "acquisition" or "composition") acquisition = node;
+                if (node.Stage == "source-normalization") normalization = node;
+                if (node.Stage == "virtual-mpegts") output = node;
+                nodeId = node.ParentNodeId;
+            }
+        }
+        var physicalInput = StreamBitRateProjection.Apply(stream.PhysicalInput, acquisition?.BitRates);
+        var physicalOutput = StreamBitRateProjection.Apply(stream.PhysicalOutput, (normalization ?? acquisition)?.BitRates);
+        var virtualOutput = stream.VirtualOutput;
+        if (stream.Format == HostedStreamFormat.MpegTs)
+        {
+            if (output is not null)
+            {
+                virtualOutput = StreamBitRateProjection.Apply(virtualOutput, output.BitRates);
+            }
+            else if (virtualOutput is not null && physicalOutput?.MeasuredRate is not null)
+            {
+                virtualOutput = virtualOutput with
+                {
+                    MeasuredRate = physicalOutput.MeasuredRate,
+                    Tracks = virtualOutput.Tracks.Select(track => track with
+                    {
+                        MeasuredBitRate = physicalOutput.Tracks.FirstOrDefault(source => source.Index == track.Index)?.MeasuredBitRate
+                    }).ToArray()
+                };
+            }
+        }
+        else if (registration.OutputBitRates is { } read)
+        {
+            virtualOutput = StreamBitRateProjection.Apply(virtualOutput, read());
+        }
+        return stream with { PhysicalInput = physicalInput, PhysicalOutput = physicalOutput, VirtualOutput = virtualOutput };
+    }
+
+    private sealed record ActiveStreamRegistration(ActiveStreamSnapshot Snapshot, Action? Stop, Func<StreamBitRateSnapshot?>? OutputBitRates = null);
 
     private sealed class StartupLease(ActiveStreamRegistry owner, Action stop) : IStreamStartupLease
     {
@@ -339,7 +405,8 @@ public sealed class ActiveStreamRegistry : IActiveStreamRegistry
                     ClientAddress = immutable.ClientAddress ?? current.Snapshot.ClientAddress,
                     ClientId = immutable.ClientId ?? current.Snapshot.ClientId
                 },
-                stop ?? current.Stop));
+                stop ?? current.Stop,
+                current.OutputBitRates));
     }
 
     private static ActiveStreamSnapshot CloneSnapshot(ActiveStreamSnapshot stream) =>
@@ -352,7 +419,14 @@ public sealed class ActiveStreamRegistry : IActiveStreamRegistry
         };
 
     private static ActiveStreamMediaSnapshot? CloneMedia(ActiveStreamMediaSnapshot? media) =>
-        media is null ? null : media with { Tracks = media.Tracks.ToArray() };
+        media is null ? null : media with
+        {
+            Tracks = media.Tracks.ToArray(),
+            MeasuredRate = media.MeasuredRate is { } rate ? rate with
+            {
+                Tracks = new System.Collections.ObjectModel.ReadOnlyDictionary<int, long>(new Dictionary<int, long>(rate.Tracks))
+            } : null
+        };
 
     private static TaskCompletionSource CompletedTaskCompletionSource()
     {

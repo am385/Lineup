@@ -9,7 +9,7 @@ internal sealed class MpegTsStartupStream(Stream input, ReadOnlyMemory<byte> pre
     private ReadOnlyMemory<byte> _prefix = prefix;
 
     /// <summary>Verifies a bounded prefix and returns it unmodified ahead of the remaining process output.</summary>
-    internal static async Task<Stream> VerifyAsync(Stream output, int trackCount, CancellationToken cancellationToken)
+    internal static async Task<Stream> VerifyAsync(Stream output, int trackCount, CancellationToken cancellationToken, Func<ReadOnlyMemory<byte>, bool>? validatePrefix = null)
     {
         const int maximumBytes = MpegTsPacket.Size * 4096;
         var buffer = ArrayPool<byte>.Shared.Rent(maximumBytes);
@@ -36,12 +36,12 @@ internal sealed class MpegTsStartupStream(Stream input, ReadOnlyMemory<byte> pre
                         throw new InvalidDataException("FFmpeg produced an invalid MPEG-TS packet during startup.");
                     }
                     var index = MpegTsPacket.GetPid(packet) - FirstOutputPid;
-                    if ((uint)index >= (uint)trackCount || seen[index] || !StartsMedia(packet, requireRandomAccess: index == 0))
+                    if ((uint)index < (uint)trackCount && !seen[index] && StartsMedia(packet, requireRandomAccess: index == 0))
                     {
-                        continue;
+                        seen[index] = true;
+                        remaining--;
                     }
-                    seen[index] = true;
-                    if (--remaining == 0)
+                    if (remaining == 0 && (validatePrefix?.Invoke(buffer.AsMemory(0, inspected)) ?? true))
                     {
                         return new MpegTsStartupStream(output, buffer.AsSpan(0, received).ToArray());
                     }

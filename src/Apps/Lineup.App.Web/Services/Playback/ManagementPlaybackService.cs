@@ -619,6 +619,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                     : [],
                 Flow = current.Flow is { SyntheticSource: null } flow ? flow with { ProducerNodeId = sharedOutput.Tasks.SourceProducerNodeId } : current.Flow
             });
+            _activeStreamRegistry.SetOutputBitRateSource(sessionId, () => sharedOutput.Session?.BitRates?.GetSnapshot());
             RecordStage("response_ready", started);
             operation.Succeed();
             return result with { Presentation = result.Presentation with { SessionId = sessionId } };
@@ -745,6 +746,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
 
                 var session = new CmafSession
                 {
+                    BitRates = new(directory, _logger, _timeProvider),
                     SessionId = sessionId,
                     Channel = channel,
                     Process = process,
@@ -862,6 +864,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                             pendingOutput.Attach(process, directory, captionProcess, captionErrorTask);
                             session = new CmafSession
                             {
+                                BitRates = new(directory, _logger, _timeProvider),
                                 SessionId = sessionId,
                                 Channel = channel,
                                 Process = process,
@@ -913,6 +916,7 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                             pendingOutput.Attach(slateProcess, directory);
                             session = new CmafSession
                             {
+                                BitRates = new(directory, _logger, _timeProvider),
                                 SessionId = sessionId,
                                 Channel = channel,
                                 Process = slateProcess,
@@ -1207,12 +1211,19 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         {
             try
             {
-                session.Tasks.DrainAsync().GetAwaiter().GetResult();
+                var drainage = session.Tasks.DrainAsync();
+                try
+                {
+                    StopCaptionProcess(session);
+                }
+                finally
+                {
+                    drainage.GetAwaiter().GetResult();
+                }
             }
             finally
             {
                 session.Process.Dispose();
-                StopCaptionProcess(session);
             }
             try
             {
@@ -1254,12 +1265,19 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
         }
         try
         {
-            tasks?.DrainAsync().GetAwaiter().GetResult();
+            var drainage = tasks?.DrainAsync();
+            try
+            {
+                StopCaptionProcess(captionProcess, captionErrorTask, "starting");
+            }
+            finally
+            {
+                drainage?.GetAwaiter().GetResult();
+            }
         }
         finally
         {
             process?.Dispose();
-            StopCaptionProcess(captionProcess, captionErrorTask, "starting");
         }
         if (directory is not null)
         {
@@ -1284,16 +1302,26 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit();
             }
+            try
+            {
+                errorTask?.GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException) when (errorTask?.IsCanceled == true)
+            {
+            }
             if (errorTask?.IsCompletedSuccessfully == true && !string.IsNullOrWhiteSpace(errorTask.Result))
             {
                 _logger.LogDebug("Embedded-caption extractor for CMAF session {SessionId} reported: {CaptionError}", sessionId, errorTask.Result.Trim());
             }
             MediaProcessAdmission.WaitForReleaseAsync(process).GetAwaiter().GetResult();
-            process.Dispose();
         }
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
             _logger.LogDebug(ex, "Unable to stop embedded-caption extractor for CMAF session {SessionId}", sessionId);
+        }
+        finally
+        {
+            process.Dispose();
         }
     }
 
@@ -1546,6 +1574,11 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
 
     private async Task<string?> GetTunerErrorAsync(Uri inputUri, CancellationToken cancellationToken)
     {
+        if (inputUri.Scheme != Uri.UriSchemeHttp && inputUri.Scheme != Uri.UriSchemeHttps)
+        {
+            _logger.LogDebug("Skipping HTTP tuner error lookup for source scheme {SourceScheme}", inputUri.Scheme);
+            return null;
+        }
         using var diagnosticCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         diagnosticCancellation.CancelAfter(_tunerDiagnosticTimeout);
         try
@@ -1695,6 +1728,9 @@ public sealed class ManagementPlaybackService : IAsyncDisposable
     /// <summary>Owns one producer process and its associated media resources.</summary>
     internal sealed class CmafSession
     {
+        /// <summary>Gets the shared sampler for this exact packaged-output attempt.</summary>
+        public CmafBitRateSampler? BitRates { get; init; }
+
         /// <summary>
         /// Gets or sets session id.
         /// </summary>

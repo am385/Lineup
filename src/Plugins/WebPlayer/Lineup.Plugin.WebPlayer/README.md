@@ -3,6 +3,7 @@
 Watch, browser compatibility, shared CMAF presentations, captions and output-copy policy. Portable FFmpeg planning lives in Lineup.Plugin.WebPlayer.FFmpeg.
 
 - [Web Player and Watch](#web-player-and-watch)
+- [Live bitrate diagnostics](#live-bitrate-diagnostics)
 - [Watch Test](#watch-test)
 - [Avoiding an unnecessary Web Player video encode](#avoiding-an-unnecessary-web-player-video-encode)
 - [Optional embedded-caption extraction](#optional-embedded-caption-extraction)
@@ -107,6 +108,31 @@ or failed Shaka teardown cannot skip the server stop. Stop requests retain `keep
 check HTTP responses; HTTP 404 means the viewer is already absent, while other failures are surfaced.
 Failed server stops retain their captured ownership for a subsequent stop/disposal attempt. Cleanup remains
 viewer-scoped and does not stop another browser's shared-output viewer.
+
+## Live bitrate diagnostics
+
+Watch's Stream Information and Dashboard media-stage cards prefer measured bitrates over reported metadata.
+Measurements use completed one-second buckets over a rolling five-second window; the first result needs one
+complete second, and a stopped producer's rate falls to zero as its recent traffic expires. Values are labeled
+**measured**, **reported**, or **target**. Reported track metadata and configured encoder targets remain available
+as warm-up fallbacks, not measurements. Unavailable values display N/A rather than zero. An encoder target is not
+a measured container total, and targets are never summed to manufacture one.
+
+Each shared acquisition or processing producer counts bytes before viewer fan-out, so opening another viewer
+does not multiply its displayed bitrate. Physical input, normalized physical output, and virtual output are measured
+independently. MPEG-TS track rates inspect transport PIDs and PES headers without decoding or copying the media;
+unidentified tracks keep their reported fallback. Track rates exclude transport, adaptation and PES headers, but
+retain elementary codec framing. Totals count the actual container bytes, including tables, padding and headers,
+and therefore need not equal the sum of track payload rates. TCP, TLS and other network overhead are not included.
+Watch's Tuner Rate uses the measured acquisition total and, for MPEG-TS, its transport packets per second.
+
+CMAF output rates count finalized initialization and media fragments across the producer's generated
+representations, using their file timestamps and MP4 box headers without reading media bodies. Finalized filenames
+are immutable and counted once; temporary files, manifests and subtitle sidecars are excluded. Directory inspection
+is shared and limited to once per second, in both management and dedicated hosting. Per-track output rates count
+`mdat` payload. This is **packaged producer output**, not browser download bandwidth: it does not count HTTP headers,
+repeated downloads or how many viewers request a representation. CMAF output can lag acquisition by the fragment
+duration. These diagnostics do not open extra camera connections or start another FFmpeg process.
 
 ## Watch Test
 

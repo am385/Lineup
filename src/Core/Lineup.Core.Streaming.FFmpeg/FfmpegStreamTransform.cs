@@ -63,8 +63,11 @@ public sealed class FfmpegStreamTransform
     }
 
     /// <summary>Starts the media process and returns ownership of its output and cleanup without taking ownership of the input stream.</summary>
-    public async ValueTask<IMediaStreamLease> StartAsync(Stream input, CancellationToken cancellationToken)
-        => await StartCoreAsync(input, cancellationToken);
+    /// <param name="input">The borrowed input stream.</param>
+    /// <param name="cancellationToken">Cancels startup and the returned process lifetime.</param>
+    /// <param name="prepareInputForRetry">Optionally prepares input framing for an approved software retry, after the failed process and its input pump have been released.</param>
+    public async ValueTask<IMediaStreamLease> StartAsync(Stream input, CancellationToken cancellationToken, Action? prepareInputForRetry = null)
+        => await StartCoreAsync(input, cancellationToken, prepareInputForRetry);
 
     /// <summary>Starts a bounded MPEG-TS attempt and returns it only after every mapped track has produced media.</summary>
     public async ValueTask<IMediaStreamLease?> TryStartMpegTsAsync(Stream input, int trackCount, CancellationToken cancellationToken)
@@ -102,7 +105,7 @@ public sealed class FfmpegStreamTransform
         }
     }
 
-    private async ValueTask<ProcessOutputLease> StartCoreAsync(Stream input, CancellationToken cancellationToken)
+    private async ValueTask<ProcessOutputLease> StartCoreAsync(Stream input, CancellationToken cancellationToken, Action? prepareInputForRetry = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var arguments = _arguments;
@@ -152,6 +155,8 @@ public sealed class FfmpegStreamTransform
             catch (MediaProcessException exception) when (_hardware is { AllowSoftwareFallback: true } hardware && HardwareEncodingRuntime.IsInitializationFailure(exception.Diagnostics))
             {
                 await lease.DisposeAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+                prepareInputForRetry?.Invoke();
                 cancellationToken.ThrowIfCancellationRequested();
                 _logger.LogWarning(exception, "Requested hardware encoder {Encoder} failed before publication. Owned media was released; retrying with software.", hardware.Encoder);
                 arguments = _softwareArguments ?? throw new InvalidOperationException("The software fallback plan is missing.");

@@ -815,6 +815,32 @@
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>Każde urządzenie fizyczne dziedziczy te ustawienia etapu źródłowego, chyba że na jego karcie włączono zastąpienie.</value></data>
   <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>Działania podstawowego punktu końcowego</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>Podstawowy</value></data>
+  <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Klucz API integracji Protect</value></data>
+  <data name="Settings_ProtectCaFile" xml:space="preserve"><value>Plik PEM zaufanego CA (opcjonalny, lokalna ścieżka serwera)</value></data>
+  <data name="Settings_ProtectCaFileHelp" xml:space="preserve"><value>Zapisana ścieżka PEM jest zachowywana, ale ignorowana po wyłączeniu weryfikacji certyfikatów. Windows/Schannel wymaga CA w magazynie zaufania systemu operacyjnego.</value></data>
+  <data name="Settings_ProtectConnectionHeading" xml:space="preserve"><value>Połączenie</value></data>
+  <data name="Settings_ProtectCreateRtspsStreams" xml:space="preserve"><value>Utwórz strumień RTSPS, jeśli jest niedostępny w wybranej kamerze</value></data>
+  <data name="Settings_ProtectCreateRtspsStreamsHelp" xml:space="preserve"><value>Domyślnie wyłączone. Po zapisaniu dostrojenie może włączyć tylko żądaną brakującą jakość RTSPS w kamerze, również należącej do widoku na żywo. Wymaga uprawnień zapisu klucza API. Edycja, testy połączenia i wykrywanie nigdy nie tworzą strumieni. Wyłączenie nie usuwa istniejących strumieni.</value></data>
+  <data name="Settings_ProtectEnableLiveViews" xml:space="preserve"><value>Włącz widoki na żywo</value></data>
+  <data name="Settings_ProtectHelp" xml:space="preserve"><value>Połącz lokalną konsolę Protect kluczem API integracji. Numery kamer pozostają po wykrywaniu i ponownym uruchomieniu. Certyfikaty są domyślnie sprawdzane. Zapisz zmiany, aby zastosować ustawienia.</value></data>
+  <data name="Settings_ProtectLiveViewMajorChannel" xml:space="preserve"><value>Główny numer kanału widoków na żywo</value></data>
+  <data name="Settings_ProtectLiveViewsHeading" xml:space="preserve"><value>Widoki na żywo</value></data>
+  <data name="Settings_ProtectLiveViewsHelp" xml:space="preserve"><value>Domyślnie wyłączone. Zapisz, aby dodać dozwolone widoki jako kanały złożone; pojedyncze kanały kamer pozostają dostępne. Po włączeniu wymagany jest numer główny od 1 do 999999, inny niż numer kamer. Wyłączenie zachowuje wpisany numer i rezerwacje kanałów.</value></data>
+  <data name="Settings_ProtectMajorChannel" xml:space="preserve"><value>Przypisany numer kanału głównego (np. 1000 dla 1000.1, 1000.2)</value></data>
+  <data name="Settings_ProtectMaximumStreams" xml:space="preserve"><value>Maksymalna liczba jednoczesnych strumieni źródłowych (nie kamer)</value></data>
+  <data name="Settings_ProtectOptionalDataHeading" xml:space="preserve"><value>Dane opcjonalne</value></data>
+  <data name="Settings_ProtectQuality" xml:space="preserve"><value>Jakość strumienia Protect</value></data>
+  <data name="Settings_ProtectQualityHigh" xml:space="preserve"><value>Wysoka</value></data>
+  <data name="Settings_ProtectQualityLow" xml:space="preserve"><value>Niska</value></data>
+  <data name="Settings_ProtectQualityMedium" xml:space="preserve"><value>Średnia</value></data>
+  <data name="Settings_ProtectSkipCertificateValidation" xml:space="preserve"><value>Pomiń weryfikację certyfikatu (niebezpieczne)</value></data>
+  <data name="Settings_ProtectSkipCertificateValidationHelp" xml:space="preserve"><value>Wyłącza sprawdzanie certyfikatu i nazwy hosta tylko dla interfejsu HTTPS API i strumieni RTSPS tego urządzenia. Ruch pozostaje szyfrowany, ale fałszywa konsola może wykraść klucz API lub hasło telemetrii. Używaj tylko w zaufanej sieci. Po włączeniu pliki CA są ignorowane.</value></data>
+  <data name="Settings_ProtectStreamsHeading" xml:space="preserve"><value>Strumienie</value></data>
+  <data name="Settings_ProtectStreamsHelp" xml:space="preserve"><value>Pojemność liczy rzeczywiste pobrania obrazu z kamer współdzielone przez pojedyncze kanały i widoki na żywo. Jakość dotyczy obu. Ten numer główny dotyczy tylko pojedynczych kanałów kamer. Jeśli tworzenie strumieni jest wyłączone, najpierw włącz wybraną jakość RTSPS w Protect.</value></data>
+  <data name="Settings_ProtectTelemetryHelp" xml:space="preserve"><value>Opcjonalna prywatna telemetria wymaga osobnego lokalnego użytkownika Protect i może przestać działać po aktualizacji oprogramowania. Bez niej siła sygnału jest nieznana. Kabel: 100%; Wi-Fi: szacunek od -100 do -50 dBm. Wyczyść usuwa oba poświadczenia telemetrii.</value></data>
+  <data name="Settings_ProtectTelemetryPassword" xml:space="preserve"><value>Lokalne hasło telemetrii (opcjonalne)</value></data>
+  <data name="Settings_ProtectTelemetryUser" xml:space="preserve"><value>Lokalny użytkownik telemetrii (opcjonalny)</value></data>
+  <data name="Settings_ProtectUrl" xml:space="preserve"><value>Adres HTTPS lokalnej konsoli Protect</value></data>
   <data name="Settings_ProtectedContentHelp" xml:space="preserve"><value>Zwróć błąd lub syntetyczną planszę zgodności. Chroniony program nigdy nie jest odszyfrowywany.</value></data>
   <data name="Settings_ProtectedContentLabel" xml:space="preserve"><value>Treści chronione DRM</value></data>
   <data name="Settings_ProtectedContentReturnError" xml:space="preserve"><value>Zwróć błąd chronionej treści</value></data>
@@ -964,6 +990,9 @@
   <data name="Streaming_ActiveProducerCountMany" xml:space="preserve"><value>Aktywni producenci: {0}</value></data>
   <data name="Streaming_ActiveProducerCountOne" xml:space="preserve"><value>Aktywny producent: {0}</value></data>
   <data name="Streaming_ActiveSessions" xml:space="preserve"><value>Aktywne sesje</value></data>
+  <data name="Streaming_BitRateMeasured" xml:space="preserve"><value>{0} (zmierzona)</value></data>
+  <data name="Streaming_BitRateReported" xml:space="preserve"><value>{0} (zgłoszona)</value></data>
+  <data name="Streaming_BitRateTarget" xml:space="preserve"><value>{0} (docelowa)</value></data>
   <data name="Streaming_Channel" xml:space="preserve"><value>Kanał {0}</value></data>
   <data name="Streaming_ChannelCountAbbreviation" xml:space="preserve"><value>{0} kan.</value></data>
   <data name="Streaming_ConfigureDevicesPrompt" xml:space="preserve"><value>Skonfiguruj urządzenia fizyczne i wirtualne, aby utworzyć przepływ strumieniowania.</value></data>

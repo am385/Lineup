@@ -12,6 +12,15 @@ public interface IPhysicalStreamLease : IAsyncDisposable
 
     /// <summary>Gets an adapter-neutral media content type when known.</summary>
     string? ContentType { get; }
+
+    /// <summary>Gets owned media-process resource identities without transferring their lifetime.</summary>
+    IReadOnlyList<string> ResourceIds => [];
+
+    /// <summary>Gets encoding information when the physical producer generates video.</summary>
+    VideoEncodingSnapshot? VideoEncoding => null;
+
+    /// <summary>Gets codec and transport operations reported by the producer.</summary>
+    StreamProcessingSnapshot? Processing => null;
 }
 
 /// <summary>
@@ -79,6 +88,19 @@ public interface IPhysicalStreamDiagnosticCapability
 {
     /// <summary>Creates a safe diagnostic URI without embedded credentials.</summary>
     Uri CreateDiagnosticUri(string providerKey);
+}
+
+/// <summary>Declares source eligibility for host-owned idle retention, independently of composition support.</summary>
+public interface IPhysicalStreamRetentionCapability
+{
+    /// <summary>Returns whether the host may retain an ordinary source acquisition after its last subscriber leaves.</summary>
+    /// <param name="channelId">The exact physical source identity whose eligibility is being queried.</param>
+    /// <remarks>
+    /// This query must be thread-safe and use local state only; it must not perform I/O or allocate source resources.
+    /// Eligibility does not guarantee retention: the host owns duration, resource limits, reclamation and shutdown.
+    /// Composed outputs retain their separate host output policy.
+    /// </remarks>
+    bool CanRetainSource(SourceChannelId channelId);
 }
 
 /// <summary>

@@ -73,7 +73,10 @@ public sealed record StreamingFlowNode(string Id, StreamingFlowLane Lane, string
     /// <summary>Gets whether this node is a logical reference rather than a processing stage that reports an encoder.</summary>
     public bool IsLogicalStage { get; init; }
 
-    /// <summary>Gets active virtual channel numbers associated with the node.</summary>
+    /// <summary>Gets whether the runtime producer performs source composition.</summary>
+    public bool IsComposition { get; init; }
+
+    /// <summary>Gets native source labels for a physical device or downstream channel numbers for other nodes.</summary>
     public IReadOnlyList<string> ActiveChannels { get; init; } = [];
 
     /// <summary>Gets the number of active logical consumer sessions associated with the node.</summary>
@@ -195,11 +198,11 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
                     new("Runtime", runtime?.Error ?? (runtime?.Status is null ? "No status" : "Available"))
                 ])
             {
-                ActiveChannels = channels,
+                ActiveChannels = GetNativeSourceChannels(relatedStreams, relatedGraph, runtime?.Status?.Receivers ?? [], nodesById),
                 ActiveSessionCount = relatedStreams.Length
             });
 
-            var physicalTransforms = relatedGraph.Where(node => node.Stage == "source-normalization").ToArray();
+            var physicalTransforms = relatedGraph.Where(node => node.Stage == "source-normalization" || node.Kind == "composition").ToArray();
             var processingState = GetProcessingState(physical.Enabled, relatedStreams, physicalTransforms);
             nodes.Add(new StreamingFlowNode(
                 $"physical-processing:{physical.Id}",
@@ -228,7 +231,7 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
         var externalWarm = producerDiagnostics.Sum(diagnostics => diagnostics.WarmProducerCount);
         var externalActive = producerDiagnostics.Sum(diagnostics => diagnostics.ActiveProducerCount);
         var reusableOutputs = producerDiagnostics.Sum(diagnostics => diagnostics.ReusableOutputCount);
-        var producerCount = graph.Nodes.Count(node => node.IsRunning && !node.IsWarm && node.Stage is not null) + externalActive;
+        var producerCount = graph.Nodes.Count(node => node.IsRunning && !node.IsWarm && (node.Stage is not null || node.Kind == "composition")) + externalActive;
         var multiplexerState = streams.Count > 1
             ? StreamingFlowState.Shared
             : streams.Count == 1
@@ -384,7 +387,7 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
             : null;
         var physicalName = physicalDefinition?.Name ?? flow?.PhysicalDeviceId?.ToString() ?? flow?.SyntheticSource ?? "Generated source";
         var virtualName = virtualDefinition?.Name ?? flow?.VirtualDeviceId?.ToString() ?? "Unassigned virtual output";
-        var physicalTranscoding = FindProcessingNode(stream, "source-normalization", nodesById) is not null;
+        var physicalTranscoding = FindProcessingNode(stream, "source-normalization", nodesById) is not null || FindProcessingNode(stream, null, nodesById)?.Kind == "composition";
         var outputTranscoding = stream.Tracks.Any(track => track.IsSelected && !string.Equals(track.OutputCodec, "copy", StringComparison.OrdinalIgnoreCase));
         var producerDescription = flow?.ReusableOutputId is not null
             ? $"Reusable output {FormatCompactId(flow.ReusableOutputId.Value)}"
@@ -417,7 +420,8 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
             {
                 VideoEncoding = GetSourceVideoEncoding(stream, nodesById),
                 Processing = GetSourceProcessing(stream, nodesById),
-                ResourceIds = FindProcessingNode(stream, "source-normalization", nodesById)?.ResourceIds ?? [],
+                ResourceIds = (FindProcessingNode(stream, "source-normalization", nodesById)?.ResourceIds ?? [])
+                    .Concat(FindProcessingNode(stream, null, nodesById) is { Kind: "composition" } wall ? wall.ResourceIds : []).Distinct(StringComparer.Ordinal).ToArray(),
                 InputMedia = stream.PhysicalInput,
                 OutputMedia = stream.PhysicalOutput
             },
@@ -498,6 +502,29 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
                 ? $"producer:{stream.Flow.ProducerNodeId}"
                 : $"session:{stream.SessionId}";
 
+    private static IReadOnlyList<string> GetNativeSourceChannels(
+        IReadOnlyList<ActiveStreamSnapshot> streams,
+        IReadOnlyList<StreamNodeDiagnostics> nodes,
+        IReadOnlyList<PhysicalReceiverStatus> receivers,
+        IReadOnlyDictionary<string, StreamNodeDiagnostics> graph
+    )
+    {
+        var acquisitions = nodes.Where(node => node.Kind == "acquisition" && node.IsRunning && node.SourceChannelId is not null).ToArray();
+        var direct = streams.Select(stream => (Stream: stream, Source: FindProcessingNode(stream, null, graph)))
+            .Where(item => item.Source?.Kind != "composition").ToArray();
+        var labels = acquisitions.Select(node =>
+        {
+            var channel = node.SourceChannelId!.Value;
+            var receiver = receivers.FirstOrDefault(receiver => receiver.SourceChannelId == channel);
+            var session = direct.FirstOrDefault(item => item.Stream.Flow?.SourceChannelId == channel || item.Source?.NodeId == node.NodeId).Stream;
+            return new[] { receiver?.ChannelName, receiver?.VirtualChannel, session?.Channel, channel.ProviderKey }
+                .OfType<string>().First(label => !string.IsNullOrWhiteSpace(label));
+        });
+        var unreported = direct.Where(item => !acquisitions.Any(node =>
+            node.SourceChannelId == item.Stream.Flow?.SourceChannelId || node.NodeId == item.Source?.NodeId)).Select(item => item.Stream.Channel);
+        return labels.Concat(unreported).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     private static VideoEncodingSnapshot? GetOutputVideoEncoding(ActiveStreamSnapshot stream, IReadOnlyDictionary<string, StreamNodeDiagnostics> nodes) =>
         string.IsNullOrWhiteSpace(stream.ActiveVideoEncoder)
             ? FindProcessingNode(stream, "virtual-mpegts", nodes)?.VideoEncoding
@@ -515,7 +542,8 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
     private static StreamProcessingSnapshot? GetSourceProcessing(ActiveStreamSnapshot stream, IReadOnlyDictionary<string, StreamNodeDiagnostics> nodes)
     {
         if (FindProcessingNode(stream, "source-normalization", nodes) is { } source) return source.Processing;
-        return FindProcessingNode(stream, null, nodes) is not null ? StreamProcessingSnapshot.Forward(stream.PhysicalInput) : null;
+        var acquisition = FindProcessingNode(stream, null, nodes);
+        return acquisition?.Processing ?? (acquisition is not null ? StreamProcessingSnapshot.Forward(stream.PhysicalInput) : null);
     }
 
     private static VideoEncodingSnapshot? GetSourceVideoEncoding(ActiveStreamSnapshot stream, IReadOnlyDictionary<string, StreamNodeDiagnostics> nodes)
@@ -525,7 +553,8 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
         {
             return source.VideoEncoding;
         }
-        return FindProcessingNode(stream, null, nodes) is not null ? new("copy", null, false) : null;
+        var acquisition = FindProcessingNode(stream, null, nodes);
+        return acquisition?.VideoEncoding ?? (acquisition is not null ? new("copy", null, false) : null);
     }
 
     private static StreamNodeDiagnostics? FindProcessingNode(ActiveStreamSnapshot stream, string? stage, IReadOnlyDictionary<string, StreamNodeDiagnostics> nodes)
@@ -533,7 +562,7 @@ public sealed class StreamingFlowSnapshotService : IStreamingFlowSnapshotService
         var nodeId = stream.Flow?.ProducerNodeId;
         for (var depth = 0; depth < nodes.Count && nodeId is not null && nodes.TryGetValue(nodeId, out var node); depth++)
         {
-            if (stage is null ? node.Kind == "acquisition" : node.Stage == stage)
+            if (stage is null ? node.Kind is "acquisition" or "composition" : node.Stage == stage)
             {
                 return node;
             }
