@@ -647,6 +647,76 @@ public sealed class LiveViewTests
         }
     }
 
+    /// <summary>Verifies a hardware failure after raw input consumption preserves complete canvas frames and camera ownership during software fallback.</summary>
+    [Fact]
+    public async Task Composition_SoftwareFallbackAfterPartialFrame_PreservesColorsAndTilePlacement()
+    {
+        // Arrange
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        lifetime.CancelAfter(TimeSpan.FromSeconds(30));
+        var clock = new ControlledTimeProvider();
+        var cadence = TimeSpan.FromSeconds(1d / 15);
+        var id = PhysicalDeviceId.New();
+        var request = new PhysicalStreamRequest { ChannelId = new(id, "camera") };
+        var plan = new PhysicalStreamComposition
+        {
+            ChannelId = new(id, "liveview:wall"),
+            Revision = "frame-aligned-fallback",
+            Inputs = [new(request, true)],
+            Tiles = [new("camera", 0, 0, 2d / 1920, 2d / 1080)]
+        };
+        byte[] pixels = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0];
+        var expected = new byte[1920 * 1080 * 3];
+        pixels.AsSpan(0, 6).CopyTo(expected);
+        pixels.AsSpan(6, 6).CopyTo(expected.AsSpan(1920 * 3));
+        var factory = new RawGridMedia(pixels);
+        var source = new Pipe();
+        var acquisitions = 0;
+        var encoder = OperatingSystem.IsMacOS() ? HardwareVideoEncoder.VideoToolbox : HardwareVideoEncoder.Nvenc;
+        var hardware = new HardwareEncodingSettings { Encoder = encoder, AllowSoftwareFallback = true };
+        var pending = new VideoGridCompositor(factory, NullLogger.Instance, clock).OpenAsync(plan, AcquireAsync, hardware, (_, _) => { }, lifetime.Token).AsTask();
+        IMediaStreamLease? grid = null;
+        try
+        {
+            await factory.HardwareStarted.Task.WaitAsync(lifetime.Token);
+
+            // Act
+            clock.Advance(cadence);
+            grid = await pending.WaitAsync(lifetime.Token);
+            for (var index = 0; index < 2; index++)
+            {
+                clock.Advance(cadence);
+                var actual = new byte[expected.Length];
+                await grid.Stream.ReadExactlyAsync(actual, lifetime.Token);
+
+                // Assert
+                Assert.Equal(expected, actual);
+            }
+            Assert.Equal(new VideoEncodingSnapshot("libx264", encoder, true), grid.VideoEncoding);
+            Assert.Equal(1, acquisitions);
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            if (grid is not null)
+            {
+                await grid.DisposeAsync();
+            }
+            else
+            {
+                await Record.ExceptionAsync(async () => { await using var abandoned = await pending; });
+            }
+            await source.Writer.CompleteAsync();
+            await factory.WaitForExitAsync(TestContext.Current.CancellationToken);
+        }
+
+        ValueTask<IPhysicalStreamLease> AcquireAsync(PhysicalStreamRequest input, CancellationToken token)
+        {
+            Interlocked.Increment(ref acquisitions);
+            return ValueTask.FromResult<IPhysicalStreamLease>(new GridInput(source.Reader.AsStream()));
+        }
+    }
+
     /// <summary>Verifies an exhausted console throttle is reported against the requested Live View, not as camera no-signal.</summary>
     [Fact]
     public async Task Resolve_RateLimited_IsExplicitlyUnavailable()
@@ -762,5 +832,52 @@ public sealed class LiveViewTests
 
         /// <summary>Verifies every test-owned decoder and encoder exits after compositor cleanup.</summary>
         public Task WaitForExitAsync(CancellationToken token) => Task.WhenAll(_processes.Select(process => process.Exited)).WaitAsync(TimeSpan.FromSeconds(30), token);
+    }
+
+    private sealed class RawGridMedia(byte[] pixels) : IMediaProcessFactory
+    {
+        private readonly ConcurrentBag<Task> _exits = [];
+
+        /// <summary>Signals that the actual hardware attempt is ready to consume a controlled canvas tick.</summary>
+        public TaskCompletionSource HardwareStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <inheritdoc />
+        public System.Diagnostics.Process Start(MediaProcessRequest request)
+        {
+            var inventory = request.Arguments.Contains("-encoders");
+            var probe = request.Arguments.Contains("lavfi");
+            if (inventory || probe || !request.Arguments.Contains("-c:v:0"))
+            {
+                var payload = inventory ? Encoding.UTF8.GetBytes("V h264_nvenc\nV h264_videotoolbox\n") : probe ? [] : pixels;
+                var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(payload, hold: !inventory && !probe, owned: true);
+                var camera = factory.Start(request);
+                _exits.Add(factory.Exited);
+                return camera;
+            }
+            var software = request.Arguments.Contains("libx264");
+            var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
+            var executable = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "Lineup.TestSupport.FakeFFmpeg", configuration, "Lineup.TestSupport.FakeFFmpeg.dll"));
+            var start = new System.Diagnostics.ProcessStartInfo("dotnet")
+            {
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            foreach (var argument in new[] { executable, "raw-grid", software ? "echo" : "fail-after-frame-prefix" })
+            {
+                start.ArgumentList.Add(argument);
+            }
+            var process = OwnedMediaProcess.Start(start);
+            _exits.Add(TestProcessSupport.ObserveExit(process));
+            if (!software)
+            {
+                HardwareStarted.TrySetResult();
+            }
+            return process;
+        }
+
+        /// <summary>Awaits retained exit signals after the compositor releases every owned process.</summary>
+        public Task WaitForExitAsync(CancellationToken token) => Task.WhenAll(_exits).WaitAsync(TimeSpan.FromSeconds(30), token);
     }
 }

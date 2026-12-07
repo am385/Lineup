@@ -213,6 +213,11 @@ an IDR every two seconds: its GOP setting alone does not guarantee periodic rand
 frames for static camera tiles. These policies preserve GPU encoding and allow late joins
 without extending discovery deadlines or falling back to software.
 
+When software fallback is explicitly enabled and hardware initialization fails after
+consuming part of a raw wall frame, the failed encoder and its input pump are fully
+released before the software attempt begins at a fresh frame boundary. Camera
+subscriptions, frame freshness rules and startup deadlines are unchanged.
+
 Core owns the camera dependencies: a camera acquisition at the configured quality
 is shared with direct viewers and overlapping walls. The wall itself consumes no
 extra physical slot. Group admission reserves all currently connected cameras

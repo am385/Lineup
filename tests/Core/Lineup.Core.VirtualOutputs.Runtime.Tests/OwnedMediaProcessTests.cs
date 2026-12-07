@@ -12,6 +12,43 @@ namespace Lineup.Core.VirtualOutputs.Runtime.Tests;
 /// <summary>Exercises the packaged launch helper, redirected streams, launch barriers, and actual owner death without resource limits or GPU hardware.</summary>
 public sealed class OwnedMediaProcessTests
 {
+    /// <summary>Verifies resource observers recognize the same owned target across the launch-helper boundary.</summary>
+    [Fact]
+    public async Task Start_ResourceCounters_RecognizeTargetAndLifetimeHelper()
+    {
+        // Arrange
+        using var process = OwnedMediaProcess.Start(new ProcessStartInfo("dotnet")
+        {
+            ArgumentList = { SupportAssembly("FakeFFmpeg"), "diagnostics", "2048", "0", "hold" },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        });
+        var diagnostics = TestProcessSupport.DrainOutputAsync(process.StandardError);
+        try
+        {
+            await process.StandardOutput.BaseStream.ReadExactlyAsync(new byte[1], TestContext.Current.CancellationToken);
+            var target = OwnedMediaProcess.GetTargetProcessId(process);
+
+            // Act
+            var samples = ProcessResourceRegistry.Local.Sample().Where(sample => sample.ProcessId == target || sample.ProcessId == process.Id).ToArray();
+
+            // Assert
+            Assert.Contains(samples, sample => sample.ProcessId == target);
+            Assert.Contains(samples, sample => sample.ProcessId == process.Id);
+            Assert.All(samples, sample =>
+            {
+                Assert.True(sample.ResidentBytes > 0, $"Owned {sample.Role} process {sample.ProcessId}: {sample.UnavailableReason}");
+                Assert.NotEqual("process_unavailable", sample.UnavailableReason);
+            });
+        }
+        finally
+        {
+            await TestProcessSupport.StopAndDrainAsync(process, diagnostics);
+        }
+    }
+
     /// <summary>Verifies abrupt supervisor death still terminates media and retains processing admission until the actual media process exits.</summary>
     [Fact]
     public async Task SupervisorDeath_TerminatesMediaAndReleasesAdmission()

@@ -2,6 +2,19 @@ using System.Diagnostics;
 using System.Text.Json;
 using Lineup.TestSupport;
 
+if (args is ["raw-grid", "fail-after-frame-prefix"])
+{
+    await Console.OpenStandardInput().ReadExactlyAsync(new byte[65_536]);
+    await Console.Error.WriteLineAsync("Error while opening encoder: Synthetic hardware playback initialization failure.");
+    return 1;
+}
+
+if (args is ["raw-grid", "echo"])
+{
+    await Console.OpenStandardInput().CopyToAsync(Console.OpenStandardOutput());
+    return 0;
+}
+
 if (args is ["camera-source", var cameraTransport, var cameraError, var cameraExitCode, var cameraHold])
 {
     await Console.Error.WriteAsync(cameraError);

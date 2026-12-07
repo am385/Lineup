@@ -25,6 +25,8 @@ they do not launch a browser or require tuner hardware. The dedicated worker's C
 The shutdown regressions exercise owned stop routing, repeated-stop HTTP 404 handling, explicit HTTP/network failures,
 player destruction failures and isolation from replacement players.
 The dashboard-resource regressions cover visibility demand, non-overlapping callbacks, in-flight visibility changes and timer/listener cleanup.
+Owned-media resource regressions cross the real launch-helper boundary and verify native counters attach to both the
+media target and its lifetime helper, including Linux's boot-relative creation identity.
 The streaming-graph regressions use the real cached Cytoscape bundle to cover card-to-card SVG connections, graph reconciliation,
 path highlighting, scroll preservation, resizing, and visibility-aware refresh/disposal. Build the Web app first to populate the hash-verified browser-asset cache.
 Active Streams operation badges report video and audio copy/encoding independently of transport pass-through/remux.

@@ -761,11 +761,12 @@ public sealed class HardwareVideoEncodingTests
         var arguments = HardwareVideoEncodingPlanner.Apply(software, hardware);
         var transform = new FfmpegStreamTransform(arguments, factory, NullLogger.Instance, "hardware-test", hardware, software);
         using var input = new MemoryStream();
+        var preparations = 0;
 
         // Act
         if (fallback)
         {
-            await using var lease = await transform.StartAsync(input, TestContext.Current.CancellationToken);
+            await using var lease = await transform.StartAsync(input, TestContext.Current.CancellationToken, () => preparations++);
             using var reader = new StreamReader(lease.Stream, leaveOpen: true);
             var output = await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
 
@@ -777,14 +778,137 @@ public sealed class HardwareVideoEncodingTests
         }
         else
         {
-            var error = await Assert.ThrowsAsync<MediaProcessException>(() => transform.StartAsync(input, TestContext.Current.CancellationToken).AsTask());
+            var error = await Assert.ThrowsAsync<MediaProcessException>(() =>
+                transform.StartAsync(input, TestContext.Current.CancellationToken, () => preparations++).AsTask());
 
             // Assert
             Assert.True(HardwareEncodingRuntime.IsInitializationFailure(error.Diagnostics));
             Assert.Equal(3, factory.ProcessExits.Count);
         }
+        Assert.Equal(fallback ? 1 : 0, preparations);
         await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.True(input.CanRead);
+    }
+
+    /// <summary>Verifies retry preparation waits for the old input read to finish and cancellation cannot publish a replacement encoder.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task StartAsync_RetryPreparation_JoinsInputPumpAndHonorsCancellation(bool cancelDuringCleanup, bool cancelDuringPreparation)
+    {
+        // Arrange
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        lifetime.CancelAfter(TimeSpan.FromSeconds(30));
+        var encoder = OperatingSystem.IsMacOS() ? HardwareVideoEncoder.VideoToolbox : HardwareVideoEncoder.Nvenc;
+        var hardware = new HardwareEncodingSettings { Encoder = encoder, AllowSoftwareFallback = true };
+        var factory = new ScriptedEncoderFactory(encoder, failPlayback: true);
+        string[] software = ["-i", "pipe:0", "-c:v:0", "libx264", "-f", "mpegts", "pipe:1"];
+        var transform = new FfmpegStreamTransform(HardwareVideoEncodingPlanner.Apply(software, hardware), factory, NullLogger.Instance, "hardware-test", hardware, software);
+        using var input = new CleanupBlockedInput();
+        var prepared = false;
+        string? output = null;
+        var pending = transform.StartAsync(input, lifetime.Token, () =>
+        {
+            Assert.True(input.ReadExited);
+            prepared = true;
+            if (cancelDuringPreparation)
+            {
+                lifetime.Cancel();
+            }
+        }).AsTask();
+        var observed = Record.ExceptionAsync(async () =>
+        {
+            await using var lease = await pending;
+            using var reader = new StreamReader(lease.Stream, leaveOpen: true);
+            output = await reader.ReadToEndAsync(lifetime.Token);
+        }).AsTask();
+        try
+        {
+            await input.CancellationObserved.Task.WaitAsync(lifetime.Token);
+
+            // Assert
+            Assert.False(prepared);
+            Assert.False(pending.IsCompleted);
+            Assert.Equal(3, factory.ProcessExits.Count);
+
+            // Act
+            if (cancelDuringCleanup)
+            {
+                lifetime.Cancel();
+            }
+            input.Release.TrySetResult();
+            var failure = await observed.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.Equal(!cancelDuringCleanup, prepared);
+            if (cancelDuringCleanup || cancelDuringPreparation)
+            {
+                Assert.IsAssignableFrom<OperationCanceledException>(failure);
+                Assert.Equal(3, factory.ProcessExits.Count);
+                Assert.Null(output);
+            }
+            else
+            {
+                Assert.Null(failure);
+                Assert.Equal("transport-prefix", output);
+                Assert.Equal(4, factory.ProcessExits.Count);
+            }
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            input.Release.TrySetResult();
+            await observed;
+            await Task.WhenAll(factory.ProcessExits).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        }
+    }
+
+    private sealed class CleanupBlockedInput : Stream
+    {
+        /// <summary>Signals that the canceled input read is still completing its cleanup.</summary>
+        public TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Allows the canceled read to finish so the production pump can be joined.</summary>
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Gets whether the preceding canceled read has completed its controlled cleanup.</summary>
+        public bool ReadExited { get; private set; }
+
+        /// <inheritdoc />
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+                return 0;
+            }
+            finally
+            {
+                CancellationObserved.TrySetResult();
+                await Release.Task;
+                ReadExited = true;
+            }
+        }
+
+        /// <inheritdoc />
+        public override bool CanRead => true;
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Flush() => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class ScriptedEncoderFactory(HardwareVideoEncoder encoder, bool failPlayback = false) : IMediaProcessFactory

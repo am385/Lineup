@@ -71,7 +71,7 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
                 arguments.InsertRange(arguments.IndexOf("-mpegts_flags"), ["-force_key_frames:v:0", "expr:gte(t,n_forced*2)"]);
             }
             encoder = await new FfmpegStreamTransform(arguments, processFactory, logger,
-                "video grid", encoding, software, timeProvider: _clock).StartAsync(canvas, lifetime.Token);
+                "video grid", encoding, software, timeProvider: _clock).StartAsync(canvas, lifetime.Token, canvas.RestartFrame);
             return new GridLease(encoder, canvas, lifetime, workers, frames);
         }
         catch
@@ -308,6 +308,9 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
             _tiles = tiles;
             _workers = workers;
         }
+
+        /// <summary>Discards the partial raw frame after the preceding encoder's input pump has stopped.</summary>
+        public void RestartFrame() => _position = 0;
 
         /// <inheritdoc />
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)

@@ -27,17 +27,17 @@ public static class OwnedMediaProcess
     public static int GetTargetProcessId(Process process) => _identities.TryGetValue(process, out var identity) ? identity.ProcessId : process.Id;
 
     /// <summary>Gets the original target creation identity without reopening its PID after exit.</summary>
-    internal static long? GetTargetStartTimeUtcTicks(Process process)
+    internal static long? GetTargetStartIdentity(Process process)
     {
         if (_identities.TryGetValue(process, out var identity))
         {
-            return identity.StartTimeUtcTicks;
+            return identity.StartIdentity;
         }
         try
         {
-            return process.StartTime.ToUniversalTime().Ticks;
+            return ProcessResourceRegistry.GetStartIdentity(process);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -120,7 +120,7 @@ public static class OwnedMediaProcess
         try
         {
             process = StartLauncher(helper);
-            var supervisorStartTime = GetTargetStartTimeUtcTicks(process);
+            var supervisorStartIdentity = GetTargetStartIdentity(process);
             // The helper cannot execute the target before the job/resource attachment and command handshake.
             if (OperatingSystem.IsWindows() && beforeRelease is null && !HasKillOnCloseJob())
             {
@@ -139,8 +139,8 @@ public static class OwnedMediaProcess
             {
                 throw new Win32Exception(result?.Error ?? 5, "The owned media executable could not be started.");
             }
-            var targetStartTime = result?.StartTimeUtcTicks ?? (result is null ? supervisorStartTime : null);
-            _identities.Add(process, new Identity(result?.ProcessId ?? process.Id, result?.ProcessGroupId ?? process.Id, targetStartTime));
+            var targetStartIdentity = result?.StartIdentity ?? (result is null ? supervisorStartIdentity : null);
+            _identities.Add(process, new Identity(result?.ProcessId ?? process.Id, result?.ProcessGroupId ?? process.Id, targetStartIdentity));
             lock (_jobsLock)
             {
                 _owners.Add(pipe, job);
@@ -149,8 +149,8 @@ public static class OwnedMediaProcess
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Release(pipe);
             var registry = ProcessResourceRegistry.Local;
-            var targetResource = registry.Register(result?.ProcessId ?? process.Id, "media", targetStartTime);
-            var supervisorResource = process.Id == (result?.ProcessId ?? process.Id) ? null : registry.Register(process.Id, "helper", supervisorStartTime);
+            var targetResource = registry.Register(result?.ProcessId ?? process.Id, "media", targetStartIdentity);
+            var supervisorResource = process.Id == (result?.ProcessId ?? process.Id) ? null : registry.Register(process.Id, "helper", supervisorStartIdentity);
             _resources.Add(process, new(targetResource));
             process.Exited += (_, _) =>
             {
@@ -162,11 +162,11 @@ public static class OwnedMediaProcess
             };
             if (!process.HasExited)
             {
-                if (targetStartTime is not null)
+                if (targetStartIdentity is not null)
                 {
                     registry.Attach(targetResource);
                 }
-                if (supervisorResource is not null && supervisorStartTime is not null)
+                if (supervisorResource is not null && supervisorStartIdentity is not null)
                 {
                     registry.Attach(supervisorResource);
                 }
@@ -334,7 +334,7 @@ public static class OwnedMediaProcess
     internal sealed record LaunchCommand(string FileName, string[] Arguments, Dictionary<string, string?> Environment, bool Leaf, bool CreateSession);
 
     /// <summary>Reports target launch failure without putting executable diagnostics on the private channel.</summary>
-    internal sealed record LaunchResult(int Error, int ProcessId = 0, int ProcessGroupId = 0, long? StartTimeUtcTicks = null);
+    internal sealed record LaunchResult(int Error, int ProcessId = 0, int ProcessGroupId = 0, long? StartIdentity = null);
 
-    private sealed record Identity(int ProcessId, int ProcessGroupId, long? StartTimeUtcTicks);
+    private sealed record Identity(int ProcessId, int ProcessGroupId, long? StartIdentity);
 }
