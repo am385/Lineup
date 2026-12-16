@@ -233,7 +233,7 @@ public static class MediaStreamPump
             _processId = processId;
             _logger = logger;
             _clock = clock;
-            if (logger.IsEnabled(LogLevel.Information))
+            if (logger.IsEnabled(LogLevel.Debug))
             {
                 _timer = clock.CreateTimer(_ => Sample(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
             }
@@ -274,7 +274,7 @@ public static class MediaStreamPump
                 blocked = _writeStarted is { } started ? _clock.GetElapsedTime(started) : TimeSpan.Zero;
                 longest = blocked > _longest ? blocked : _longest;
             }
-            _logger.LogInformation(
+            _logger.LogDebug(
                 "Media input flow for process {MediaProcessId}: {InputBytesWritten} bytes written; current stdin block {StdinBlockedMs} ms, longest write {LongestStdinWriteMs} ms.",
                 _processId, written, blocked.TotalMilliseconds, longest.TotalMilliseconds);
         }

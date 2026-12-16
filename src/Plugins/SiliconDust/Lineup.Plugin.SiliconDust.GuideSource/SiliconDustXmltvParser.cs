@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Xml;
 using System.Xml.Linq;
 using Lineup.Core.Common.Guides;
@@ -22,7 +23,7 @@ public sealed class SiliconDustXmltvParser
     /// <summary>
     /// Parses channel and program data from a SiliconDust XMLTV document.
     /// </summary>
-    /// <param name="content">Complete XMLTV document bytes.</param>
+    /// <param name="content">Complete XMLTV bytes, borrowed for this call. Array-backed input is read without copying and must remain unchanged until parsing returns.</param>
     /// <returns>The normalized guide and supplemental root metadata.</returns>
     public XmltvGuideSnapshot Parse(ReadOnlyMemory<byte> content)
     {
@@ -53,7 +54,9 @@ public sealed class SiliconDustXmltvParser
 
     private static XDocument LoadDocument(ReadOnlyMemory<byte> content)
     {
-        using var stream = new MemoryStream(content.ToArray(), writable: false);
+        using var stream = MemoryMarshal.TryGetArray(content, out var buffer) && buffer.Array is { } bytes
+            ? new MemoryStream(bytes, buffer.Offset, buffer.Count, writable: false)
+            : new MemoryStream(content.ToArray(), writable: false);
         using var reader = XmlReader.Create(stream, new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit,
@@ -172,13 +175,14 @@ public sealed class SiliconDustXmltvParser
             AddOwnedShell(ownedElements, "sub-title", subtitle);
             AddOwnedShell(ownedElements, "desc", description);
             AddOwnedShell(ownedElements, "icon", icon, "src");
-            var supplementalXml = XmltvSupplementalMetadata.Create(
+            var metadata = XmltvProgramMetadataProjector.CreateAndProject(
                 element.Attributes().Where(attribute =>
                     !IsUnqualifiedNamed(attribute, "start") &&
                     !IsUnqualifiedNamed(attribute, "stop") &&
                     !IsUnqualifiedNamed(attribute, "channel")),
                 preservedElements,
-                ownedElements);
+                ownedElements,
+                out var supplementalXml);
             var program = new GuideCacheProgram
             {
                 Title = title?.Value.Trim(),
@@ -199,7 +203,7 @@ public sealed class SiliconDustXmltvParser
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList(),
                 SupplementalXml = supplementalXml,
-                Metadata = XmltvProgramMetadataProjector.Project(supplementalXml)
+                Metadata = metadata
             };
 
             foreach (var channel in channels)
@@ -222,10 +226,21 @@ public sealed class SiliconDustXmltvParser
             return false;
         }
 
-        var normalized = value.Trim();
+        var normalized = value.AsSpan().Trim();
         if (normalized.Length >= 5 && normalized[^5] is '+' or '-' && normalized[^3] != ':')
         {
-            normalized = normalized.Insert(normalized.Length - 2, ":");
+            // Bound scratch storage to the longest format; preserve legacy parsing for unusual longer shapes.
+            if (normalized.Length > 20)
+            {
+                var expanded = value.Trim().Insert(normalized.Length - 2, ":");
+                return DateTimeOffset.TryParseExact(expanded, _timestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out result);
+            }
+
+            Span<char> expandedBuffer = stackalloc char[21];
+            normalized[..^2].CopyTo(expandedBuffer);
+            expandedBuffer[normalized.Length - 2] = ':';
+            normalized[^2..].CopyTo(expandedBuffer[(normalized.Length - 1)..]);
+            return DateTimeOffset.TryParseExact(expandedBuffer[..(normalized.Length + 1)], _timestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out result);
         }
 
         return DateTimeOffset.TryParseExact(normalized, _timestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out result);
@@ -234,7 +249,7 @@ public sealed class SiliconDustXmltvParser
     private static long? ParseOriginalAirdate(string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Length < 8 ||
-            !DateTime.TryParseExact(value[..8], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+            !DateTime.TryParseExact(value.AsSpan(0, 8), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
         {
             return null;
         }

@@ -20,7 +20,7 @@ public sealed record StreamingResourceOptions
     /// <summary>Gets the maximum queued payload retained by one graph subscriber, in MiB.</summary>
     public int SubscriberBufferMib { get; init; } = 8;
 
-    /// <summary>Gets the maximum distinct queued payload retained across the graph, in MiB.</summary>
+    /// <summary>Gets the maximum distinct queued array capacity retained across the graph, in MiB.</summary>
     public int GraphBufferMib { get; init; } = 128;
 
     /// <summary>Gets the maximum age of unread graph payload, in seconds.</summary>

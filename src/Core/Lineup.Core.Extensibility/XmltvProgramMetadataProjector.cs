@@ -22,12 +22,26 @@ public static class XmltvProgramMetadataProjector
         "guest"
     ];
 
+    /// <summary>Creates persisted supplemental XML and its structured metadata from the same selected program content.</summary>
+    /// <param name="attributes">Preserved program attributes.</param>
+    /// <param name="elements">Preserved complete program elements, excluding primary typed values.</param>
+    /// <param name="ownedElements">Attribute shells for primary typed elements.</param>
+    /// <param name="supplementalXml">The independently owned persisted envelope, or null when empty.</param>
+    /// <returns>Recognized official metadata, or null when none is present.</returns>
+    public static XmltvProgramMetadata? CreateAndProject(IEnumerable<XAttribute>? attributes, IEnumerable<XElement>? elements, IEnumerable<(string Key, XElement Element)>? ownedElements, out string? supplementalXml)
+    {
+        var supplemental = XmltvSupplementalMetadata.CreateEnvelope(attributes, elements, ownedElements);
+        supplementalXml = supplemental?.Serialize();
+        return supplemental?.RequiresProjectionNormalization == true ? Project(supplementalXml) : ProjectEnvelope(supplemental);
+    }
+
     /// <summary>
     /// Projects a persisted supplemental envelope, returning <see langword="null"/> when it contains no recognized official program metadata.
     /// </summary>
-    public static XmltvProgramMetadata? Project(string? content)
+    public static XmltvProgramMetadata? Project(string? content) => ProjectEnvelope(XmltvSupplementalMetadata.Parse(content));
+
+    private static XmltvProgramMetadata? ProjectEnvelope(XmltvSupplementalMetadata? supplemental)
     {
-        var supplemental = XmltvSupplementalMetadata.Parse(content);
         if (supplemental == null)
         {
             return null;

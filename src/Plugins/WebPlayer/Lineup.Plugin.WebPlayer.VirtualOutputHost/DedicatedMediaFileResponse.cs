@@ -59,9 +59,13 @@ internal static class DedicatedMediaFileResponse
             var content = await reader.ReadToEndAsync(context.RequestAborted);
             if (isManifest)
             {
-                if (filename == CmafStreamPlanner.DashManifestName && !CmafStreamPlanner.IsDashManifestComplete(content))
+                if (filename == CmafStreamPlanner.DashManifestName)
                 {
-                    return ManifestNotReady();
+                    if (!CmafStreamPlanner.TryRewriteDashManifest(content, plan.AudioRenditions, plan.SourceVideoCodec, out var rewritten))
+                    {
+                        return ManifestNotReady();
+                    }
+                    return Results.Content(rewritten, GetContentType(filename));
                 }
                 content = CmafStreamPlanner.RewriteManifestAudioLabels(content, plan.AudioRenditions);
                 if (plan.SourceVideoCodec is { } sourceVideoCodec)
@@ -78,11 +82,11 @@ internal static class DedicatedMediaFileResponse
             }
             using var dashReader = new StreamReader(dashStream);
             var dashManifest = await dashReader.ReadToEndAsync(context.RequestAborted);
-            if (!CmafStreamPlanner.IsDashManifestComplete(dashManifest))
+            if (!CmafStreamPlanner.TryRewriteHlsProgramDateTimes(content, dashManifest, out var playlist))
             {
                 return ManifestNotReady();
             }
-            return Results.Content(CmafStreamPlanner.RewriteHlsProgramDateTimes(content, dashManifest), "application/vnd.apple.mpegurl");
+            return Results.Content(playlist, "application/vnd.apple.mpegurl");
         }
     }
 

@@ -824,6 +824,278 @@ public class CmafStreamPlannerTests
         Assert.Equal(expected, codec);
     }
 
+    /// <summary>Verifies combined DASH rewriting preserves whitespace, labels, codecs and untouched snapshots.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void TryRewriteDashManifest_CompleteSnapshot_MatchesSeparateRewrites(bool audioLabels, bool hevc)
+    {
+        // Arrange
+        const string manifest = "<?xml version=\"1.0\"?>\r\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\">\r\n<!-- keep --> <Period>"
+            + "<AdaptationSet contentType=\"audio\"><Representation codecs=\"\" /></AdaptationSet></Period>\r\n</MPD>\r\n";
+        var source = Track(1, MediaTrackType.Audio, "aac") with { Language = "eng" };
+        CmafAudioRendition[] renditions = audioLabels ? [new(source, new(true, "aac", 2, null, 48000, "Source"))] : [];
+        var expected = CmafStreamPlanner.RewriteManifestAudioLabels(manifest, renditions);
+        if (hevc)
+        {
+            expected = CmafStreamPlanner.RewriteManifestCodecs(expected, "hvc1.2.4.L123");
+        }
+
+        // Act
+        var complete = CmafStreamPlanner.TryRewriteDashManifest(manifest, renditions, hevc ? "hvc1.2.4.L123" : null, out var rewritten);
+
+        // Assert
+        Assert.True(complete);
+        Assert.Equal(expected, rewritten);
+        if (!audioLabels && !hevc)
+        {
+            Assert.Same(manifest, rewritten);
+        }
+    }
+
+    /// <summary>Verifies formatted video-only DASH does not allocate whitespace nodes just to validate the snapshot.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("hvc1.2.4.L123")]
+    public void TryRewriteDashManifest_NoAudio_MatchesValidationAllocation(string? codec)
+    {
+        // Arrange
+        const string dash = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011">
+              <Period>
+                <AdaptationSet contentType="video">
+                  <Representation id="0" codecs="">
+                    <SegmentTemplate timescale="1000" startNumber="1">
+                      <SegmentTimeline>
+                        <S t="0" d="2000" />
+                      </SegmentTimeline>
+                    </SegmentTemplate>
+                  </Representation>
+                </AdaptationSet>
+              </Period>
+            </MPD>
+            """;
+        string Validate()
+        {
+            if (!CmafStreamPlanner.IsDashManifestComplete(dash))
+            {
+                throw new InvalidOperationException("The formatted DASH fixture is invalid.");
+            }
+            return codec is null ? dash : CmafStreamPlanner.RewriteManifestCodecs(dash, codec);
+        }
+        string Rewrite() => CmafStreamPlanner.TryRewriteDashManifest(dash, [], codec, out var output)
+            ? output : throw new InvalidOperationException("The formatted DASH fixture is invalid.");
+        for (var index = 0; index < 128; index++)
+        {
+            _ = Validate();
+            _ = Rewrite();
+        }
+        const int count = 256;
+
+        // Act
+        var baseline = Measure(Validate);
+        var actual = Measure(Rewrite);
+
+        // Assert
+        Assert.Equal(Validate(), Rewrite());
+        Assert.InRange(actual, 1, baseline + 64 * count);
+
+        static long Measure(Func<string> run)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var index = 0; index < count; index++)
+            {
+                _ = run();
+            }
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    /// <summary>Verifies invalid or incomplete DASH remains retryable for both combined request paths.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(" \r\n")]
+    [InlineData("<MPD")]
+    [InlineData("<MPD />")]
+    [InlineData("<Other xmlns=\"urn:mpeg:dash:schema:mpd:2011\" />")]
+    [InlineData("<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\"><Period></MPD>")]
+    public void TryRewriteManifest_IncompleteSnapshot_PreservesRetryableResult(string manifest)
+    {
+        // Arrange
+        const string playlist = "#EXTM3U\n#EXTINF:2,\nchunk-0-00001.m4s";
+
+        // Act
+        var dashComplete = CmafStreamPlanner.TryRewriteDashManifest(manifest, [], null, out var dash);
+        var hlsComplete = CmafStreamPlanner.TryRewriteHlsProgramDateTimes(playlist, manifest, out var hls);
+
+        // Assert
+        Assert.False(dashComplete);
+        Assert.False(hlsComplete);
+        Assert.Same(manifest, dash);
+        Assert.Same(playlist, hls);
+    }
+
+    /// <summary>Verifies span fragment parsing preserves URI, empty-delimiter, whitespace and numeric rules.</summary>
+    [Theory]
+    [InlineData("chunk-0-00001.m4s", true)]
+    [InlineData("chunk--0--00001-.m4s", true)]
+    [InlineData("  chunk-0-00001.m4s  ", true)]
+    [InlineData("https://example.invalid/path/chunk-0-00001.m4s?token=1#part", true)]
+    [InlineData("path/chunk-0-00001.m4s", true)]
+    [InlineData("chunk-+0-00001.m4s", false)]
+    [InlineData("chunk-0-+1.m4s", false)]
+    [InlineData("chunk-0- 1.m4s", false)]
+    [InlineData("chunk-0-1-extra.m4s", false)]
+    [InlineData("chunk-2147483648-1.m4s", false)]
+    [InlineData("chunk-0-9223372036854775808.m4s", false)]
+    [InlineData("chunk-.m4s", false)]
+    [InlineData("chunk---.m4s", false)]
+    [InlineData("chunk-0-00001.M4S", false)]
+    [InlineData("chunk-0-00001.m4s?token=1", false)]
+    public void RewriteHlsProgramDateTimes_FragmentGrammar_PreservesAcceptedForms(string fragment, bool recognized)
+    {
+        // Arrange
+        const string oldDate = "#EXT-X-PROGRAM-DATE-TIME:2000-01-01T00:00:00.000Z";
+        const string newDate = "#EXT-X-PROGRAM-DATE-TIME:2026-10-06T05:42:40.000Z";
+        const string dash = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" availabilityStartTime="2026-10-06T05:42:38.000Z">
+              <Period><AdaptationSet><SegmentTemplate timescale="1000" startNumber="1">
+                <SegmentTimeline><S t="2000" d="2000" r="-1" /></SegmentTimeline>
+              </SegmentTemplate><Representation id="0" /></AdaptationSet></Period>
+            </MPD>
+            """;
+        var playlist = $"#EXTM3U\r\n#EXTINF:2.000,\r\n{oldDate}\r\n{fragment}\r\n";
+
+        // Act
+        var complete = CmafStreamPlanner.TryRewriteHlsProgramDateTimes(playlist, dash, out var rewritten);
+        var standalone = CmafStreamPlanner.RewriteHlsProgramDateTimes(playlist, dash);
+
+        // Assert
+        Assert.True(complete);
+        Assert.Equal(recognized ? playlist.Replace(oldDate, newDate, StringComparison.Ordinal) : playlist, rewritten);
+        Assert.Equal(standalone, rewritten);
+    }
+
+    /// <summary>Verifies complete but unusable timeline snapshots preserve fallback and explicit error behavior.</summary>
+    [Theory]
+    [InlineData("availability", false)]
+    [InlineData("anchor", false)]
+    [InlineData("program-date", false)]
+    [InlineData("timescale", true)]
+    [InlineData("representations", true)]
+    public void TryRewriteHlsProgramDateTimes_TimelineConditions_PreservesBehavior(string condition, bool throws)
+    {
+        // Arrange
+        var dash = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" availabilityStartTime="2026-10-06T05:42:38Z">
+              <Period><AdaptationSet><Representation id="0"><SegmentTemplate timescale="1000" startNumber="1">
+                <SegmentTimeline><S t="2000" d="2000" /></SegmentTimeline>
+              </SegmentTemplate></Representation></AdaptationSet></Period>
+            </MPD>
+            """;
+        var playlist = "#EXTM3U\n#EXTINF:2,\n#EXT-X-PROGRAM-DATE-TIME:2000-01-01T00:00:00Z\nchunk-0-00001.m4s\n";
+        switch (condition)
+        {
+            case "availability":
+                dash = dash.Replace("2026-10-06T05:42:38Z", "invalid", StringComparison.Ordinal);
+                break;
+            case "anchor":
+                dash = dash.Replace("startNumber=\"1\"", "startNumber=\"2\"", StringComparison.Ordinal);
+                break;
+            case "program-date":
+                playlist = playlist.Replace("#EXT-X-PROGRAM-DATE-TIME:2000-01-01T00:00:00Z\n", "", StringComparison.Ordinal);
+                break;
+            case "timescale":
+                dash = dash.Replace("timescale=\"1000\"", "timescale=\"0\"", StringComparison.Ordinal);
+                break;
+            case "representations":
+                playlist += "#EXTINF:2,\n#EXT-X-PROGRAM-DATE-TIME:2000-01-01T00:00:00Z\nchunk-1-00001.m4s";
+                break;
+        }
+
+        // Act
+        var rewritten = "";
+        var exception = Record.Exception(() => CmafStreamPlanner.TryRewriteHlsProgramDateTimes(playlist, dash, out rewritten));
+
+        // Assert
+        if (throws)
+        {
+            Assert.IsType<InvalidOperationException>(exception);
+        }
+        else
+        {
+            Assert.Null(exception);
+            Assert.Same(playlist, rewritten);
+        }
+    }
+
+    /// <summary>Verifies combined requests avoid a second XML parse without retaining mutable state across requests.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryRewriteManifest_WarmedRequests_ReducesAllocation(bool hls)
+    {
+        // Arrange
+        const string dash = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" availabilityStartTime="2026-10-06T05:42:38Z">
+              <Period><AdaptationSet contentType="audio"><Representation id="0" codecs="">
+                <SegmentTemplate timescale="1000" startNumber="1"><SegmentTimeline><S t="2000" d="2000" /></SegmentTimeline></SegmentTemplate>
+              </Representation></AdaptationSet></Period>
+            </MPD>
+            """;
+        const string playlist = "#EXTM3U\n#EXTINF:2,\n#EXT-X-PROGRAM-DATE-TIME:2000-01-01T00:00:00Z\nchunk-0-00001.m4s";
+        CmafAudioRendition[] renditions = [new(Track(1, MediaTrackType.Audio, "aac"), new(true, "aac", 2, null, 48000, "Source"))];
+        string Rewrite(bool combined)
+        {
+            if (combined)
+            {
+                if (hls)
+                {
+                    return CmafStreamPlanner.TryRewriteHlsProgramDateTimes(playlist, dash, out var rewritten) ? rewritten : throw new InvalidOperationException();
+                }
+                return CmafStreamPlanner.TryRewriteDashManifest(dash, renditions, "hvc1.2.4.L123", out var manifest) ? manifest : throw new InvalidOperationException();
+            }
+            if (!CmafStreamPlanner.IsDashManifestComplete(dash))
+            {
+                throw new InvalidOperationException();
+            }
+            return hls ? CmafStreamPlanner.RewriteHlsProgramDateTimes(playlist, dash)
+                : CmafStreamPlanner.RewriteManifestCodecs(CmafStreamPlanner.RewriteManifestAudioLabels(dash, renditions), "hvc1.2.4.L123");
+        }
+        for (var index = 0; index < 128; index++)
+        {
+            _ = Rewrite(false);
+            _ = Rewrite(true);
+        }
+        const int count = 256;
+        var expected = Rewrite(false);
+
+        // Act
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < count; index++)
+        {
+            _ = Rewrite(false);
+        }
+        var separateBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        before = GC.GetAllocatedBytesForCurrentThread();
+        var actual = "";
+        for (var index = 0; index < count; index++)
+        {
+            actual = Rewrite(true);
+        }
+        var combinedBytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        Assert.Equal(expected, actual);
+        Assert.InRange(combinedBytes, 1, separateBytes * 85 / 100);
+        if (!hls)
+        {
+            Assert.Single(System.Xml.Linq.XDocument.Parse(actual).Descendants(), element => element.Name.LocalName == "Label");
+        }
+    }
+
     /// <summary>
     /// Verifies omitted FFmpeg HEVC codec values are supplied in both DASH and HLS manifests.
     /// </summary>

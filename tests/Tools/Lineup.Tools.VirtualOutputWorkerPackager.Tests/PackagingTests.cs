@@ -122,12 +122,20 @@ public sealed class PackagingTests
     public async Task Main_RealPublish_ReusesAndRepairsVerifiedPackages(string version)
     {
         // Arrange
-        var root = Directory.CreateTempSubdirectory("lineup-packager-");
+        var root = Directory.CreateDirectory(Path.Combine(RepositoryRoot(), "out", $"lineup-packager-{Guid.NewGuid():N}"));
         try
         {
             Directory.CreateDirectory(Path.Combine(root.FullName, "src", "Fixture"));
             Directory.CreateDirectory(Path.Combine(root.FullName, "tools", "Lineup.Tools.VirtualOutputWorkerPackager"));
             Directory.CreateDirectory(Path.Combine(root.FullName, "build"));
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, "Directory.Build.props"), "<Project />", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(root.FullName, "Directory.Build.targets"), """
+                <Project>
+                  <Target Name="RecordWorkerPublishDirectory" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'Fixture'">
+                    <WriteLinesToFile File="$(MSBuildThisFileDirectory)publish-working-directory.txt" Lines="$(MSBuildStartupDirectory)" Overwrite="true" />
+                  </Target>
+                </Project>
+                """, TestContext.Current.CancellationToken);
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "src", "Fixture", "Fixture.csproj"),
                 """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup></Project>""", TestContext.Current.CancellationToken);
             await File.WriteAllTextAsync(Path.Combine(root.FullName, "src", "Fixture", "Program.cs"), """System.Console.WriteLine("fixture");""", TestContext.Current.CancellationToken);
@@ -144,6 +152,7 @@ public sealed class PackagingTests
             Assert.Equal(0, await Program.Main(arguments));
 
             // Assert
+            Assert.Equal(root.FullName, (await File.ReadAllTextAsync(Path.Combine(root.FullName, "publish-working-directory.txt"), TestContext.Current.CancellationToken)).Trim());
             var worker = Path.Combine(output, "fixture");
             var manifestPath = Path.Combine(worker, "fixture.virtual-output.json");
             using var manifest = JsonDocument.Parse(await File.ReadAllTextAsync(manifestPath, TestContext.Current.CancellationToken));

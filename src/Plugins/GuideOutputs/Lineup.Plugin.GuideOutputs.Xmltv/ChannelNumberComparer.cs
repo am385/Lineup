@@ -44,39 +44,39 @@ internal sealed class ChannelNumberComparer : IComparer<string?>
             return -1;
         }
 
-        var leftParts = left!.Split('.');
-        var rightParts = right!.Split('.');
-        if (TryParseParts(leftParts, out var leftNumbers) &&
-            TryParseParts(rightParts, out var rightNumbers))
+        if (TryCompareParts(left.AsSpan(), right.AsSpan(), out var comparison) && comparison != 0)
         {
-            for (var index = 0; index < Math.Min(leftNumbers.Length, rightNumbers.Length); index++)
-            {
-                var comparison = leftNumbers[index].CompareTo(rightNumbers[index]);
-                if (comparison != 0)
-                {
-                    return comparison;
-                }
-            }
-
-            var lengthComparison = leftNumbers.Length.CompareTo(rightNumbers.Length);
-            if (lengthComparison != 0)
-            {
-                return lengthComparison;
-            }
+            return comparison;
         }
 
         return StringComparer.OrdinalIgnoreCase.Compare(left, right);
     }
 
-    private static bool TryParseParts(string[] parts, out int[] numbers)
+    private static bool TryCompareParts(ReadOnlySpan<char> left, ReadOnlySpan<char> right, out int comparison)
     {
-        numbers = new int[parts.Length];
-        for (var index = 0; index < parts.Length; index++)
+        var leftParts = left.Split('.');
+        var rightParts = right.Split('.');
+        var hasLeft = leftParts.MoveNext();
+        var hasRight = rightParts.MoveNext();
+        comparison = 0;
+        while (hasLeft || hasRight)
         {
-            if (!int.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[index]))
+            var leftNumber = 0;
+            var rightNumber = 0;
+            if ((hasLeft && !int.TryParse(left[leftParts.Current], NumberStyles.None, CultureInfo.InvariantCulture, out leftNumber)) ||
+                (hasRight && !int.TryParse(right[rightParts.Current], NumberStyles.None, CultureInfo.InvariantCulture, out rightNumber)))
             {
                 return false;
             }
+
+            // Validate both complete identifiers before using their first numeric difference.
+            if (comparison == 0)
+            {
+                comparison = hasLeft == hasRight ? leftNumber.CompareTo(rightNumber) : hasLeft ? 1 : -1;
+            }
+
+            hasLeft = leftParts.MoveNext();
+            hasRight = rightParts.MoveNext();
         }
 
         return true;

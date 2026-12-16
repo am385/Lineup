@@ -38,7 +38,11 @@ public sealed class XmltvSupplementalMetadata
     /// <summary>
     /// Creates an envelope, returning <see langword="null"/> when it would be empty.
     /// </summary>
-    public static string? Create(IEnumerable<XAttribute>? attributes = null, IEnumerable<XElement>? elements = null, IEnumerable<(string Key, XElement Element)>? ownedElements = null)
+    public static string? Create(IEnumerable<XAttribute>? attributes = null, IEnumerable<XElement>? elements = null, IEnumerable<(string Key, XElement Element)>? ownedElements = null) =>
+        CreateEnvelope(attributes, elements, ownedElements)?.Serialize();
+
+    /// <summary>Builds an independently owned envelope for serialization and structured projection.</summary>
+    internal static XmltvSupplementalMetadata? CreateEnvelope(IEnumerable<XAttribute>? attributes, IEnumerable<XElement>? elements, IEnumerable<(string Key, XElement Element)>? ownedElements)
     {
         var attributeElements = attributes?
             .Where(attribute => !attribute.IsNamespaceDeclaration)
@@ -70,8 +74,15 @@ public sealed class XmltvSupplementalMetadata
             root.Add(new XElement(_envelopeNamespace + "elements", preservedElements));
         }
         root.Add(owned);
-        return root.ToString(SaveOptions.DisableFormatting);
+        return new XmltvSupplementalMetadata(root);
     }
+
+    /// <summary>Serializes the existing persisted envelope format.</summary>
+    internal string Serialize() => _root.ToString(SaveOptions.DisableFormatting);
+
+    /// <summary>Gets whether text requires the persisted reader's newline or insignificant-whitespace normalization before projection.</summary>
+    internal bool RequiresProjectionNormalization => _root.DescendantNodes().OfType<XText>()
+        .Any(text => text.Value.Contains('\r') || text is not XCData && string.IsNullOrWhiteSpace(text.Value));
 
     /// <summary>
     /// Parses a persisted envelope.

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO.Pipelines;
 using System.Net;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Lineup.Core.Common.Configuration;
@@ -717,6 +718,142 @@ public sealed class LiveViewTests
         }
     }
 
+    /// <summary>Verifies per-frame health counts distinct case-sensitive sources and forgets failures without losing duplicate tiles or recovery.</summary>
+    [Fact]
+    public async Task Composition_CanvasHealth_DeduplicatesSourcesAndClearsPreviousFrame()
+    {
+        // Arrange
+        var clock = new ControlledTimeProvider();
+        var reports = new List<(int Healthy, int Total)>();
+        using var canvas = new CanvasFixture(clock, (healthy, total) => reports.Add((healthy, total)),
+            [("camera", 0, 2), ("camera", 4, 4), ("Camera", 10, 2), (null, 14, 2)], [Task.CompletedTask]);
+        canvas.Publish("camera", 2, 50);
+
+        // Act
+        await canvas.ReadFrameAsync();
+
+        // Assert
+        Assert.Equal([(1, 2)], reports);
+        Assert.Equal(50, canvas.Pixels[0]);
+        Assert.Equal(180, canvas.Pixels[4 * 3]);
+        Assert.Equal(180, canvas.Pixels[10 * 3]);
+        Assert.Equal(0, canvas.Pixels[14 * 3]);
+
+        // Act
+        canvas.Publish("camera", 4, 80);
+        canvas.Publish("Camera", 2, 120);
+        await canvas.ReadFrameAsync();
+        canvas.Unavailable("camera", 2);
+        canvas.Unavailable("Camera", 2);
+        await canvas.ReadFrameAsync();
+
+        // Assert
+        Assert.Equal([(1, 2), (2, 2), (1, 2)], reports);
+        Assert.Equal(180, canvas.Pixels[0]);
+        Assert.Equal(80, canvas.Pixels[4 * 3]);
+        Assert.Equal(180, canvas.Pixels[10 * 3]);
+
+        // Act
+        canvas.Unavailable("camera", 4);
+        await canvas.ReadFrameAsync();
+        canvas.Publish("camera", 4, 90);
+        await canvas.ReadFrameAsync();
+        await canvas.ReadFrameAsync();
+
+        // Assert
+        Assert.Equal([(1, 2), (2, 2), (1, 2), (0, 2), (1, 2)], reports);
+        Assert.Equal(90, canvas.Pixels[4 * 3]);
+    }
+
+    /// <summary>Verifies reused health state preserves the exact freshness boundary and redraws stale tiles before recovery.</summary>
+    [Fact]
+    public async Task Composition_CanvasHealth_ExpiresStaleFramesAndRecovers()
+    {
+        // Arrange
+        var clock = new ControlledTimeProvider();
+        var reports = new List<(int Healthy, int Total)>();
+        using var canvas = new CanvasFixture(clock, (healthy, total) => reports.Add((healthy, total)), [("camera", 0, 2)], []);
+        canvas.Publish("camera", 2, 50);
+        await canvas.ReadFrameAsync();
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(3) - CanvasFixture.Cadence * 2);
+        await canvas.ReadFrameAsync();
+
+        // Assert
+        Assert.Equal([(1, 1)], reports);
+        Assert.Equal(50, canvas.Pixels[0]);
+
+        // Act
+        await canvas.ReadFrameAsync();
+
+        // Assert
+        Assert.Equal([(1, 1), (0, 1)], reports);
+        Assert.Equal(180, canvas.Pixels[0]);
+
+        // Act
+        canvas.Publish("camera", 2, 80);
+        await canvas.ReadFrameAsync();
+
+        // Assert
+        Assert.Equal([(1, 1), (0, 1), (1, 1)], reports);
+        Assert.Equal(80, canvas.Pixels[0]);
+    }
+
+    /// <summary>Verifies direct worker checks still propagate the original failure before rendering or publishing health.</summary>
+    [Fact]
+    public async Task Composition_CanvasHealth_PropagatesWorkerFailure()
+    {
+        // Arrange
+        var failure = new IOException("Synthetic decoder failure.");
+        var reports = new List<(int Healthy, int Total)>();
+        using var canvas = new CanvasFixture(new ControlledTimeProvider(), (healthy, total) => reports.Add((healthy, total)),
+            [], [Task.CompletedTask, Task.FromException(failure)]);
+
+        // Act
+        var actual = await Assert.ThrowsAsync<IOException>(canvas.ReadFrameAsync);
+
+        // Assert
+        Assert.Same(failure, actual);
+        Assert.Empty(reports);
+    }
+
+    /// <summary>Verifies a warmed maximum-size wall does not recreate source membership storage on every frame.</summary>
+    [Fact]
+    public async Task Composition_CanvasHealth_ReusesPerFrameBookkeeping()
+    {
+        // Arrange
+        var clock = new ControlledTimeProvider();
+        var keys = Enumerable.Range(0, 26).Select(index => $"camera-{index}").ToArray();
+        using var canvas = new CanvasFixture(clock, (_, _) => { }, keys.Select((key, index) => ((string?)key, index * 2, 2)).ToArray(), [Task.CompletedTask]);
+        for (var index = 0; index < 128; index++)
+        {
+            foreach (var key in keys)
+            {
+                canvas.Publish(key, 2, 50);
+            }
+            await canvas.ReadFrameAsync();
+        }
+
+        // Act
+        var thread = Environment.CurrentManagedThreadId;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 128; index++)
+        {
+            foreach (var key in keys)
+            {
+                canvas.Publish(key, 2, 50);
+            }
+            await canvas.ReadFrameAsync();
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        Assert.Equal(thread, Environment.CurrentManagedThreadId);
+        Assert.InRange(allocated, 0, 128L * 512);
+        Assert.Equal(50, canvas.Pixels[0]);
+    }
+
     /// <summary>Verifies an exhausted console throttle is reported against the requested Live View, not as camera no-signal.</summary>
     [Fact]
     public async Task Resolve_RateLimited_IsExplicitlyUnavailable()
@@ -802,6 +939,69 @@ public sealed class LiveViewTests
     {
         /// <inheritdoc />
         public System.Diagnostics.Process Start(MediaProcessRequest request) => throw new InvalidOperationException("Discovery must not start media.");
+    }
+
+    private sealed class CanvasFixture : IDisposable
+    {
+        private readonly ControlledTimeProvider _clock;
+        private readonly Stream _stream;
+        private readonly Dictionary<(string Key, int Width), (Func<byte[]> Pending, Action Publish, Action Unavailable)> _frames = [];
+
+        /// <summary>Gets the existing canvas cadence used by the controlled timer.</summary>
+        public static TimeSpan Cadence { get; } = TimeSpan.FromSeconds(1d / 15);
+
+        /// <summary>Gets the last complete rendered RGB frame.</summary>
+        public byte[] Pixels { get; } = new byte[1920 * 1080 * 3];
+
+        /// <summary>Creates a process-free canvas around private implementation types without widening the production API.</summary>
+        public CanvasFixture(ControlledTimeProvider clock, Action<int, int> reportHealth, (string? Key, int X, int Width)[] plan, Task[] workers)
+        {
+            _clock = clock;
+            var compositor = typeof(VideoGridCompositor);
+            var tileType = compositor.GetNestedType("PixelTile", BindingFlags.NonPublic)!;
+            var frameType = compositor.GetNestedType("SourceFrame", BindingFlags.NonPublic)!;
+            var canvasType = compositor.GetNestedType("CanvasStream", BindingFlags.NonPublic)!;
+            var tupleType = typeof(ValueTuple<,>).MakeGenericType(tileType, frameType);
+            var tiles = Array.CreateInstance(tupleType, plan.Length);
+            var frames = new Dictionary<(string Key, int Width), object>();
+            for (var index = 0; index < plan.Length; index++)
+            {
+                var (key, x, width) = plan[index];
+                var tile = Activator.CreateInstance(tileType, key, x, 0, width, 2)!;
+                object? frame = null;
+                if (key is not null && !frames.TryGetValue((key, width), out frame))
+                {
+                    frame = Activator.CreateInstance(frameType, key, width, 2, clock, new TaskCompletionSource())!;
+                    frames.Add((key, width), frame);
+                    _frames.Add((key, width), (frameType.GetProperty("Pending")!.GetMethod!.CreateDelegate<Func<byte[]>>(frame),
+                        frameType.GetMethod("Publish")!.CreateDelegate<Action>(frame), frameType.GetMethod("Unavailable")!.CreateDelegate<Action>(frame)));
+                }
+                tiles.SetValue(Activator.CreateInstance(tupleType, tile, frame), index);
+            }
+            _stream = (Stream)Activator.CreateInstance(canvasType, clock, reportHealth)!;
+            canvasType.GetMethod("Configure")!.Invoke(_stream, [tiles, workers]);
+        }
+
+        /// <summary>Publishes a complete synthetic frame for one source size.</summary>
+        public void Publish(string key, int width, byte pixel)
+        {
+            var frame = _frames[(key, width)];
+            frame.Pending().AsSpan().Fill(pixel);
+            frame.Publish();
+        }
+
+        /// <summary>Marks one decoder unavailable without advancing elapsed time.</summary>
+        public void Unavailable(string key, int width) => _frames[(key, width)].Unavailable();
+
+        /// <summary>Ticks the already registered canvas timer and reads exactly one full raw frame.</summary>
+        public async Task ReadFrameAsync()
+        {
+            _clock.Advance(Cadence);
+            await _stream.ReadExactlyAsync(Pixels, TestContext.Current.CancellationToken);
+        }
+
+        /// <inheritdoc />
+        public void Dispose() => _stream.Dispose();
     }
 
     private sealed class GridInput(Stream stream) : IPhysicalStreamLease

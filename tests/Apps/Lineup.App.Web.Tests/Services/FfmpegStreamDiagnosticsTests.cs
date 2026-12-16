@@ -483,7 +483,7 @@ public sealed class FfmpegStreamDiagnosticsTests
         // Arrange
         var clock = new ControlledTimeProvider();
         var logger = Substitute.For<ILogger>();
-        logger.IsEnabled(LogLevel.Information).Returns(true);
+        logger.IsEnabled(LogLevel.Debug).Returns(true);
         using var process = CreateFactory(0, 0, hold: true, blockInput: true).Start(new MediaProcessRequest { FileName = "unused", Arguments = [] });
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         await using var input = new MemoryStream(new byte[8 * 1024 * 1024]);
@@ -498,9 +498,13 @@ public sealed class FfmpegStreamDiagnosticsTests
 
             // Assert
             Assert.False(pump.IsCompleted);
-            var values = logger.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(ILogger.Log))
-                .Select(call => call.GetArguments()[2]).OfType<IEnumerable<KeyValuePair<string, object?>>>()
-                .Select(state => state.ToDictionary(pair => pair.Key, pair => pair.Value)).Single(state => state.ContainsKey("StdinBlockedMs"));
+            var sample = logger.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(ILogger.Log))
+                .Select(call => (Level: (LogLevel)call.GetArguments()[0]!, State: call.GetArguments()[2] as IEnumerable<KeyValuePair<string, object?>>))
+                .Where(call => call.State is not null)
+                .Select(call => (call.Level, Values: call.State!.ToDictionary(pair => pair.Key, pair => pair.Value)))
+                .Single(call => call.Values.ContainsKey("StdinBlockedMs"));
+            var values = sample.Values;
+            Assert.Equal(LogLevel.Debug, sample.Level);
             Assert.Equal(process.Id, values["MediaProcessId"]);
             Assert.Equal(5000d, values["StdinBlockedMs"]);
             Assert.Equal(5000d, values["LongestStdinWriteMs"]);

@@ -44,46 +44,51 @@ public sealed class ChannelNumberComparer : IComparer<string?>
             return -1;
         }
 
-        var leftParts = left!.Split('.');
-        var rightParts = right!.Split('.');
-        var leftIsNumeric = TryParseParts(leftParts, out var leftNumbers);
-        var rightIsNumeric = TryParseParts(rightParts, out var rightNumbers);
+        var comparison = CompareParts(left.AsSpan(), right.AsSpan(), out var leftIsNumeric, out var rightIsNumeric);
         if (leftIsNumeric != rightIsNumeric)
         {
             return leftIsNumeric ? -1 : 1;
         }
-        if (leftIsNumeric)
+        if (leftIsNumeric && comparison != 0)
         {
-            for (var index = 0; index < Math.Min(leftNumbers.Length, rightNumbers.Length); index++)
-            {
-                var comparison = leftNumbers[index].CompareTo(rightNumbers[index]);
-                if (comparison != 0)
-                {
-                    return comparison;
-                }
-            }
-
-            var lengthComparison = leftNumbers.Length.CompareTo(rightNumbers.Length);
-            if (lengthComparison != 0)
-            {
-                return lengthComparison;
-            }
+            return comparison;
         }
 
         return StringComparer.OrdinalIgnoreCase.Compare(left, right);
     }
 
-    private static bool TryParseParts(string[] parts, out int[] numbers)
+    private static int CompareParts(ReadOnlySpan<char> left, ReadOnlySpan<char> right, out bool leftIsNumeric, out bool rightIsNumeric)
     {
-        numbers = new int[parts.Length];
-        for (var index = 0; index < parts.Length; index++)
+        var leftParts = left.Split('.');
+        var rightParts = right.Split('.');
+        var hasLeft = leftParts.MoveNext();
+        var hasRight = rightParts.MoveNext();
+        leftIsNumeric = true;
+        rightIsNumeric = true;
+        var comparison = 0;
+        while (hasLeft || hasRight)
         {
-            if (!int.TryParse(parts[index], NumberStyles.None, CultureInfo.InvariantCulture, out numbers[index]))
+            var leftNumber = 0;
+            var rightNumber = 0;
+            if (hasLeft)
             {
-                return false;
+                leftIsNumeric = int.TryParse(left[leftParts.Current], NumberStyles.None, CultureInfo.InvariantCulture, out leftNumber);
             }
+            if (hasRight)
+            {
+                rightIsNumeric = int.TryParse(right[rightParts.Current], NumberStyles.None, CultureInfo.InvariantCulture, out rightNumber);
+            }
+
+            // A late invalid component overrides an earlier numeric difference.
+            if (comparison == 0)
+            {
+                comparison = hasLeft == hasRight ? leftNumber.CompareTo(rightNumber) : hasLeft ? 1 : -1;
+            }
+
+            hasLeft = leftIsNumeric && leftParts.MoveNext();
+            hasRight = rightIsNumeric && rightParts.MoveNext();
         }
 
-        return true;
+        return comparison;
     }
 }

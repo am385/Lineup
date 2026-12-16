@@ -20,16 +20,24 @@ public static class CmafStreamPlanner
     public static TimeSpan MinimumInactivityTimeout => TimeSpan.FromSeconds(SegmentDurationSeconds * (ManifestWindowSegments + ExtraWindowSegments));
 
     /// <summary>Checks that a DASH publication is a complete MPD before exposing or rewriting its snapshot.</summary>
-    public static bool IsDashManifestComplete(string manifest)
+    public static bool IsDashManifestComplete(string manifest) => TryParseDashManifest(manifest, System.Xml.Linq.LoadOptions.None, out _);
+
+    private static bool TryParseDashManifest(string manifest, System.Xml.Linq.LoadOptions options, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out System.Xml.Linq.XDocument? document)
     {
+        document = null;
         if (string.IsNullOrWhiteSpace(manifest))
         {
             return false;
         }
         try
         {
-            var root = System.Xml.Linq.XDocument.Parse(manifest).Root;
-            return root?.Name == System.Xml.Linq.XName.Get("MPD", "urn:mpeg:dash:schema:mpd:2011");
+            var parsed = System.Xml.Linq.XDocument.Parse(manifest, options);
+            if (parsed.Root?.Name != System.Xml.Linq.XName.Get("MPD", "urn:mpeg:dash:schema:mpd:2011"))
+            {
+                return false;
+            }
+            document = parsed;
+            return true;
         }
         catch (System.Xml.XmlException)
         {
@@ -176,6 +184,27 @@ public static class CmafStreamPlanner
             .Replace("CODECS=\",", $"CODECS=\"{hevcCodec},", StringComparison.Ordinal);
     }
 
+    /// <summary>Validates and rewrites one DASH snapshot with a single request-scoped parse; returns false and the original snapshot when publication is incomplete.</summary>
+    public static bool TryRewriteDashManifest(string manifest, IReadOnlyList<CmafAudioRendition> renditions, string? hevcCodec, out string rewritten)
+    {
+        ArgumentNullException.ThrowIfNull(renditions);
+        rewritten = manifest;
+        var options = renditions.Count == 0 ? System.Xml.Linq.LoadOptions.None : System.Xml.Linq.LoadOptions.PreserveWhitespace;
+        if (!TryParseDashManifest(manifest, options, out var document))
+        {
+            return false;
+        }
+        if (renditions.Count > 0)
+        {
+            rewritten = RewriteManifestAudioLabels(document, renditions);
+        }
+        if (hevcCodec is not null)
+        {
+            rewritten = RewriteManifestCodecs(rewritten, hevcCodec);
+        }
+        return true;
+    }
+
     /// <summary>Supplies user-facing audio labels omitted by FFmpeg's DASH and HLS manifest writers.</summary>
     public static string RewriteManifestAudioLabels(string manifest, IReadOnlyList<CmafAudioRendition> renditions)
     {
@@ -203,7 +232,11 @@ public static class CmafStreamPlanner
             return manifest;
         }
 
-        var document = System.Xml.Linq.XDocument.Parse(manifest, System.Xml.Linq.LoadOptions.PreserveWhitespace);
+        return RewriteManifestAudioLabels(System.Xml.Linq.XDocument.Parse(manifest, System.Xml.Linq.LoadOptions.PreserveWhitespace), renditions);
+    }
+
+    private static string RewriteManifestAudioLabels(System.Xml.Linq.XDocument document, IReadOnlyList<CmafAudioRendition> renditions)
+    {
         var root = document.Root ?? throw new System.Xml.XmlException("The DASH manifest has no root element.");
         var audioSets = root
             .Descendants(root.Name.Namespace + "AdaptationSet")
@@ -224,7 +257,39 @@ public static class CmafStreamPlanner
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(playlist);
         ArgumentException.ThrowIfNullOrWhiteSpace(dashManifest);
-        var document = System.Xml.Linq.XDocument.Parse(dashManifest);
+        return RewriteHlsProgramDateTimes(playlist, System.Xml.Linq.XDocument.Parse(dashManifest));
+    }
+
+    /// <summary>Validates a DASH snapshot once before rewriting HLS dates; returns false and the original playlist when DASH publication is incomplete.</summary>
+    public static bool TryRewriteHlsProgramDateTimes(string playlist, string dashManifest, out string rewritten)
+    {
+        rewritten = playlist;
+        if (!TryParseDashManifest(dashManifest, System.Xml.Linq.LoadOptions.None, out var document))
+        {
+            return false;
+        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlist);
+        rewritten = RewriteHlsProgramDateTimes(playlist, document);
+        return true;
+    }
+
+    /// <summary>Reads and rewrites a borrowed HLS playlist only after validating the DASH snapshot in a single parse.</summary>
+    public static bool TryReadAndRewriteHlsProgramDateTimes(TextReader playlistReader, string dashManifest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? rewritten)
+    {
+        ArgumentNullException.ThrowIfNull(playlistReader);
+        rewritten = null;
+        if (!TryParseDashManifest(dashManifest, System.Xml.Linq.LoadOptions.None, out var document))
+        {
+            return false;
+        }
+        var playlist = playlistReader.ReadToEnd();
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlist);
+        rewritten = RewriteHlsProgramDateTimes(playlist, document);
+        return true;
+    }
+
+    private static string RewriteHlsProgramDateTimes(string playlist, System.Xml.Linq.XDocument document)
+    {
         var root = document.Root ?? throw new System.Xml.XmlException("The DASH manifest has no root element.");
         if (!DateTimeOffset.TryParse(
                 (string?)root.Attribute("availabilityStartTime"),
@@ -877,10 +942,11 @@ public static class CmafStreamPlanner
             return false;
         }
 
-        var components = fileName.AsSpan(6, fileName.Length - 10).ToString().Split('-', StringSplitOptions.RemoveEmptyEntries);
-        return components.Length == 2
-            && int.TryParse(components[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out representationId)
-            && long.TryParse(components[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out segmentNumber);
+        var name = fileName.AsSpan(6, fileName.Length - 10);
+        Span<Range> components = stackalloc Range[3];
+        return name.Split(components, '-', StringSplitOptions.RemoveEmptyEntries) == 2
+            && int.TryParse(name[components[0]], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out representationId)
+            && long.TryParse(name[components[1]], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out segmentNumber);
     }
 
     private static HlsFragmentLine[] ParseHlsFragments(IReadOnlyList<string> lines)

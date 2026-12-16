@@ -63,6 +63,139 @@ public sealed class MpegTsAc4SignalingStreamTests
         Assert.Equal(MediaPacket(AudioPid), Assert.Single(packets, packet => Pid(packet) == AudioPid));
     }
 
+    /// <summary>Verifies duplicate detection keeps original table bytes independent of rewritten and recycled output.</summary>
+    [Fact]
+    public async Task Repair_DuplicateAfterContinuityRewrite_PreservesOriginalSnapshot()
+    {
+        // Arrange
+        var map = Map([.. Language, .. Padding(154)]);
+        var repeated = Table(MapPid, map, continuity: 1);
+        var media = Enumerable.Range(0, 100).Select(index =>
+        {
+            var packet = MediaPacket(AudioPid);
+            packet[20] = (byte)index;
+            return packet;
+        }).ToArray();
+        var association = Table(0, Association());
+        var original = Join([association, Table(MapPid, map), repeated, .. media, repeated, association]);
+
+        // Act
+        var repaired = await RepairAsync(original);
+
+        // Assert
+        var packets = Packets(repaired);
+        var maps = Sections(packets, MapPid);
+        Assert.Equal(2, maps.Count);
+        Assert.Equal(maps[0], maps[1]);
+        Assert.Equal([0, 1, 2, 3], packets.Where(packet => Pid(packet) == MapPid).Select(packet => packet[3] & 15));
+        Assert.Equal(Join(media), Join(packets.Where(packet => Pid(packet) == AudioPid).ToArray()));
+        Assert.Equal(Join(association, association), Join(packets.Where(packet => Pid(packet) == 0).ToArray()));
+    }
+
+    /// <summary>Verifies a full acquisition backlog and tiny partial reads do not recycle pending output or leak replacement state into media.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(189)]
+    public async Task Repair_MaximumAcquisitionBacklog_ReusesPacketsWithoutCorruption(int outputSize)
+    {
+        // Arrange
+        var media = Enumerable.Range(0, 4094).Select(index =>
+        {
+            var packet = MediaPacket(AudioPid);
+            BinaryPrimitives.WriteInt32LittleEndian(packet.AsSpan(20), index);
+            return packet;
+        }).ToArray();
+        var association = Table(0, Association());
+        var map = Table(MapPid, Map(Language));
+        var original = Join([.. media, association, map, .. media]);
+        var expected = Join([.. media, association, Table(MapPid, Map([.. Registration, .. Language], version: 1)), .. media]);
+        await using var input = new MemoryStream(original);
+        await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid]);
+        await using var output = new MemoryStream();
+        var destination = new byte[outputSize];
+
+        // Act
+        int count;
+        while ((count = await repair.ReadAsync(destination, TestContext.Current.CancellationToken)) != 0)
+        {
+            output.Write(destination, 0, count);
+        }
+
+        // Assert
+        Assert.Equal(expected, output.ToArray());
+    }
+
+    /// <summary>Verifies synchronous warmed delivery across read sizes and bounds packet allocations in optimized builds.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(188)]
+    [InlineData(1316)]
+    public async Task Read_WarmedMedia_ReusesPacketStorage(int outputSize)
+    {
+        // Arrange
+        var media = MediaPacket(AudioPid);
+        var transport = Join([Table(0, Association()), Table(MapPid, Map(Language)), .. Enumerable.Repeat(media, 4096)]);
+        await using var input = new MemoryStream(transport);
+        await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid]);
+        var destination = new byte[outputSize];
+        var token = TestContext.Current.CancellationToken;
+        var warmedBytes = 0;
+        while (warmedBytes < 188 * 128)
+        {
+            warmedBytes += await repair.ReadAsync(destination, token);
+        }
+        var remaining = transport.Length - warmedBytes;
+        var received = 0;
+        var synchronous = true;
+#if !DEBUG
+        // Debug async state machines allocate even when the reads complete synchronously.
+        var before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+
+        // Act
+        int count;
+        do
+        {
+            var read = repair.ReadAsync(destination, token);
+            synchronous &= read.IsCompletedSuccessfully;
+            count = await read;
+            received += count;
+        } while (count != 0);
+#if !DEBUG
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+#endif
+
+        // Assert
+        Assert.True(synchronous);
+        Assert.Equal(remaining, received);
+#if !DEBUG
+        Assert.InRange(allocated, 1, 64L * ((remaining + 187) / 188));
+#endif
+    }
+
+    /// <summary>Verifies terminal malformed input stays failed after partial output has exercised packet reuse.</summary>
+    [Fact]
+    public async Task Read_InvalidPacketAfterReuse_PreservesTerminalFailure()
+    {
+        // Arrange
+        var bytes = Join([Table(0, Association()), Table(MapPid, Map(Language)), .. Enumerable.Repeat(MediaPacket(AudioPid), 100), new byte[188]]);
+        await using var input = new MemoryStream(bytes);
+        await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid]);
+        var destination = new byte[189];
+        var prefixLength = await repair.ReadAsync(destination, TestContext.Current.CancellationToken);
+
+        // Act
+        var first = await Assert.ThrowsAsync<InvalidDataException>(() => repair.CopyToAsync(Stream.Null, TestContext.Current.CancellationToken));
+        var second = await Assert.ThrowsAsync<InvalidDataException>(() => repair.ReadAsync(destination, TestContext.Current.CancellationToken).AsTask());
+        await repair.DisposeAsync();
+
+        // Assert
+        Assert.Equal(destination.Length, prefixLength);
+        Assert.Same(first, second);
+        Assert.True(input.CanRead);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => repair.ReadAsync(destination, TestContext.Current.CancellationToken).AsTask());
+    }
+
     /// <summary>Verifies a fragmented PMT can cross unrelated media while its adaptation/PCR bytes and media ordering remain intact.</summary>
     [Fact]
     public async Task Repair_FragmentedMap_PreservesAdaptationAndInterleavedMedia()
@@ -204,6 +337,38 @@ public sealed class MpegTsAc4SignalingStreamTests
         Assert.Equal(0u, Checksum(section));
     }
 
+    /// <summary>Verifies readiness requires every planned track even when different programs declare them.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Repair_TracksAcrossPrograms_RequiresEveryMapping(bool declareSecondTrack)
+    {
+        // Arrange
+        var first = Table(MapPid, Map(Language));
+        var second = Table(MapPid + 1, Map(Language, program: 2, audioPid: AudioPid + (declareSecondTrack ? 1 : 2)));
+        var association = Table(0, Association(secondProgram: true));
+        await using var input = new MemoryStream(Join(association, first, second, MediaPacket(AudioPid)));
+        await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid, AudioPid + 1]);
+        await using var output = new MemoryStream();
+
+        // Act
+        var failure = await Record.ExceptionAsync(() => repair.CopyToAsync(output, TestContext.Current.CancellationToken));
+
+        // Assert
+        if (declareSecondTrack)
+        {
+            Assert.Null(failure);
+            var packets = Packets(output.ToArray());
+            Assert.Equal(Registration, Assert.Single(Sections(packets, MapPid)).AsSpan(17, 6).ToArray());
+            Assert.Equal(Registration, Assert.Single(Sections(packets, MapPid + 1)).AsSpan(17, 6).ToArray());
+        }
+        else
+        {
+            Assert.IsType<InvalidDataException>(failure);
+            Assert.Equal(0, output.Length);
+        }
+    }
+
     /// <summary>Verifies later natively registered tables cannot reuse a previously repaired version for changed content.</summary>
     [Fact]
     public async Task Repair_UpstreamSignalingChanges_MaintainsOutputVersions()
@@ -334,12 +499,15 @@ public sealed class MpegTsAc4SignalingStreamTests
     }
 
     /// <summary>Verifies canceling a pending map read preserves pending packets, and disposal never takes ownership of the input.</summary>
-    [Fact]
-    public async Task Read_Cancellation_PreservesPendingStateAndInputOwnership()
+    [Theory]
+    [InlineData(188, false)]
+    [InlineData(261, false)]
+    [InlineData(376, true)]
+    public async Task Read_Cancellation_PreservesPendingStateAndInputOwnership(int pauseAfter, bool fragmented)
     {
         // Arrange
-        var bytes = Join(Table(0, Association()), Table(MapPid, Map(Language)), MediaPacket(AudioPid));
-        await using var input = new PausedInput(bytes);
+        var bytes = Join(Table(0, Association()), Table(MapPid, Map(fragmented ? [.. Language, .. Padding(240)] : Language)), MediaPacket(AudioPid));
+        await using var input = new PausedInput(bytes, pauseAfter);
         await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid]);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var buffer = new byte[4096];
@@ -368,6 +536,63 @@ public sealed class MpegTsAc4SignalingStreamTests
             await cancellation.CancelAsync();
             _ = await Record.ExceptionAsync(() => pending);
         }
+    }
+
+    /// <summary>Verifies disposal does not clear parser state underneath a pending borrowed read.</summary>
+    [Fact]
+    public async Task Dispose_PendingPartialPacket_StopsReadWithoutClosingInput()
+    {
+        // Arrange
+        var bytes = Join(Table(0, Association()), Table(MapPid, Map(Language)), MediaPacket(AudioPid));
+        await using var input = new PausedInput(bytes, pauseAfter: 261);
+        await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid]);
+        var buffer = new byte[4096];
+        var token = TestContext.Current.CancellationToken;
+        var pending = repair.ReadAsync(buffer, token).AsTask();
+
+        try
+        {
+            await input.Waiting.Task.WaitAsync(token);
+            Assert.False(pending.IsCompleted);
+
+            // Act
+            repair.Dispose();
+            input.Release.TrySetResult();
+
+            // Assert
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => pending);
+            Assert.True(input.CanRead);
+            Assert.All(buffer, value => Assert.Equal(0, value));
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => repair.ReadAsync(buffer, token).AsTask());
+        }
+        finally
+        {
+            input.Release.TrySetResult();
+            _ = await Record.ExceptionAsync(() => pending);
+        }
+    }
+
+    /// <summary>Verifies disposal releases partial repaired output without taking ownership of the source.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(189)]
+    public async Task Dispose_PartialOutput_PreservesBorrowedInput(int readSize)
+    {
+        // Arrange
+        var bytes = Join(Table(0, Association()), Table(MapPid, Map([.. Language, .. Padding(154)])), MediaPacket(AudioPid));
+        await using var input = new MemoryStream(bytes);
+        await using var repair = new MpegTsAc4SignalingStream(input, [AudioPid]);
+        var buffer = new byte[readSize];
+        var prefixLength = await repair.ReadAsync(buffer, TestContext.Current.CancellationToken);
+
+        // Act
+        await repair.DisposeAsync();
+        await repair.DisposeAsync();
+
+        // Assert
+        Assert.Equal(buffer.Length, prefixLength);
+        Assert.True(input.CanRead);
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => repair.ReadAsync(buffer, TestContext.Current.CancellationToken).AsTask());
     }
 
     /// <summary>Verifies zero-length reads do not consume input and synchronous consumers receive the same repaired transport.</summary>
@@ -565,7 +790,7 @@ public sealed class MpegTsAc4SignalingStreamTests
         }
     }
 
-    private sealed class PausedInput(byte[] bytes) : MemoryStream(bytes)
+    private sealed class PausedInput(byte[] bytes, int pauseAfter = 188) : MemoryStream(bytes)
     {
         /// <summary>Signals a read blocked after the PAT.</summary>
         public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -575,12 +800,13 @@ public sealed class MpegTsAc4SignalingStreamTests
         /// <inheritdoc />
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            if (Position >= 188)
+            if (Position >= pauseAfter)
             {
                 Waiting.TrySetResult();
                 await Release.Task.WaitAsync(cancellationToken);
             }
-            return await base.ReadAsync(buffer[..Math.Min(188, buffer.Length)], cancellationToken);
+            var count = Position < pauseAfter ? (int)Math.Min(188, pauseAfter - Position) : 188;
+            return await base.ReadAsync(buffer[..Math.Min(count, buffer.Length)], cancellationToken);
         }
     }
 }
