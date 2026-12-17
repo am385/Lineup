@@ -350,7 +350,8 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         PhysicalDeviceRuntimeState? runtimes,
         StreamingResourceOptions? resources = null,
         IMediaWorkAdmission? mediaWork = null,
-        Func<TimeSpan>? sourceKeepWarmPeriod = null
+        Func<TimeSpan>? sourceKeepWarmPeriod = null,
+        ArrayPool<byte>? payloadPool = null
     )
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -358,7 +359,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         _logger = logger;
         _timeProvider = timeProvider;
         _runtimes = runtimes;
-        _buffers = new(resources ?? new(), timeProvider);
+        _buffers = new(resources ?? new(), timeProvider, payloadPool);
         _mediaWork = mediaWork ?? new MediaWorkAdmission(resources ?? new());
         _sourceKeepWarmPeriod = sourceKeepWarmPeriod ?? (() => TimeSpan.Zero);
         if (_runtimes is not null)
@@ -1373,6 +1374,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             var startedAt = System.Diagnostics.Stopwatch.GetTimestamp();
             Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Producers.Add(1);
             Exception? failure = null;
+            byte[]? buffer = null;
             try
             {
                 await using var reservation = await _mediaWork.AcquireAsync(MediaWorkKind.Producer, RetireIdleAsync, _lifetime.Token);
@@ -1388,11 +1390,11 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                         || string.Equals(contentType, "video/mpeg", StringComparison.OrdinalIgnoreCase));
                 }
                 _started.TrySetResult();
-                var buffer = new byte[BufferSize];
+                buffer = _buffers.PayloadPool.Rent(BufferSize);
                 var observedBytes = false;
                 while (!_lifetime.IsCancellationRequested)
                 {
-                    var count = await source.Stream.ReadAsync(buffer, _lifetime.Token);
+                    var count = await source.Stream.ReadAsync(buffer.AsMemory(0, BufferSize), _lifetime.Token);
                     if (count == 0)
                     {
                         if (!_lifetime.IsCancellationRequested)
@@ -1412,15 +1414,16 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                             _kind, _key.NodeId, elapsed.TotalMilliseconds);
                     }
                     _bitRates.Observe(buffer.AsSpan(0, count));
-                    if (count == buffer.Length)
+                    if (count == BufferSize)
                     {
-                        // Transfer full buffers without copying; never reuse an array retained by subscribers.
-                        Broadcast(buffer);
-                        buffer = new byte[BufferSize];
+                        var payload = buffer;
+                        buffer = null;
+                        Broadcast(payload, count, transfer: true);
+                        buffer = _buffers.PayloadPool.Rent(BufferSize);
                     }
                     else
                     {
-                        Broadcast(buffer.AsSpan(0, count).ToArray());
+                        Broadcast(buffer, count, transfer: false);
                     }
                 }
             }
@@ -1438,6 +1441,10 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             }
             finally
             {
+                if (buffer is not null)
+                {
+                    _buffers.PayloadPool.Return(buffer);
+                }
                 if (Termination is not null)
                 {
                     Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.SourceLosses.Add(1);
@@ -1449,11 +1456,19 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             }
         }
 
-        private void Broadcast(byte[] buffer)
+        private void Broadcast(byte[] buffer, int count, bool transfer)
         {
             lock (_gate)
             {
-                _buffers.Publish(buffer, _subscribers.Values.Select(subscriber => subscriber.Subscription));
+                var subscribers = _subscribers.Values.Select(subscriber => subscriber.Subscription);
+                if (transfer)
+                {
+                    _buffers.PublishRented(buffer, count, subscribers);
+                }
+                else
+                {
+                    _buffers.PublishCopy(buffer.AsSpan(0, count), subscribers);
+                }
             }
         }
 
@@ -1461,11 +1476,12 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         {
             _logger.LogWarning(
                 "Evicting subscriber {SubscriberId} from shared {StreamKind} producer {ProducerNodeId}: {BufferLimit}. " +
-                "Queued {QueuedBytes} bytes in {QueuedEntries} entries, oldest {OldestUnreadAgeMs} ms; graph {GraphBufferedBytes} bytes. " +
+                "Queued {QueuedBytes} bytes in {QueuedEntries} entries, oldest {OldestUnreadAgeMs} ms; graph {GraphBufferedBytes} payload bytes in {GraphQueuedCapacityBytes} bytes of storage. " +
                 "Limits: subscriber {SubscriberLimitBytes} bytes, graph {GraphLimitBytes} bytes, age {MaximumUnreadAgeMs} ms. " +
                 "One-time startup grace {StartupGraceMs} ms, elapsed {StartupAgeMs} ms.",
                 id, _kind, _key.NodeId, eviction.Reason, eviction.QueuedBytes, eviction.QueuedEntries, eviction.OldestAge.TotalMilliseconds,
-                eviction.GraphBytes, eviction.SubscriberLimit, eviction.GraphLimit, eviction.MaximumAge.TotalMilliseconds, eviction.StartupGrace.TotalMilliseconds, eviction.StartupAge.TotalMilliseconds);
+                eviction.GraphBytes, eviction.GraphCapacity, eviction.SubscriberLimit, eviction.GraphLimit, eviction.MaximumAge.TotalMilliseconds,
+                eviction.StartupGrace.TotalMilliseconds, eviction.StartupAge.TotalMilliseconds);
             try
             {
                 await RemoveSubscriberAsync(id);

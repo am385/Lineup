@@ -1,5 +1,6 @@
 using Lineup.Core.Common.Streaming;
 using Lineup.Core.VirtualOutputs.Protocol;
+using Lineup.Plugin.WebPlayer.FFmpeg;
 using Lineup.Plugin.WebPlayer.VirtualOutputHost;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -11,16 +12,59 @@ namespace Lineup.Plugin.WebPlayer.Tests;
 /// <summary>Verifies dedicated artifact responses retain opened files across concurrent cleanup.</summary>
 public sealed class DedicatedMediaFileResponseTests
 {
+    /// <summary>Verifies each DASH response rewrites its own opened snapshot without cached labels, codecs or timeline state.</summary>
+    [Fact]
+    public async Task CreateAsync_DashSnapshots_RewritesCurrentContentOnce()
+    {
+        // Arrange
+        var root = Directory.CreateTempSubdirectory("lineup-media-dash-snapshots-");
+        var path = Path.Combine(root.FullName, "manifest.mpd");
+        const string dash = """
+            <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" availabilityStartTime="2026-10-06T05:42:38Z">
+              <Period><AdaptationSet contentType="video"><Representation id="0" codecs="" /></AdaptationSet>
+                <AdaptationSet contentType="audio"><Representation id="1" codecs="mp4a.40.2" /></AdaptationSet>
+              </Period>
+            </MPD>
+            """;
+        var plan = CreatePlan(root.FullName) with { SourceVideoCodec = "hvc1.2.4.L123" };
+        try
+        {
+            await File.WriteAllTextAsync(path, dash, TestContext.Current.CancellationToken);
+            var first = await DedicatedMediaFileResponse.CreateAsync(path, "manifest.mpd", plan, null, new DefaultHttpContext());
+            var changed = dash.Replace("05:42:38Z", "05:42:40Z", StringComparison.Ordinal);
+            await File.WriteAllTextAsync(path, changed, TestContext.Current.CancellationToken);
+
+            // Act
+            var second = await DedicatedMediaFileResponse.CreateAsync(path, "manifest.mpd", plan, null, new DefaultHttpContext());
+            root.Delete(recursive: true);
+
+            // Assert
+            var expected = CmafStreamPlanner.RewriteManifestCodecs(CmafStreamPlanner.RewriteManifestAudioLabels(dash, plan.AudioRenditions), plan.SourceVideoCodec);
+            Assert.Equal(expected, Assert.IsType<ContentHttpResult>(first).ResponseContent);
+            Assert.Equal(expected.Replace("05:42:38Z", "05:42:40Z", StringComparison.Ordinal), Assert.IsType<ContentHttpResult>(second).ResponseContent);
+            Assert.Single(System.Xml.Linq.XDocument.Parse(Assert.IsType<ContentHttpResult>(second).ResponseContent!).Descendants(), element => element.Name.LocalName == "Label");
+        }
+        finally
+        {
+            if (root.Exists)
+            {
+                root.Delete(recursive: true);
+            }
+        }
+    }
+
     /// <summary>Verifies a partially published DASH snapshot is retryable instead of a malformed success or unhandled XML failure.</summary>
     [Theory]
-    [InlineData("manifest.mpd")]
-    [InlineData("media_0.m3u8")]
-    public async Task CreateAsync_DashPublicationIncomplete_ReturnsRetryableResponse(string filename)
+    [InlineData("manifest.mpd", "<MPD")]
+    [InlineData("media_0.m3u8", "<MPD")]
+    [InlineData("manifest.mpd", "<MPD />")]
+    [InlineData("media_0.m3u8", "<MPD />")]
+    public async Task CreateAsync_DashPublicationIncomplete_ReturnsRetryableResponse(string filename, string dash)
     {
         // Arrange
         var root = Directory.CreateTempSubdirectory("lineup-media-publication-");
         var path = Path.Combine(root.FullName, filename);
-        await File.WriteAllTextAsync(Path.Combine(root.FullName, "manifest.mpd"), "<MPD", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(root.FullName, "manifest.mpd"), dash, TestContext.Current.CancellationToken);
         if (filename != "manifest.mpd")
         {
             await File.WriteAllTextAsync(path, "#EXTM3U\nchunk-0-00001.m4s", TestContext.Current.CancellationToken);

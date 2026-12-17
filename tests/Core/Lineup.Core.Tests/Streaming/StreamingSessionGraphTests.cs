@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Diagnostics.Metrics;
 using System.Threading.Channels;
 using Lineup.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -106,7 +108,8 @@ public sealed class StreamingSessionGraphTests
         // Arrange
         using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         watchdog.CancelAfter(TimeSpan.FromSeconds(10));
-        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var pool = new TrackingPayloadPool(oversized: true);
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, TimeProvider.System, null, payloadPool: pool);
         var source = new ControlledSourceStream();
         var reads = new ReadTrackingStream(source);
         var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
@@ -142,6 +145,48 @@ public sealed class StreamingSessionGraphTests
             Assert.Equal(expected, delayedPayload);
             Assert.Equal(0, await first.Stream.ReadAsync(new byte[1], watchdog.Token));
             Assert.Equal(0, await delayed.Stream.ReadAsync(new byte[1], watchdog.Token));
+        }
+        finally
+        {
+            await graph.StopAsync(TestContext.Current.CancellationToken);
+        }
+        Assert.Equal(0, pool.OutstandingCount);
+        Assert.Equal(0, pool.OutstandingCapacity);
+    }
+
+    /// <summary>Verifies failure and shutdown return both queued rentals and the producer's unpublished read buffer.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AcquireAsync_PooledProducerTermination_ReturnsAllStorage(bool sourceFailure)
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, TimeProvider.System, null, payloadPool: pool);
+        var source = new ControlledSourceStream();
+        var reads = new ReadTrackingStream(source);
+        await using var lease = await graph.AcquireAsync(
+            CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1), _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(reads)), TestContext.Current.CancellationToken);
+        try
+        {
+            source.Write(new byte[65536]);
+            source.Write(new byte[1316]);
+            await reads.WaitForReadCountAsync(3, TestContext.Current.CancellationToken);
+
+            // Act
+            if (sourceFailure)
+            {
+                source.Complete(new IOException("The controlled source failed."));
+                await Assert.ThrowsAsync<IOException>(() => lease.Stream.CopyToAsync(Stream.Null, TestContext.Current.CancellationToken));
+            }
+            else
+            {
+                await graph.StopAsync(TestContext.Current.CancellationToken);
+            }
+
+            // Assert
+            Assert.Equal(0, pool.OutstandingCount);
+            Assert.Equal(0, pool.OutstandingCapacity);
         }
         finally
         {
@@ -709,6 +754,386 @@ public sealed class StreamingSessionGraphTests
         }
     }
 
+    /// <summary>Verifies steady publication and draining allocate bounded bookkeeping rather than per-reader subscription snapshots.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(16)]
+    public async Task BufferBudget_PublishAndDrain_KeepsBookkeepingAllocationsBounded(int subscriberCount)
+    {
+        // Arrange
+        using var budget = new StreamBufferBudget(new(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
+        var subscribers = Enumerable.Range(0, subscriberCount).Select(_ => budget.Subscribe(_ => { })).ToArray();
+        var payload = new byte[1316];
+        payload.AsSpan().Fill(0x5a);
+        var destination = new byte[payload.Length];
+        var token = TestContext.Current.CancellationToken;
+        const int warmupCount = 128;
+        const int iterationCount = 1024;
+#if !DEBUG
+        // Debug async state machines allocate even when the reads complete synchronously.
+        long allocatedBefore = 0;
+#endif
+        long received = 0;
+        var synchronous = true;
+        var measurementThread = 0;
+
+        // Act
+        for (var index = 0; index < warmupCount + iterationCount; index++)
+        {
+            if (index == warmupCount)
+            {
+                measurementThread = Environment.CurrentManagedThreadId;
+#if !DEBUG
+                allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+#endif
+            }
+            budget.Publish(payload, subscribers);
+            foreach (var subscriber in subscribers)
+            {
+                var read = subscriber.ReadAsync(destination, token);
+                synchronous &= read.IsCompletedSuccessfully;
+                received += await read;
+            }
+        }
+#if !DEBUG
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+#endif
+
+        // Assert
+        Assert.True(synchronous);
+        Assert.Equal(measurementThread, Environment.CurrentManagedThreadId);
+        Assert.Equal((long)(warmupCount + iterationCount) * subscriberCount * payload.Length, received);
+        Assert.Equal(payload, destination);
+        Assert.Equal(0, budget.RetainedBytes);
+        Assert.Equal(0, budget.Evictions);
+#if !DEBUG
+        Assert.InRange(allocated, 1, (512L + 96L * subscriberCount) * iterationCount);
+#endif
+    }
+
+    /// <summary>Verifies warmed shared payload publication reuses storage rather than allocating another payload each cycle.</summary>
+    [Theory]
+    [InlineData(1316)]
+    [InlineData(16384)]
+    [InlineData(65536)]
+    public async Task BufferBudget_PooledPublishAndDrain_ReusesPayloadStorage(int payloadLength)
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), pool);
+        var subscribers = Enumerable.Range(0, 4).Select(_ => budget.Subscribe(_ => { })).ToArray();
+        var payload = new byte[payloadLength];
+        payload.AsSpan().Fill(0x5a);
+        var destination = new byte[payloadLength];
+        const int warmupCount = 128;
+        const int iterationCount = 1024;
+#if !DEBUG
+        long allocatedBefore = 0;
+#endif
+        long received = 0;
+        var synchronous = true;
+        var token = TestContext.Current.CancellationToken;
+
+        // Act
+        for (var index = 0; index < warmupCount + iterationCount; index++)
+        {
+#if !DEBUG
+            if (index == warmupCount)
+            {
+                allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            }
+
+#endif
+            budget.PublishCopy(payload, subscribers);
+            foreach (var subscriber in subscribers)
+            {
+                var read = subscriber.ReadAsync(destination, token);
+                synchronous &= read.IsCompletedSuccessfully;
+                received += await read;
+            }
+        }
+#if !DEBUG
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+#endif
+
+        // Assert
+        Assert.True(synchronous);
+        Assert.Equal((long)(warmupCount + iterationCount) * subscribers.Length * payloadLength, received);
+        Assert.Equal(payload, destination);
+#if !DEBUG
+        Assert.InRange(allocated, 1, 512L * iterationCount);
+#endif
+        Assert.Equal(1, pool.AllocationCount);
+        Assert.Equal(0, pool.OutstandingCapacity);
+        Assert.Equal(0, budget.RetainedBytes);
+    }
+
+    /// <summary>Verifies the graph bounds array capacity once per chunk until the final reader releases it.</summary>
+    [Fact]
+    public async Task BufferBudget_RoundedRentals_BoundDistinctQueueCapacity()
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new() { SubscriberBufferMib = 1, GraphBufferMib = 1 }, new ManualTimeProvider(), pool);
+        var first = budget.Subscribe(_ => { });
+        var second = budget.Subscribe(_ => { });
+        var next = budget.Subscribe(_ => { });
+        StreamBufferBudget.Subscription[] readers = [first, second];
+        var payload = new byte[4097];
+        var token = TestContext.Current.CancellationToken;
+        for (var index = 0; index < 128; index++)
+        {
+            budget.PublishCopy(payload, readers);
+        }
+        var capacityAtLimit = pool.OutstandingCapacity;
+
+        // Act
+        var partial = await first.ReadAsync(new byte[1], token);
+        var capacityAfterPartial = pool.OutstandingCapacity;
+        budget.PublishCopy(payload, [first, second, next]);
+
+        // Assert
+        Assert.Equal(1024 * 1024, capacityAtLimit);
+        Assert.Equal(1, partial);
+        Assert.Equal(capacityAtLimit, capacityAfterPartial);
+        Assert.Equal(2, budget.Evictions);
+        Assert.Equal(payload.Length, budget.RetainedBytes);
+        Assert.Equal(8192, pool.OutstandingCapacity);
+        var received = new byte[payload.Length];
+        Assert.Equal(payload.Length, await next.ReadAsync(received, token));
+        Assert.Equal(payload, received);
+        Assert.Equal(0, pool.OutstandingCapacity);
+    }
+
+    /// <summary>Verifies only valid bytes are delivered and storage remains owned until every EOF reader finishes.</summary>
+    [Fact]
+    public async Task BufferBudget_RentedPayload_ReturnsOnlyAfterFinalReader()
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool(oversized: true);
+        using var budget = new StreamBufferBudget(new(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), pool);
+        var first = budget.Subscribe(_ => { });
+        var delayed = budget.Subscribe(_ => { });
+        var payload = pool.Rent(3);
+        new byte[] { 1, 2, 3 }.CopyTo(payload, 0);
+        budget.PublishRented(payload, 3, [first, delayed]);
+        var prefix = new byte[32];
+
+        // Act
+        Assert.Equal(3, first.CopyStartupPrefix(prefix, TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, await first.ReadAsync(prefix.AsMemory(0, 1), TestContext.Current.CancellationToken));
+        budget.Complete(first);
+        budget.Complete(delayed);
+        Assert.Equal(2, await first.ReadAsync(prefix, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(new byte[] { 2, 3 }, prefix[..2]);
+        Assert.Equal(3, budget.RetainedBytes);
+        Assert.Equal(1, pool.OutstandingCount);
+        Assert.True(pool.OutstandingCapacity > budget.RetainedBytes);
+        Assert.Equal(0, await first.ReadAsync(prefix, TestContext.Current.CancellationToken));
+
+        // Act
+        Assert.Equal(3, await delayed.ReadAsync(prefix, TestContext.Current.CancellationToken));
+        first.Close();
+        delayed.Close();
+        var reused = pool.Rent(3);
+
+        // Assert
+        Assert.Equal(new byte[] { 1, 2, 3 }, prefix[..3]);
+        Assert.Same(payload, reused);
+        Assert.All(reused, value => Assert.Equal(0xdd, value));
+        pool.Return(reused);
+        Assert.Equal(0, pool.OutstandingCount);
+        Assert.Equal(0, budget.RetainedBytes);
+    }
+
+    /// <summary>Verifies rejected, invalid and failed publications consume the caller's rental exactly once.</summary>
+    [Theory]
+    [InlineData("empty")]
+    [InlineData("closed")]
+    [InlineData("disposed")]
+    [InlineData("enumeration")]
+    [InlineData("invalid")]
+    public void BufferBudget_UnpublishedRental_ReturnsStorage(string rejection)
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), pool);
+        var subscriber = budget.Subscribe(_ => { });
+        var payload = pool.Rent(188);
+        IEnumerable<StreamBufferBudget.Subscription> receivers = [subscriber];
+        if (rejection == "empty")
+        {
+            receivers = [];
+        }
+        else if (rejection == "closed")
+        {
+            subscriber.Close();
+        }
+        else if (rejection == "disposed")
+        {
+            budget.Dispose();
+        }
+
+        // Act
+        if (rejection == "enumeration")
+        {
+            receivers = Enumerable.Range(0, 1).Select<int, StreamBufferBudget.Subscription>(_ => throw new InvalidOperationException("Enumeration failed."));
+            Assert.Throws<InvalidOperationException>(() => budget.PublishRented(payload, 188, receivers));
+        }
+        else if (rejection == "invalid")
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => budget.PublishRented(payload, payload.Length + 1, receivers));
+        }
+        else
+        {
+            budget.PublishRented(payload, 188, receivers);
+        }
+
+        // Assert
+        Assert.Equal(0, pool.OutstandingCount);
+        Assert.Equal(0, budget.RetainedBytes);
+    }
+
+    /// <summary>Verifies failure after enqueueing preserves queued ownership without leaving the publication reference alive.</summary>
+    [Fact]
+    public void BufferBudget_PublicationFailsAfterEnqueue_RetainsRentalUntilReaderCloses()
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new FailingTimerProvider(), pool);
+        var subscriber = budget.Subscribe(_ => { });
+        var payload = pool.Rent(188);
+
+        // Act
+        Assert.Throws<InvalidOperationException>(() => budget.PublishRented(payload, 188, [subscriber]));
+
+        // Assert
+        Assert.Equal(1, pool.OutstandingCount);
+        Assert.Equal(188, budget.RetainedBytes);
+
+        // Act
+        subscriber.Close();
+
+        // Assert
+        Assert.Equal(0, pool.OutstandingCount);
+        Assert.Equal(0, budget.RetainedBytes);
+    }
+
+    /// <summary>Verifies every discard path returns partial and queued rentals, retaining the existing eviction limits.</summary>
+    [Theory]
+    [InlineData("close")]
+    [InlineData("failure")]
+    [InlineData("dispose")]
+    [InlineData("age")]
+    [InlineData("bytes")]
+    [InlineData("aggregate")]
+    [InlineData("entries")]
+    public async Task BufferBudget_DiscardPooledBacklog_ReturnsStorage(string completion)
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        using var budget = new StreamBufferBudget(new() { SubscriberBufferMib = 1, GraphBufferMib = 1 }, clock, pool);
+        var subscriber = budget.Subscribe(_ => { });
+        budget.PublishCopy(new byte[1316], [subscriber]);
+        await subscriber.ReadAsync(new byte[1], TestContext.Current.CancellationToken);
+
+        // Act
+        switch (completion)
+        {
+            case "close":
+                subscriber.Close();
+                break;
+            case "failure":
+                budget.Complete(subscriber, new IOException("Controlled failure."));
+                break;
+            case "dispose":
+                budget.Dispose();
+                break;
+            case "age":
+                clock.Advance(TimeSpan.FromSeconds(5));
+                break;
+            case "bytes":
+                budget.PublishCopy(new byte[1024 * 1024], [subscriber]);
+                break;
+            case "aggregate":
+                var other = budget.Subscribe(_ => { });
+                budget.PublishCopy(new byte[1024 * 1024], [other]);
+                other.Close();
+                break;
+            case "entries":
+                for (var index = 0; index < 2048; index++)
+                {
+                    budget.PublishCopy(new byte[1], [subscriber]);
+                }
+                break;
+            default:
+                throw new InvalidOperationException("Unknown completion case.");
+        }
+
+        // Assert
+        Assert.Equal(0, pool.OutstandingCount);
+        Assert.Equal(0, pool.OutstandingCapacity);
+        Assert.Equal(0, budget.RetainedBytes);
+        Assert.Equal(completion is "age" or "bytes" or "aggregate" or "entries" ? 1 : 0, budget.Evictions);
+    }
+
+    /// <summary>Verifies canceling a blocked read does not consume, return or corrupt the next shared rental.</summary>
+    [Fact]
+    public async Task BufferBudget_CanceledRead_PreservesNextRental()
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), pool);
+        var subscriber = budget.Subscribe(_ => { });
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var destination = new byte[3];
+
+        // Act
+        var pending = subscriber.ReadAsync(destination, cancellation.Token);
+        Assert.False(pending.IsCompleted);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.AsTask());
+        budget.PublishCopy(new byte[] { 1, 2, 3 }, [subscriber]);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => subscriber.ReadAsync(destination, cancellation.Token).AsTask());
+
+        // Assert
+        Assert.Equal(1, pool.OutstandingCount);
+        Assert.Equal(3, await subscriber.ReadAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 1, 2, 3 }, destination);
+        Assert.Equal(0, pool.OutstandingCount);
+    }
+
+    /// <summary>Verifies startup alignment releases skipped rentals but retains a partially skipped head until it is consumed.</summary>
+    [Fact]
+    public async Task BufferBudget_PooledStartupAlignment_ReleasesOnlyFullySkippedStorage()
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(), pool);
+        var subscriber = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(35));
+        budget.PublishCopy(new byte[] { 1, 2, 3 }, [subscriber]);
+        budget.PublishCopy(new byte[] { 4, 5, 6 }, [subscriber]);
+
+        // Act
+        var aligned = subscriber.TryAlignStartupPrefix(4, TimeSpan.FromSeconds(5));
+        var destination = new byte[32];
+
+        // Assert
+        Assert.True(aligned);
+        Assert.Equal(1, pool.OutstandingCount);
+        Assert.Equal(3, budget.RetainedBytes);
+        Assert.Equal(2, subscriber.CopyStartupPrefix(destination, TimeSpan.FromSeconds(5)));
+        Assert.Equal(new byte[] { 5, 6 }, destination[..2]);
+        Assert.Equal(2, await subscriber.ReadAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 5, 6 }, destination[..2]);
+        Assert.Equal(0, pool.OutstandingCount);
+        Assert.Equal(0, budget.RetainedBytes);
+    }
+
     /// <summary>Verifies shared allocations remain accounted until every reader releases its reference, including partially consumed heads.</summary>
     [Fact]
     public async Task BufferBudget_SharedPayload_CountsAllocationOnce()
@@ -835,6 +1260,76 @@ public sealed class StreamingSessionGraphTests
         Assert.Equal(64 * 1024, await healthy.ReadAsync(new byte[64 * 1024], TestContext.Current.CancellationToken));
         Assert.Equal(0, budget.RetainedBytes);
         await Assert.ThrowsAsync<IOException>(() => slow.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask());
+    }
+
+    /// <summary>Verifies aggregate eviction stops when every receiver is closed without discarding another producer's backlog.</summary>
+    [Fact]
+    public async Task BufferBudget_AggregateEvictsLastReceiver_PreservesUnrelatedBacklog()
+    {
+        // Arrange
+        using var budget = new StreamBufferBudget(new() { SubscriberBufferMib = 2, GraphBufferMib = 1 }, new ManualTimeProvider());
+        var receiver = budget.Subscribe(_ => { });
+        var unrelated = budget.Subscribe(_ => { });
+        var closed = budget.Subscribe(_ => { });
+        closed.Close();
+        var retained = new byte[256 * 1024];
+        retained.AsSpan().Fill(0x5a);
+        budget.Publish(new byte[768 * 1024], [receiver]);
+        budget.Publish(retained, [unrelated]);
+
+        // Act
+        budget.Publish(new byte[1024 * 1024], [closed, receiver]);
+
+        // Assert
+        Assert.Equal(1, budget.Evictions);
+        Assert.Equal(retained.Length, budget.RetainedBytes);
+        var destination = new byte[retained.Length];
+        Assert.Equal(destination.Length, await unrelated.ReadAsync(destination, TestContext.Current.CancellationToken));
+        Assert.Equal(retained, destination);
+        Assert.Equal(0, budget.RetainedBytes);
+        Assert.Equal(0, await closed.ReadAsync(destination, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<IOException>(() => receiver.ReadAsync(destination, TestContext.Current.CancellationToken).AsTask());
+    }
+
+    /// <summary>Verifies expiration removes simultaneous deadlines safely and keeps the next deadline and startup grace scheduled.</summary>
+    [Fact]
+    public async Task BufferBudget_MultipleDeadlines_ExpiresOnlyEligibleReaders()
+    {
+        // Arrange
+        var clock = new ManualTimeProvider();
+        using var budget = new StreamBufferBudget(new(), clock);
+        var first = budget.Subscribe(_ => { });
+        var second = budget.Subscribe(_ => { });
+        var grace = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(20));
+        var later = budget.Subscribe(_ => { });
+        budget.Publish([1, 2], [first, second, grace]);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        budget.Publish([3, 4], [later]);
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(3));
+
+        // Assert
+        Assert.Equal(2, budget.Evictions);
+        Assert.Equal(4, budget.RetainedBytes);
+        await Assert.ThrowsAsync<IOException>(() => first.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask());
+        await Assert.ThrowsAsync<IOException>(() => second.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask());
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(2));
+
+        // Assert
+        Assert.Equal(3, budget.Evictions);
+        Assert.Equal(2, budget.RetainedBytes);
+        await Assert.ThrowsAsync<IOException>(() => later.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask());
+
+        // Act
+        clock.Advance(TimeSpan.FromSeconds(13));
+
+        // Assert
+        Assert.Equal(4, budget.Evictions);
+        Assert.Equal(0, budget.RetainedBytes);
+        await Assert.ThrowsAsync<IOException>(() => grace.ReadAsync(new byte[1], TestContext.Current.CancellationToken).AsTask());
     }
 
     /// <summary>Verifies idle producers cannot leave unread media retained beyond the five-second age limit.</summary>
@@ -1043,7 +1538,8 @@ public sealed class StreamingSessionGraphTests
     public async Task BufferBudget_StartupCompaction_PreservesOtherReaderOwnership()
     {
         // Arrange
-        using var budget = new StreamBufferBudget(new(), new ManualTimeProvider());
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new ManualTimeProvider(), pool);
         var compacted = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(35));
         var original = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(35));
         var expected = new byte[2049 * 188];
@@ -1053,7 +1549,7 @@ public sealed class StreamingSessionGraphTests
         {
             var payload = Enumerable.Repeat((byte)(index % 251), 188).ToArray();
             payload.CopyTo(expected, index * 188);
-            budget.Publish(payload, index == 2048 ? [compacted] : [compacted, original]);
+            budget.PublishCopy(payload, index == 2048 ? [compacted] : [compacted, original]);
         }
         var actual = new byte[expected.Length];
         var offset = 0;
@@ -1066,6 +1562,7 @@ public sealed class StreamingSessionGraphTests
         Assert.Equal(0, budget.Evictions);
         Assert.Equal(expected, actual);
         Assert.Equal(2048 * 188, budget.RetainedBytes);
+        Assert.Equal(2048, pool.OutstandingCount);
         actual = new byte[2048 * 188];
         offset = 0;
         while (offset < actual.Length)
@@ -1074,6 +1571,53 @@ public sealed class StreamingSessionGraphTests
         }
         Assert.Equal(expected[..actual.Length], actual);
         Assert.Equal(0, budget.RetainedBytes);
+        Assert.Equal(0, pool.OutstandingCount);
+    }
+
+    /// <summary>Verifies a failed telemetry callback cannot leave a compaction allocation charged after both readers close.</summary>
+    [Fact]
+    public void BufferBudget_StartupCompaction_ObserverFailurePreservesOwnership()
+    {
+        // Arrange
+        var pool = new TrackingPayloadPool();
+        using var budget = new StreamBufferBudget(new(), new ManualTimeProvider(), pool);
+        var compacted = budget.Subscribe(_ => { }, TimeSpan.FromSeconds(35));
+        var original = budget.Subscribe(_ => { });
+        var payload = new byte[188];
+        for (var index = 0; index < 2048; index++)
+        {
+            budget.PublishCopy(payload, [compacted, original]);
+        }
+        var failure = new InvalidOperationException("The test telemetry observer failed.");
+        var publishingThread = Environment.CurrentManagedThreadId;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, observer) =>
+        {
+            if (instrument.Meter.Name == "Lineup.Streaming" && instrument.Name == "lineup.streaming.buffered_bytes")
+            {
+                observer.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, value, _, _) =>
+        {
+            if (Environment.CurrentManagedThreadId == publishingThread && value > 0)
+            {
+                throw failure;
+            }
+        });
+        listener.Start();
+
+        // Act
+        var exception = Record.Exception(() => budget.PublishCopy(payload, [compacted]));
+        compacted.Close();
+        var retainedByOriginal = budget.RetainedBytes;
+        original.Close();
+
+        // Assert
+        Assert.Same(failure, exception);
+        Assert.Equal(2048 * payload.Length, retainedByOriginal);
+        Assert.Equal(0, budget.RetainedBytes);
+        Assert.Equal(0, pool.OutstandingCount);
     }
 
     /// <summary>Verifies fragmented queues retain entry eviction after startup and cannot allocate compaction outside the aggregate budget.</summary>
@@ -2696,6 +3240,89 @@ public sealed class StreamingSessionGraphTests
         }
     }
 
+    private sealed class FailingTimerProvider : TimeProvider
+    {
+        /// <inheritdoc />
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => throw new InvalidOperationException("Controlled timer registration failure.");
+    }
+
+    private sealed class TrackingPayloadPool(bool oversized = false) : ArrayPool<byte>
+    {
+        private readonly Lock _gate = new();
+        private readonly List<byte[]> _available = [];
+        private readonly HashSet<byte[]> _outstanding = [];
+        private long _outstandingCapacity;
+        private int _allocationCount;
+
+        /// <summary>Gets the number of rentals still owned by producers or readers.</summary>
+        public int OutstandingCount { get { lock (_gate) { return _outstanding.Count; } } }
+
+        /// <summary>Gets physical rental capacity, not just valid payload bytes.</summary>
+        public long OutstandingCapacity { get { lock (_gate) { return _outstandingCapacity; } } }
+
+        /// <summary>Gets the number of storage arrays created rather than reused.</summary>
+        public int AllocationCount { get { lock (_gate) { return _allocationCount; } } }
+
+        /// <inheritdoc />
+        public override byte[] Rent(int minimumLength)
+        {
+            var size = 16;
+            while (size < minimumLength)
+            {
+                size *= 2;
+            }
+            if (oversized)
+            {
+                size *= 2;
+            }
+            lock (_gate)
+            {
+                var index = -1;
+                for (var candidate = 0; candidate < _available.Count; candidate++)
+                {
+                    if (_available[candidate].Length == size)
+                    {
+                        index = candidate;
+                        break;
+                    }
+                }
+                byte[] buffer;
+                if (index >= 0)
+                {
+                    buffer = _available[index];
+                    _available.RemoveAt(index);
+                }
+                else
+                {
+                    buffer = new byte[size];
+                    _allocationCount++;
+                    buffer.AsSpan().Fill(0xcc);
+                }
+                if (!_outstanding.Add(buffer))
+                {
+                    throw new InvalidOperationException("Storage was rented while still owned.");
+                }
+                _outstandingCapacity += buffer.Length;
+                return buffer;
+            }
+        }
+
+        /// <inheritdoc />
+        public override void Return(byte[] array, bool clearArray = false)
+        {
+            lock (_gate)
+            {
+                if (!_outstanding.Remove(array))
+                {
+                    throw new InvalidOperationException("Storage was returned twice or to the wrong pool.");
+                }
+                _outstandingCapacity -= array.Length;
+                array.AsSpan().Fill(0xdd);
+                _available.Add(array);
+            }
+        }
+    }
+
     private sealed class AllocationTrackingStream(int chunkSize, int chunkCount) : MemoryStream
     {
         private readonly TaskCompletionSource<int> _firstRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2755,7 +3382,7 @@ public sealed class StreamingSessionGraphTests
         public void Write(byte[] payload) => _chunks.Writer.TryWrite(payload);
 
         /// <summary>Completes the source after all queued chunks have been read.</summary>
-        public void Complete() => _chunks.Writer.TryComplete();
+        public void Complete(Exception? failure = null) => _chunks.Writer.TryComplete(failure);
 
         /// <summary>Waits for for read asynchronously.</summary>
         /// <param name="cancellationToken">Token used to cancel the operation.</param>

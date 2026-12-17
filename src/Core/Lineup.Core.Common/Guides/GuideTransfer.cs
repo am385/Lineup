@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace Lineup.Core.Common.Guides;
@@ -213,9 +214,7 @@ public static class GuideTransfer
                 }
                 if (reader.TokenType == JsonTokenType.PropertyName)
                 {
-                    var name = reader.ValueSpan.Length == 8 || reader.ValueIsEscaped ? reader.GetString() : null;
-                    _nextCollection = string.Equals(name, "channels", StringComparison.OrdinalIgnoreCase) ? false
-                        : string.Equals(name, "programs", StringComparison.OrdinalIgnoreCase) ? true : null;
+                    _nextCollection = ReadCollectionName(ref reader);
                 }
                 else
                 {
@@ -230,6 +229,23 @@ public static class GuideTransfer
             _state = reader.CurrentState;
             _pendingLength -= consumed;
             _pending.AsSpan(consumed, _pendingLength).CopyTo(_pending);
+        }
+
+        private static bool? ReadCollectionName(ref Utf8JsonReader reader)
+        {
+            if (!reader.ValueIsEscaped)
+            {
+                var name = reader.ValueSpan;
+                if (name.Length != 8) { return null; }
+                if (Ascii.EqualsIgnoreCase(name, "channels"u8)) { return false; }
+                if (Ascii.EqualsIgnoreCase(name, "programs"u8)) { return true; }
+                if (Ascii.IsValid(name)) { return null; }
+            }
+
+            // Preserve decoded ordinal matching for escapes and non-ASCII tokens.
+            var decoded = reader.GetString();
+            return string.Equals(decoded, "channels", StringComparison.OrdinalIgnoreCase) ? false
+                : string.Equals(decoded, "programs", StringComparison.OrdinalIgnoreCase) ? true : null;
         }
     }
 }

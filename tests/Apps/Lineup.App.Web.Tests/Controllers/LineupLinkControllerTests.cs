@@ -243,7 +243,7 @@ public sealed class LineupLinkControllerTests
         Assert.All(statuses.ReceivedCalls(), call => Assert.Equal("get_Devices", call.GetMethodInfo().Name));
     }
 
-    /// <summary>Signal follows the actual source and authenticated grant; default-off inventory disclosure does not suppress owned signal.</summary>
+    /// <summary>Signal remains source-scoped without disclosing inventory, even when a legitimate timestamp contains the private channel number.</summary>
     [Theory]
     [InlineData(false, "observed")]
     [InlineData(true, "observed")]
@@ -253,6 +253,7 @@ public sealed class LineupLinkControllerTests
     public void GetManifest_OwnedSignals_AreSourceScopedAndInventoryIsOptIn(bool expose, string state)
     {
         // Arrange
+        var observedAt = new DateTimeOffset(2026, 12, 12, 16, 46, 14, 169, TimeSpan.Zero);
         var device = new PhysicalDeviceSnapshot { Id = PhysicalDeviceId.New(), Name = "Source", Kind = "test", Capacity = new PhysicalTunerCapacity(4) };
         var source = new SourceChannelId(device.Id, "4.1");
         var receiver = new PhysicalReceiverStatus { Index = 3, SourceChannelId = source, VirtualChannel = "4.1", IsStreaming = true, HasLock = true, SignalStrength = 0 };
@@ -260,7 +261,7 @@ public sealed class LineupLinkControllerTests
         statuses.Devices.Returns([new PhysicalDeviceRuntimeStatus
         {
             Device = device,
-            StatusObservedAtUtc = state == "unobserved" ? null : DateTimeOffset.UtcNow,
+            StatusObservedAtUtc = state == "unobserved" ? null : observedAt,
             Error = state == "failed" ? "Refresh failed." : null,
             StatusError = state == "failed" ? "Refresh failed." : null,
             Status = new PhysicalDeviceStatusSnapshot
@@ -274,7 +275,7 @@ public sealed class LineupLinkControllerTests
         var controller = CreateController(null, authenticated: true, activeStreams: active, deviceStatuses: statuses,
             exposeUpstreamStatus: expose, onGrantCreated: id => owner = id);
         var virtualId = new VirtualDeviceId(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"));
-        var stream = new ActiveStreamSnapshot(Guid.NewGuid().ToString("D"), "2.1", HostedStreamFormat.MpegTs, DateTime.UtcNow, null, [])
+        var stream = new ActiveStreamSnapshot(Guid.NewGuid().ToString("D"), "2.1", HostedStreamFormat.MpegTs, observedAt.UtcDateTime, null, [])
         {
             AuthenticatedClientId = owner.ToString("D"),
             Flow = new ActiveStreamFlowContext { VirtualDeviceId = virtualId, SourceChannelId = source, PhysicalDeviceId = device.Id }
@@ -291,13 +292,33 @@ public sealed class LineupLinkControllerTests
         var signal = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<StreamSignalStatus>>(manifest.StreamSignals));
         Assert.Equal(Guid.Parse(stream.SessionId), signal.StreamSessionId);
         Assert.Equal(state == "observed" ? 0 : (int?)null, signal.SignalStrength);
+        Assert.Equal(state == "observed" ? observedAt : (DateTimeOffset?)null, signal.ObservedAtUtc);
         Assert.Equal(state == "observed", signal.HasLock);
         Assert.Equal(state != "observed", signal.Error is not null);
         Assert.All(statuses.ReceivedCalls(), call => Assert.Equal("get_Devices", call.GetMethodInfo().Name));
+        var serialized = JsonSerializer.SerializeToElement(manifest);
+        var serializedSignal = Assert.Single(serialized.GetProperty(nameof(LineupLinkManifest.StreamSignals)).EnumerateArray());
+        string[] signalFields =
+        [
+            nameof(StreamSignalStatus.StreamSessionId), nameof(StreamSignalStatus.ObservedAtUtc), nameof(StreamSignalStatus.HasLock),
+            nameof(StreamSignalStatus.SignalStrength), nameof(StreamSignalStatus.SignalQuality), nameof(StreamSignalStatus.SymbolQuality), nameof(StreamSignalStatus.Error)
+        ];
+        Assert.Equal(signalFields.Order(StringComparer.Ordinal), serializedSignal.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(signal.StreamSessionId, serializedSignal.GetProperty(nameof(StreamSignalStatus.StreamSessionId)).GetGuid());
+        Assert.Equal(signal.ObservedAtUtc, serializedSignal.GetProperty(nameof(StreamSignalStatus.ObservedAtUtc)).Deserialize<DateTimeOffset?>());
+        Assert.Equal(expose ? JsonValueKind.Array : JsonValueKind.Null, serialized.GetProperty(nameof(LineupLinkManifest.UpstreamDevices)).ValueKind);
         if (!expose)
         {
-            Assert.DoesNotContain("4.1", JsonSerializer.Serialize(manifest), StringComparison.Ordinal);
-            Assert.DoesNotContain("SourceChannelId", JsonSerializer.Serialize(manifest), StringComparison.Ordinal);
+            string[] manifestFields =
+            [
+                nameof(LineupLinkManifest.ProtocolVersion), nameof(LineupLinkManifest.InstanceId), nameof(LineupLinkManifest.VirtualDeviceId),
+                nameof(LineupLinkManifest.Name), nameof(LineupLinkManifest.TunerCount), nameof(LineupLinkManifest.GuideAvailable),
+                nameof(LineupLinkManifest.UpstreamDevices), nameof(LineupLinkManifest.StreamSignals)
+            ];
+            Assert.Equal(manifestFields.Order(StringComparer.Ordinal), serialized.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+            var publicText = serialized.EnumerateObject().Concat(serializedSignal.EnumerateObject())
+                .Where(property => property.Value.ValueKind == JsonValueKind.String && property.Name != nameof(StreamSignalStatus.ObservedAtUtc));
+            Assert.All(publicText, property => Assert.DoesNotContain(source.ProviderKey, property.Value.GetString(), StringComparison.Ordinal));
         }
     }
 

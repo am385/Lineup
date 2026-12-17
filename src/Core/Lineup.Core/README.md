@@ -44,7 +44,7 @@ The host also enforces these finite, startup-scoped defaults:
 |---|---|---|
 | Concurrent pending stream startups | 8 | `StreamingResources:MaximumPendingStarts` |
 | Queued payload per graph subscription | 8 MiB | `StreamingResources:SubscriberBufferMib` |
-| Distinct queued payload across the graph | 128 MiB | `StreamingResources:GraphBufferMib` |
+| Distinct queued array capacity across the graph | 128 MiB | `StreamingResources:GraphBufferMib` |
 | Maximum unread media age | 5 seconds | `StreamingResources:MaximumBufferAgeSeconds` |
 | Overall physical-source acquisition | 20 seconds | `StreamingResources:AcquisitionTimeoutSeconds` |
 
@@ -71,6 +71,8 @@ The existing 2048-entry ceiling remains as an additional metadata safeguard. Slo
 or age allowance are disconnected with a logged stream failure; aggregate pressure evicts the largest queued backlogs
 instead of blocking unrelated producers. Age expiry runs even when a producer stops sending data. Ordinary EOF preserves
 unread data within the budgets; errors, shutdown, and disposal release it immediately.
+Subscriber limits count valid payload bytes; the graph limit counts full queued array capacity, including pool rounding.
+Active producer buffers and the process-wide pool's roughly 512 KiB of free payload capacity are outside the graph limit.
 Temporary startup reservations are actively drained during probing until the replacement output is subscribed, preventing
 long probes from turning an intentionally held reservation into a slow reader and unnecessarily reopening the source.
 

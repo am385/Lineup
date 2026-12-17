@@ -8,9 +8,12 @@ public sealed class MpegTsAc4SignalingStream : Stream
 {
     private const int PacketSize = 188;
     private const int MaximumPendingPackets = 4096;
+    private const int MaximumReusablePackets = 64;
     private readonly Stream _input;
+    private readonly Lock _readGate = new();
     private readonly HashSet<int> _expectedPacketIds;
     private readonly Queue<PendingPacket> _pending = new();
+    private readonly Stack<PendingPacket> _available = new();
     private readonly Dictionary<int, PsiAssembler> _programMaps = [];
     private readonly Dictionary<int, int> _programNumbers = [];
     private readonly Dictionary<int, HashSet<int>> _mappedTracks = [];
@@ -19,7 +22,8 @@ public sealed class MpegTsAc4SignalingStream : Stream
     private readonly Dictionary<int, byte[]> _patSections = [];
     private readonly PsiAssembler _pat;
     private readonly byte[] _inputBuffer = new byte[PacketSize * 64];
-    private byte[] _packet = new byte[PacketSize];
+    private PendingPacket? _packet;
+    private PendingPacket? _outputPacket;
     private int _packetLength;
     private int _inputOffset;
     private int _inputLength;
@@ -28,7 +32,8 @@ public sealed class MpegTsAc4SignalingStream : Stream
     private ReadOnlyMemory<byte> _output;
     private ExceptionDispatchInfo? _failure;
     private bool _ended;
-    private bool _disposed;
+    private bool _reading;
+    private volatile bool _disposed;
 
     /// <summary>Initializes a bounded signaling repair for known AC-4 elementary PIDs assigned by the output plan.</summary>
     public MpegTsAc4SignalingStream(Stream input, IReadOnlyList<int> packetIds)
@@ -65,12 +70,20 @@ public sealed class MpegTsAc4SignalingStream : Stream
     /// <inheritdoc />
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        cancellationToken.ThrowIfCancellationRequested();
-        _failure?.Throw();
-        if (buffer.IsEmpty)
+        lock (_readGate)
         {
-            return 0;
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_reading)
+            {
+                throw new InvalidOperationException("The AC-4 signaling stream already has an active read.");
+            }
+            _failure?.Throw();
+            if (buffer.IsEmpty)
+            {
+                return 0;
+            }
+            _reading = true;
         }
         try
         {
@@ -80,6 +93,7 @@ public sealed class MpegTsAc4SignalingStream : Stream
                 if (_output.IsEmpty)
                 {
                     await PrepareOutputAsync(cancellationToken, allowInputRead: written == 0);
+                    ObjectDisposedException.ThrowIf(_disposed, this);
                     if (_output.IsEmpty)
                     {
                         break;
@@ -88,6 +102,10 @@ public sealed class MpegTsAc4SignalingStream : Stream
                 var count = Math.Min(buffer.Length - written, _output.Length);
                 _output[..count].CopyTo(buffer[written..]);
                 _output = _output[count..];
+                if (_output.IsEmpty)
+                {
+                    ReleaseOutput();
+                }
                 written += count;
             } while (written < buffer.Length);
             return written;
@@ -95,12 +113,64 @@ public sealed class MpegTsAc4SignalingStream : Stream
         catch (InvalidDataException exception)
         {
             _failure = ExceptionDispatchInfo.Capture(exception);
+            ClearBufferedState();
             throw;
+        }
+        finally
+        {
+            lock (_readGate)
+            {
+                _reading = false;
+                if (_disposed)
+                {
+                    ClearBufferedState();
+                }
+            }
+        }
+    }
+
+    private void Recycle(PendingPacket packet)
+    {
+        packet.Replacement = null;
+        packet.Blocked = false;
+        if (_available.Count < MaximumReusablePackets)
+        {
+            _available.Push(packet);
+        }
+    }
+
+    private void ReleaseOutput()
+    {
+        if (_outputPacket is not null)
+        {
+            Recycle(_outputPacket);
+            _outputPacket = null;
         }
     }
 
     private bool CanPublish() =>
-        _pending.TryPeek(out var packet) && !packet.Blocked && _expectedPacketIds.All(pid => _mappedTracks.Values.Any(tracks => tracks.Contains(pid)));
+        _pending.TryPeek(out var packet) && !packet.Blocked && AreExpectedTracksMapped();
+
+    private bool AreExpectedTracksMapped()
+    {
+        foreach (var pid in _expectedPacketIds)
+        {
+            var found = false;
+            foreach (var tracks in _mappedTracks.Values)
+            {
+                if (tracks.Contains(pid))
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     private async ValueTask PrepareOutputAsync(CancellationToken cancellationToken, bool allowInputRead)
     {
@@ -116,6 +186,11 @@ public sealed class MpegTsAc4SignalingStream : Stream
                     RewriteContinuity(bytes.AsSpan(offset, PacketSize));
                 }
                 _output = bytes;
+                _outputPacket = packet;
+                if (_output.IsEmpty)
+                {
+                    ReleaseOutput();
+                }
                 continue;
             }
             if (_ended)
@@ -137,35 +212,36 @@ public sealed class MpegTsAc4SignalingStream : Stream
                 {
                     throw Invalid("The stream ended in an incomplete PAT or PMT section.");
                 }
-                if (!_expectedPacketIds.All(pid => _mappedTracks.Values.Any(tracks => tracks.Contains(pid))))
+                if (!AreExpectedTracksMapped())
                 {
                     throw Invalid("The stream ended before all planned AC-4 tracks were declared in a current PMT.");
                 }
                 _ended = true;
                 continue;
             }
-            var pending = new PendingPacket(next);
-            _pending.Enqueue(pending);
-            var payloadOffset = GetPayloadOffset(next);
-            var pid = GetPacketId(next);
+            _pending.Enqueue(next);
+            var payloadOffset = GetPayloadOffset(next.Bytes);
+            var pid = GetPacketId(next.Bytes);
             if (pid == 0)
             {
-                _pat.Push(pending, payloadOffset);
+                _pat.Push(next, payloadOffset);
             }
             else if (_programMaps.TryGetValue(pid, out var assembler))
             {
-                assembler.Push(pending, payloadOffset);
+                assembler.Push(next, payloadOffset);
             }
         }
     }
 
-    private async ValueTask<byte[]?> ReadPacketAsync(CancellationToken cancellationToken)
+    private async ValueTask<PendingPacket?> ReadPacketAsync(CancellationToken cancellationToken)
     {
+        _packet ??= _available.TryPop(out var available) ? available : new PendingPacket();
         while (_packetLength < PacketSize)
         {
             if (_inputOffset == _inputLength)
             {
                 _inputLength = await _input.ReadAsync(_inputBuffer, cancellationToken);
+                ObjectDisposedException.ThrowIf(_disposed, this);
                 _inputOffset = 0;
                 if (_inputLength == 0)
                 {
@@ -173,12 +249,12 @@ public sealed class MpegTsAc4SignalingStream : Stream
                 }
             }
             var count = Math.Min(PacketSize - _packetLength, _inputLength - _inputOffset);
-            _inputBuffer.AsSpan(_inputOffset, count).CopyTo(_packet.AsSpan(_packetLength));
+            _inputBuffer.AsSpan(_inputOffset, count).CopyTo(_packet.Bytes.AsSpan(_packetLength));
             _packetLength += count;
             _inputOffset += count;
         }
         var result = _packet;
-        _packet = new byte[PacketSize];
+        _packet = null;
         _packetLength = 0;
         return result;
     }
@@ -401,10 +477,33 @@ public sealed class MpegTsAc4SignalingStream : Stream
 
     private static InvalidDataException Invalid(string message) => new($"Unable to preserve copied AC-4 MPEG-TS signaling: {message}");
 
+    private void ClearBufferedState()
+    {
+        _output = default;
+        _outputPacket = null;
+        _packet = null;
+        _pending.Clear();
+        _available.Clear();
+        _pat.Clear();
+        _programMaps.Clear();
+        _programNumbers.Clear();
+        _mappedTracks.Clear();
+        _continuity.Clear();
+        _previousMaps.Clear();
+        _patSections.Clear();
+    }
+
     /// <inheritdoc />
     protected override void Dispose(bool disposing)
     {
-        _disposed = true;
+        lock (_readGate)
+        {
+            _disposed = true;
+            if (disposing && !_reading)
+            {
+                ClearBufferedState();
+            }
+        }
         base.Dispose(disposing);
     }
 
@@ -417,10 +516,10 @@ public sealed class MpegTsAc4SignalingStream : Stream
     /// <inheritdoc />
     public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-    private sealed class PendingPacket(byte[] bytes)
+    private sealed class PendingPacket
     {
         /// <summary>Gets the original transport packet.</summary>
-        public byte[] Bytes { get; } = bytes;
+        public byte[] Bytes { get; } = new byte[PacketSize];
         /// <summary>Gets or sets the replacement table packets, when necessary.</summary>
         public byte[]? Replacement { get; set; }
         /// <summary>Gets or sets whether section assembly prevents publication.</summary>
@@ -440,6 +539,14 @@ public sealed class MpegTsAc4SignalingStream : Stream
 
         /// <summary>Gets whether the current section is incomplete.</summary>
         public bool IsIncomplete => _length != 0;
+
+        /// <summary>Releases pending section references when the owning stream terminates.</summary>
+        public void Clear()
+        {
+            _packets.Clear();
+            _sections.Clear();
+            _lastPacket = null;
+        }
 
         /// <summary>Assembles sections and releases their original or rewritten table packets.</summary>
         public void Push(PendingPacket packet, int payloadOffset)
@@ -475,7 +582,8 @@ public sealed class MpegTsAc4SignalingStream : Stream
                 throw Invalid("A PAT/PMT payload continuity counter is inconsistent.");
             }
             _lastContinuity = continuity;
-            _lastPacket = bytes.ToArray();
+            _lastPacket ??= new byte[PacketSize];
+            bytes.CopyTo(_lastPacket, 0);
             _packets.Add(packet);
             packet.Blocked = true;
             var payload = bytes.AsSpan(payloadOffset);

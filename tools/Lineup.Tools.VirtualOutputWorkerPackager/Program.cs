@@ -196,6 +196,7 @@ internal static class Program
         using var process = Process.Start(new ProcessStartInfo
         {
             FileName = "dotnet",
+            WorkingDirectory = options.RepositoryRoot,
             UseShellExecute = false
         }.AddArguments(arguments)) ?? throw new InvalidOperationException($"Unable to start dotnet publish for worker '{worker.Id}'.");
         await process.WaitForExitAsync();

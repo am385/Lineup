@@ -169,4 +169,93 @@ public sealed class XmltvGuideSerializationTests
             File.Delete(path);
         }
     }
+
+    /// <summary>Verifies XMLTV retains numeric component ordering and its distinct mixed-identifier fallback.</summary>
+    [Theory]
+    [InlineData("104.1,10.1,2.10,2.2,7.1,2.1,02,2", "02,2,2.1,2.2,2.10,7.1,10.1,104.1")]
+    [InlineData("2,1a", "1a,2")]
+    public void Serialize_ChannelOrdering_PreservesNumericAndFallbackPolicies(string input, string expected)
+    {
+        // Arrange
+        var deviceId = VirtualDeviceId.New();
+        var snapshot = new VirtualGuideSnapshot
+        {
+            VirtualDeviceId = deviceId,
+            Channels = input.Split(',').Select(number => new VirtualGuideChannel
+            {
+                ChannelId = VirtualChannelId.New(deviceId),
+                Number = number,
+                Name = number,
+                Programs = []
+            }).ToArray()
+        };
+
+        // Act
+        var document = XDocument.Parse(Encoding.UTF8.GetString(XmltvGuideSerialization.Serialize(snapshot)));
+
+        // Assert
+        Assert.Equal(expected.Split(',').Select(number => $"lineup.channel.{number}"),
+            document.Root!.Elements("channel").Select(channel => (string?)channel.Attribute("id")));
+    }
+
+    /// <summary>Verifies the entire identifier is numeric before XMLTV uses numeric rather than textual ordering.</summary>
+    [Fact]
+    public void Compare_ComponentBoundaries_PreservesXmltvFallbackPolicy()
+    {
+        // Arrange
+        var comparer = CreateNumberComparer();
+        (string? Left, string? Right, int Sign)[] cases =
+        [
+            (null, null, 0), (null, " ", -1), ("", " ", -1), (" ", "2", 1), ("2", null, -1),
+            ("2", "10", -1), ("2.10", "2.2", 1), ("2", "2.0", -1), ("02", "2", -1), ("2.01", "2.1", -1),
+            ("2147483647", "2147483646", 1), ("2147483648", "9", -1), ("1.99.bad", "2.1", -1), ("2.99.bad", "10.1", 1), ("1..0", "2", -1),
+            ("1.", "2", -1), (".1", "2", -1), ("1.-2", "2", -1), ("+1", "2", -1), (" 1", "2", -1), ("1 ", "2", -1),
+            ("1.2147483648", "2", -1), ("2.1\0", "10.1", -1), ("Cable", "cable", 0), ("2147483647.0", "2147483647.00", -1)
+        ];
+
+        // Act
+        var actual = cases.Select(item => Math.Sign(comparer.Compare(item.Left, item.Right))).ToArray();
+
+        // Assert
+        Assert.Equal(cases.Select(item => item.Sign), actual);
+        Assert.All(cases, item => Assert.Equal(-item.Sign, Math.Sign(comparer.Compare(item.Right, item.Left))));
+    }
+
+    /// <summary>Verifies the private XMLTV comparer has no warmed per-comparison component allocation.</summary>
+    [Fact]
+    public void Compare_WarmedMixedIdentifiers_AvoidsPerComparisonAllocation()
+    {
+        // Arrange
+        var comparer = CreateNumberComparer();
+        string?[] values = [null, "", " ", "2", "10", "02", "2.10", "2.2", "1.99.bad", "2147483648", "1..2", "+1", "1.2147483648", "Cable", "cable"];
+        int CompareAll()
+        {
+            var sum = 0;
+            foreach (var left in values)
+            {
+                foreach (var right in values)
+                {
+                    sum += Math.Sign(comparer.Compare(left, right));
+                }
+            }
+            return sum;
+        }
+        for (var index = 0; index < 128; index++) { CompareAll(); }
+
+        // Act
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var checksum = 0;
+        for (var index = 0; index < 512; index++) { checksum += CompareAll(); }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        Assert.Equal(0, checksum);
+        Assert.InRange(allocated, 0, 4096);
+    }
+
+    private static IComparer<string?> CreateNumberComparer()
+    {
+        var type = typeof(XmltvGuideSerialization).Assembly.GetType("Lineup.Plugin.GuideOutputs.Xmltv.ChannelNumberComparer", throwOnError: true)!;
+        return Assert.IsAssignableFrom<IComparer<string?>>(type.GetProperty("Instance")!.GetValue(null));
+    }
 }

@@ -126,20 +126,26 @@ public sealed class StreamControllerTests
         Assert.Equal("#EXTM3U", await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>Verifies a partial DASH publication cannot become an invalid success or an unhandled playlist rewrite failure.</summary>
+    /// <summary>Verifies a partial DASH publication returns a retry without reading the media playlist and the session still cleans up.</summary>
     [Theory]
-    [InlineData("manifest.mpd")]
-    [InlineData("media_0.m3u8")]
-    public async Task GetCmafFile_DashPublicationIncomplete_ReturnsRetryableResponse(string filename)
+    [InlineData("manifest.mpd", "<MPD")]
+    [InlineData("media_0.m3u8", "<MPD")]
+    [InlineData("manifest.mpd", "<MPD />")]
+    [InlineData("media_0.m3u8", "<MPD />")]
+    public async Task GetCmafFile_DashPublicationIncomplete_ReturnsRetryableResponse(string filename, string dash)
     {
         // Arrange
-        var controller = CreateController();
-        var registration = await RegisterCmafSessionAsync(controller);
-        await File.WriteAllTextAsync(Path.Combine(registration.Directory, "manifest.mpd"), "<MPD", TestContext.Current.CancellationToken);
-        if (filename != "manifest.mpd")
-        {
-            await File.WriteAllTextAsync(Path.Combine(registration.Directory, filename), "#EXTM3U\nchunk-0-00001.m4s", TestContext.Current.CancellationToken);
-        }
+        var files = new TransientDataStore(Path.Combine(AppContext.BaseDirectory, "stream-controller-artifacts"));
+        var transient = Substitute.For<ITransientDataStore>();
+        transient.When(store => store.DeleteDirectory(Arg.Any<string>())).Do(call => files.DeleteDirectory(call.Arg<string>()));
+        var controller = CreateController(transientData: transient);
+        var registration = await RegisterCmafSessionAsync(controller, transientData: files);
+        var dashPath = Path.Combine(registration.Directory, CmafStreamPlanner.DashManifestName);
+        using var dashStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(dash));
+        using var unreadablePlaylist = new ControlledReadStream();
+        transient.GetFilePath(registration.Directory, CmafStreamPlanner.DashManifestName).Returns(dashPath);
+        transient.OpenRead(dashPath).Returns(dashStream);
+        transient.OpenRead(Path.Combine(registration.Directory, "media_0.m3u8")).Returns(unreadablePlaylist);
         try
         {
             // Act
@@ -152,6 +158,7 @@ public sealed class StreamControllerTests
         {
             controller.StopCmaf(registration.SessionId);
         }
+        Assert.False(Directory.Exists(registration.Directory));
     }
 
     /// <summary>Verifies disconnecting before readiness terminates the unregistered encoder and removes its files.</summary>
@@ -584,6 +591,37 @@ public sealed class StreamControllerTests
         Assert.IsType<OkObjectResult>(controller.StopCmaf(registration.SessionId));
     }
 
+    /// <summary>Verifies parse-once DASH responses preserve untouched formatting and observe subsequent publication snapshots.</summary>
+    [Fact]
+    public async Task GetCmafFile_DashSnapshots_PreservesCurrentContentAndCodec()
+    {
+        // Arrange
+        var controller = CreateController();
+        const string codec = "hvc1.2.4.L123";
+        var registration = await RegisterCmafSessionAsync(controller, sourceVideoCodec: codec);
+        var path = Path.Combine(registration.Directory, CmafStreamPlanner.DashManifestName);
+        const string dash = "<?xml version=\"1.0\"?>\r\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\"><!-- first -->\r\n<Period><Representation codecs=\"\" /></Period></MPD>\r\n";
+        try
+        {
+            await File.WriteAllTextAsync(path, dash, TestContext.Current.CancellationToken);
+            var first = controller.GetCmafFile(registration.SessionId, CmafStreamPlanner.DashManifestName);
+            var changed = dash.Replace("first", "second", StringComparison.Ordinal);
+            await File.WriteAllTextAsync(path, changed, TestContext.Current.CancellationToken);
+
+            // Act
+            var second = controller.GetCmafFile(registration.SessionId, CmafStreamPlanner.DashManifestName);
+
+            // Assert
+            Assert.Equal(CmafStreamPlanner.RewriteManifestCodecs(dash, codec), Assert.IsType<ContentResult>(first).Content);
+            Assert.Equal(CmafStreamPlanner.RewriteManifestCodecs(changed, codec), Assert.IsType<ContentResult>(second).Content);
+            Assert.Equal("no-cache, no-store", controller.Response.Headers.CacheControl.ToString());
+        }
+        finally
+        {
+            controller.StopCmaf(registration.SessionId);
+        }
+    }
+
     /// <summary>Verifies HLS media playlists use DASH media timestamps for synchronized program dates.</summary>
     [Fact]
     public async Task GetCmafFile_HlsMediaPlaylist_RewritesProgramDates()
@@ -995,10 +1033,10 @@ public sealed class StreamControllerTests
         return store;
     }
 
-    private static async Task<CmafRegistration> RegisterCmafSessionAsync(StreamController controller, string? sourceVideoCodec = null)
+    private static async Task<CmafRegistration> RegisterCmafSessionAsync(StreamController controller, string? sourceVideoCodec = null, ITransientDataStore? transientData = null)
     {
         var sessionId = Guid.NewGuid().ToString("N");
-        var transientData = new TransientDataStore(Path.Combine(AppContext.BaseDirectory, "stream-controller-artifacts"));
+        transientData ??= new TransientDataStore(Path.Combine(AppContext.BaseDirectory, "stream-controller-artifacts"));
         var directory = transientData.CreateSessionDirectory(WebPlayerTransientWorkspaces.Cmaf, sessionId);
         var playlistPath = transientData.GetFilePath(directory, "master.m3u8");
         await File.WriteAllTextAsync(playlistPath, "#EXTM3U", TestContext.Current.CancellationToken);

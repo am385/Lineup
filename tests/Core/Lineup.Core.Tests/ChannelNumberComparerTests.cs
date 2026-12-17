@@ -69,4 +69,58 @@ public class ChannelNumberComparerTests
             }
         }
     }
+
+    /// <summary>Verifies complete numeric validation, component boundaries and unchanged ordinal fallback.</summary>
+    [Fact]
+    public void Compare_ComponentBoundaries_PreservesNumericFirstPolicy()
+    {
+        // Arrange
+        (string? Left, string? Right, int Sign)[] cases =
+        [
+            (null, null, 0), (null, " ", -1), ("", " ", -1), (" ", "2", 1), ("2", null, -1),
+            ("2", "10", -1), ("2.10", "2.2", 1), ("2", "2.0", -1), ("02", "2", -1), ("2.01", "2.1", -1),
+            ("2147483647", "2147483646", 1), ("2147483648", "9", 1), ("1.99.bad", "2.1", 1), ("1..0", "2", 1),
+            ("1.", "2", 1), (".1", "2", 1), ("1.-2", "2", 1), ("+1", "2", 1), (" 1", "2", 1), ("1 ", "2", 1),
+            ("1.2147483648", "2", 1), ("2.1\0", "10.1", -1), ("Cable", "cable", 0), ("2147483647.0", "2147483647.00", -1)
+        ];
+
+        // Act
+        var actual = cases.Select(item => Math.Sign(ChannelNumberComparer.Instance.Compare(item.Left, item.Right))).ToArray();
+
+        // Assert
+        Assert.Equal(cases.Select(item => item.Sign), actual);
+        Assert.All(cases, item => Assert.Equal(-item.Sign, Math.Sign(ChannelNumberComparer.Instance.Compare(item.Right, item.Left))));
+    }
+
+    /// <summary>Verifies warmed numeric and invalid-component comparisons do not allocate component arrays or strings.</summary>
+    [Fact]
+    public void Compare_WarmedMixedIdentifiers_AvoidsPerComparisonAllocation()
+    {
+        // Arrange
+        string?[] values = [null, "", " ", "2", "10", "02", "2.10", "2.2", "1.99.bad", "2147483648", "1..2", "+1", "1.2147483648", "Cable", "cable"];
+        var comparer = ChannelNumberComparer.Instance;
+        int CompareAll()
+        {
+            var sum = 0;
+            foreach (var left in values)
+            {
+                foreach (var right in values)
+                {
+                    sum += Math.Sign(comparer.Compare(left, right));
+                }
+            }
+            return sum;
+        }
+        for (var index = 0; index < 128; index++) { CompareAll(); }
+
+        // Act
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var checksum = 0;
+        for (var index = 0; index < 512; index++) { checksum += CompareAll(); }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        Assert.Equal(0, checksum);
+        Assert.InRange(allocated, 0, 4096);
+    }
 }

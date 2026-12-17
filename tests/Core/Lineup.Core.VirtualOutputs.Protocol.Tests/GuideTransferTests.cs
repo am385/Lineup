@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Lineup.Core.Common.Guides;
@@ -10,6 +11,85 @@ namespace Lineup.Core.VirtualOutputs.Protocol.Tests;
 /// <summary>Verifies coherent large-guide streaming, exact envelope boundaries, and incremental input limits.</summary>
 public sealed class GuideTransferTests
 {
+    /// <summary>Escaped names retain cumulative quotas across nesting, duplicates and single-byte reads without consuming the next frame.</summary>
+    [Theory]
+    [InlineData(false, "ch\\u0061nnels")]
+    [InlineData(false, "\\u0043hAnNeLs")]
+    [InlineData(true, "progr\\u0061ms")]
+    [InlineData(true, "\\u0050rOgRaMs")]
+    public async Task ReadAsync_EscapedCollections_PreservesFragmentedQuotasAndFrame(bool programs, string name)
+    {
+        // Arrange
+        var limit = programs ? GuideTransfer.MaximumPrograms : GuideTransfer.MaximumChannels;
+        var entries = string.Join(",", Enumerable.Repeat("{}", limit));
+        var decodedName = JsonSerializer.Deserialize<string>($"\"{name}\"")!;
+        var json = new byte[] { 0xef, 0xbb, 0xbf }.Concat(Encoding.UTF8.GetBytes($"{{\"outer\":{{\"{name}\":[{entries}]}},\"{name}\":[],\"title\":\"épisode\"}}")).ToArray();
+        using var accepted = new FragmentedStream(json.Concat(new byte[] { 42 }).ToArray(), 1);
+        using var rejected = new FragmentedStream(Encoding.UTF8.GetBytes($"{{\"outer\":{{\"{name}\":[{entries}]}},\"{name}\":[{{}}]}}"), 1);
+
+        // Act
+        var result = await GuideTransfer.ReadAsync<JsonElement>(accepted, TestContext.Current.CancellationToken, frameLength: json.Length);
+        await Assert.ThrowsAsync<GuideTransferLimitException>(() => GuideTransfer.ReadAsync<JsonElement>(rejected, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(limit, result.GetProperty("outer").GetProperty(decodedName).GetArrayLength());
+        Assert.Equal(0, result.GetProperty(decodedName).GetArrayLength());
+        Assert.Equal("épisode", result.GetProperty("title").GetString());
+        Assert.Equal(json.Length, accepted.Position);
+        Assert.Equal(42, accepted.ReadByte());
+    }
+
+    /// <summary>Unrelated ASCII and non-ASCII names must not consume either quota, even beside collections exactly at both limits.</summary>
+    [Fact]
+    public async Task ReadAsync_UnrelatedPropertyNames_DoNotCountAsCollections()
+    {
+        // Arrange
+        string[] names = ["channelx", "programx", "synopsis", "metadata", "progr\u00e5m", "channel\u017f", "progr\u0430ms", "\\u0063hannel\\u017f"];
+        var entries = string.Join(",", Enumerable.Repeat("{}", GuideTransfer.MaximumChannels));
+        var otherEntries = entries + ",{}";
+        var programEntries = string.Join(",", Enumerable.Repeat("{}", GuideTransfer.MaximumPrograms));
+        var otherProperties = string.Join(",", names.Select(name => $"\"{name}\":[{otherEntries}]"));
+        var json = Encoding.UTF8.GetBytes($"{{{otherProperties},\"channels\":[{entries}],\"programs\":[{programEntries}]}}");
+        using var input = new FragmentedStream(json, 7);
+
+        // Act
+        var result = await GuideTransfer.ReadAsync<JsonElement>(input, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(names.Length + 2, result.EnumerateObject().Count());
+        Assert.Equal(GuideTransfer.MaximumChannels, result.GetProperty("channels").GetArrayLength());
+        Assert.Equal(GuideTransfer.MaximumPrograms, result.GetProperty("programs").GetArrayLength());
+        Assert.Equal(GuideTransfer.MaximumChannels + 1, result.GetProperty("progr\u00e5m").GetArrayLength());
+    }
+
+    /// <summary>Common unescaped properties do not allocate one decoded name per token in the warmed collection counter.</summary>
+    [Fact]
+    public void CollectionCounter_UnescapedProperties_AvoidsDecodedNames()
+    {
+        // Arrange
+        var type = typeof(GuideTransfer).GetNestedType("CollectionCounter", BindingFlags.NonPublic)!;
+        var accept = type.GetMethod("Accept", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var content = Encoding.UTF8.GetBytes(string.Join(",", Enumerable.Repeat("\"synopsis\":0", 128)) + "}");
+        AcceptBlock CreateStartedCounter()
+        {
+            var counter = accept.CreateDelegate<AcceptBlock>(Activator.CreateInstance(type, nonPublic: true)!);
+            // Supply enough bytes to finish BOM detection and open the object before measuring.
+            counter("{  "u8, false, CancellationToken.None);
+            return counter;
+        }
+
+        for (var index = 0; index < 64; index++) { CreateStartedCounter()(content, true, CancellationToken.None); }
+        var counters = Enumerable.Range(0, 64).Select(_ => CreateStartedCounter()).ToArray();
+
+        // Act
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (var counter in counters) { counter(content, true, CancellationToken.None); }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // Assert
+        Assert.InRange(allocated, 0, 4096);
+    }
+
     /// <summary>Streaming retains the existing JSON envelope in both old-writer/new-reader and new-writer/old-reader directions.</summary>
     [Theory]
     [InlineData(true)]
@@ -252,6 +332,8 @@ public sealed class GuideTransferTests
             }).ToArray()
         };
     }
+
+    private delegate void AcceptBlock(ReadOnlySpan<byte> bytes, bool final, CancellationToken cancellationToken);
 
     private sealed class FragmentedStream(byte[] content, int fragmentSize = 7) : MemoryStream(content)
     {

@@ -297,8 +297,10 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
     {
         private readonly byte[] _frame = new byte[1920 * 1080 * 3];
         private readonly PeriodicTimer _timer = new(TimeSpan.FromSeconds(1d / 15), clock);
+        private readonly HashSet<string> _healthySources = new(StringComparer.Ordinal);
         private (PixelTile Tile, SourceFrame? Frame)[] _tiles = [];
         private Task[] _workers = [];
+        private int _sourceCount;
         private int _position;
         private int _healthy = -1;
 
@@ -307,6 +309,8 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
         {
             _tiles = tiles;
             _workers = workers;
+            _sourceCount = tiles.Select(tile => tile.Tile.SourceKey).OfType<string>().Distinct(StringComparer.Ordinal).Count();
+            _healthySources.EnsureCapacity(_sourceCount);
         }
 
         /// <summary>Discards the partial raw frame after the preceding encoder's input pump has stopped.</summary>
@@ -325,27 +329,30 @@ public sealed class VideoGridCompositor(IMediaProcessFactory processFactory, ILo
                 {
                     return 0;
                 }
-                foreach (var worker in _workers.Where(worker => worker.IsFaulted))
+                foreach (var worker in _workers)
                 {
-                    await worker;
+                    if (worker.IsFaulted)
+                    {
+                        await worker;
+                    }
                 }
                 Array.Clear(_frame);
-                var healthy = new HashSet<string>(StringComparer.Ordinal);
+                _healthySources.Clear();
                 foreach (var (tile, frame) in _tiles)
                 {
                     if (frame is not null && frame.CopyTo(_frame, tile))
                     {
-                        healthy.Add(frame.SourceKey);
+                        _healthySources.Add(frame.SourceKey);
                     }
                     else if (tile.SourceKey is not null)
                     {
                         DrawUnavailable(tile);
                     }
                 }
-                if (healthy.Count != _healthy)
+                if (_healthySources.Count != _healthy)
                 {
-                    _healthy = healthy.Count;
-                    reportHealth(_healthy, _tiles.Select(tile => tile.Tile.SourceKey).OfType<string>().Distinct(StringComparer.Ordinal).Count());
+                    _healthy = _healthySources.Count;
+                    reportHealth(_healthy, _sourceCount);
                 }
             }
             var length = Math.Min(buffer.Length, _frame.Length - _position);

@@ -309,17 +309,12 @@ public class StreamController : ControllerBase
             {
                 using var reader = new StreamReader(stream);
                 var manifest = reader.ReadToEnd();
-                if (!CmafStreamPlanner.IsDashManifestComplete(manifest))
+                if (!CmafStreamPlanner.TryRewriteDashManifest(manifest, session.AudioRenditions, session.SourceVideoCodec, out var rewritten))
                 {
                     return StatusCode(425, new { code = "media_manifest_not_ready", error = "The media manifest is being published.", stage = "delivery" });
                 }
-                manifest = CmafStreamPlanner.RewriteManifestAudioLabels(manifest, session.AudioRenditions);
-                if (session.SourceVideoCodec is { } sourceVideoCodec)
-                {
-                    manifest = CmafStreamPlanner.RewriteManifestCodecs(manifest, sourceVideoCodec);
-                }
                 Response.Headers.CacheControl = "no-cache, no-store";
-                return Content(manifest, "application/dash+xml");
+                return Content(rewritten, "application/dash+xml");
             }
         }
 
@@ -353,11 +348,10 @@ public class StreamController : ControllerBase
                 using var playlistReader = new StreamReader(stream);
                 using var dashReader = new StreamReader(dashStream);
                 var dashManifest = dashReader.ReadToEnd();
-                if (!CmafStreamPlanner.IsDashManifestComplete(dashManifest))
+                if (!CmafStreamPlanner.TryReadAndRewriteHlsProgramDateTimes(playlistReader, dashManifest, out var playlist))
                 {
                     return StatusCode(425, new { code = "media_manifest_not_ready", error = "The media manifest is being published.", stage = "delivery" });
                 }
-                var playlist = CmafStreamPlanner.RewriteHlsProgramDateTimes(playlistReader.ReadToEnd(), dashManifest);
                 Response.Headers.CacheControl = "no-cache, no-store";
                 return Content(playlist, "application/vnd.apple.mpegurl");
             }
