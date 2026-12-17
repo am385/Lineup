@@ -69,10 +69,17 @@ public sealed class GuideTransferTests
         // Arrange
         var type = typeof(GuideTransfer).GetNestedType("CollectionCounter", BindingFlags.NonPublic)!;
         var accept = type.GetMethod("Accept", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var content = Encoding.UTF8.GetBytes("{" + string.Join(",", Enumerable.Repeat("\"synopsis\":0", 128)) + "}");
-        AcceptBlock CreateCounter() => accept.CreateDelegate<AcceptBlock>(Activator.CreateInstance(type, nonPublic: true)!);
-        for (var index = 0; index < 64; index++) { CreateCounter()(content, true, CancellationToken.None); }
-        var counters = Enumerable.Range(0, 64).Select(_ => CreateCounter()).ToArray();
+        var content = Encoding.UTF8.GetBytes(string.Join(",", Enumerable.Repeat("\"synopsis\":0", 128)) + "}");
+        AcceptBlock CreateStartedCounter()
+        {
+            var counter = accept.CreateDelegate<AcceptBlock>(Activator.CreateInstance(type, nonPublic: true)!);
+            // Supply enough bytes to finish BOM detection and open the object before measuring.
+            counter("{  "u8, false, CancellationToken.None);
+            return counter;
+        }
+
+        for (var index = 0; index < 64; index++) { CreateStartedCounter()(content, true, CancellationToken.None); }
+        var counters = Enumerable.Range(0, 64).Select(_ => CreateStartedCounter()).ToArray();
 
         // Act
         var before = GC.GetAllocatedBytesForCurrentThread();
