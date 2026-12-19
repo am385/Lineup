@@ -59,13 +59,14 @@ public sealed class NativeRtspTlsTests
         {
             var caFile = Path.Combine(directory.FullName, "ca.pem");
             await File.WriteAllTextAsync(caFile, (trusted ? certificate : other).ExportCertificatePem(), lifetime.Token);
-            var acquisition = new RtspStreamAcquisition(new NativeFactory(executable!));
+            var acquisition = new NetworkStreamAcquisition(new NativeFactory(executable!));
+            var mediaRequest = UniFiProtectDevice.CreateAcquisitionRequest(new Uri($"rtsps://127.0.0.1:{endpoint.Port}/private-test-token?enableSrtp"),
+                OperatingSystem.IsWindows() ? null : caFile, skipCertificateValidation);
 
             // Act
             var exception = await Record.ExceptionAsync(async () =>
             {
-                await using var lease = await acquisition.OpenAsync(new Uri($"rtsps://127.0.0.1:{endpoint.Port}/private-test-token?enableSrtp"),
-                    OperatingSystem.IsWindows() ? null : caFile, lifetime.Token, skipCertificateValidation);
+                await using var lease = await acquisition.OpenAsync(mediaRequest, lifetime.Token);
             });
             var observed = await server.WaitAsync(lifetime.Token);
 

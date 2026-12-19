@@ -64,9 +64,11 @@ Container paths must refer to a read-only mounted file
 inside the container, not the Windows host path. Include the trust chain needed
 by both the HTTPS and media endpoints. Certificate support also depends on the
 installed Jellyfin FFmpeg TLS backend; there is no automatic insecure fallback.
-Use the repository-pinned Jellyfin FFmpeg 8.1.3 build. Before launching any
-tokenized input, Lineup probes its RTSP demuxer for certificate and hostname
-verification options; older builds lacking them fail without receiving the URL.
+Use the repository-pinned Jellyfin FFmpeg 8.1.3 build. Before launching a
+tokenized input, the shared network acquisition checks the requested TLS options
+in FFmpeg's RTSP demuxer; older builds lacking them fail without receiving the URL.
+A failed check is retried on the next acquisition after replacing FFmpeg in place.
+Protect opts into pinning the verified hostname for this direct RTSPS connection.
 
 For a trusted local network where you explicitly accept the risk, enable
 **Skip certificate validation (insecure)** on this Physical Device. This

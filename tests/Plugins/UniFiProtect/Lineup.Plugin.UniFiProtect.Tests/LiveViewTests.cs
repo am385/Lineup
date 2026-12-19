@@ -130,7 +130,7 @@ public sealed class LiveViewTests
         {
             EnableLiveViews = enabled,
             LiveViewMajorChannelNumber = 2000
-        }, "7.4.112", client, new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()));
+        }, "7.4.112", client, new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()));
         string ReadViews()
         {
             liveViewCalls++;
@@ -233,7 +233,7 @@ public sealed class LiveViewTests
         }));
         var id = PhysicalDeviceId.New();
         using var device = new UniFiProtectDevice(id, "Test", _configuration with { EnableLiveViews = true, LiveViewMajorChannelNumber = 2000 },
-            "7.4.112", client, new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()));
+            "7.4.112", client, new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()));
         var request = new PhysicalStreamRequest { ChannelId = new(id, "liveview:view") };
 
         // Act
@@ -864,7 +864,7 @@ public sealed class LiveViewTests
         using var client = new UniFiProtectClient(_configuration, new Handler(_ => new(HttpStatusCode.TooManyRequests)), clock);
         var id = PhysicalDeviceId.New();
         using var device = new UniFiProtectDevice(id, "Test", _configuration with { EnableLiveViews = true, LiveViewMajorChannelNumber = 2000 },
-            "7.4.112", client, new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()));
+            "7.4.112", client, new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()));
         var request = new PhysicalStreamRequest { ChannelId = new(id, "liveview:view") };
         var pending = device.ResolveCompositionAsync(request, TestContext.Current.CancellationToken);
         await clock.WaitForTimerAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
@@ -896,7 +896,7 @@ public sealed class LiveViewTests
         }));
         var id = PhysicalDeviceId.New();
         using var device = new UniFiProtectDevice(id, "Test", _configuration with { EnableLiveViews = true, LiveViewMajorChannelNumber = 2000 },
-            "7.4.112", client, new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()));
+            "7.4.112", client, new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()));
         await device.RefreshLineupAsync(TestContext.Current.CancellationToken);
 
         // Act
@@ -1016,7 +1016,7 @@ public sealed class LiveViewTests
 
     private sealed class GridMedia : IMediaProcessFactory
     {
-        private readonly ConcurrentBag<RtspStreamAcquisitionTests.CameraProcessFactory> _processes = [];
+        private readonly ConcurrentBag<ProtectNetworkAcquisitionTests.CameraProcessFactory> _processes = [];
 
         /// <summary>Gets the number of decoder and encoder processes transferred to the compositor.</summary>
         public int Count => _processes.Count;
@@ -1024,7 +1024,7 @@ public sealed class LiveViewTests
         /// <inheritdoc />
         public System.Diagnostics.Process Start(MediaProcessRequest request)
         {
-            var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(new byte[2 * 2 * 3]);
+            var factory = new ProtectNetworkAcquisitionTests.CameraProcessFactory(new byte[2 * 2 * 3]);
             var process = factory.Start(request);
             _processes.Add(factory);
             return process;
@@ -1049,7 +1049,7 @@ public sealed class LiveViewTests
             if (inventory || probe || !request.Arguments.Contains("-c:v:0"))
             {
                 var payload = inventory ? Encoding.UTF8.GetBytes("V h264_nvenc\nV h264_videotoolbox\n") : probe ? [] : pixels;
-                var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(payload, hold: !inventory && !probe, owned: true);
+                var factory = new ProtectNetworkAcquisitionTests.CameraProcessFactory(payload, hold: !inventory && !probe, owned: true);
                 var camera = factory.Start(request);
                 _exits.Add(factory.Exited);
                 return camera;
