@@ -12,7 +12,7 @@ internal sealed class UniFiProtectDevice(
     string version,
     UniFiProtectClient client,
     ProtectChannelNumbers numbers,
-    RtspStreamAcquisition media,
+    NetworkStreamAcquisition media,
     VideoGridCompositor? compositor = null) : IPhysicalTunerDevice, IPhysicalDeviceStatusCapability, IPhysicalDeviceInformationCapability,
         IPhysicalStreamDiagnosticCapability, IPhysicalStreamCompositionCapability, IPhysicalStreamRetentionCapability, IDisposable
 {
@@ -170,7 +170,7 @@ internal sealed class UniFiProtectDevice(
                 var uri = await client.GetStreamAsync(camera.Id, startup.Token);
                 try
                 {
-                    acquired = await media.OpenAsync(uri, configuration.CertificateAuthorityFile, startup.Token, configuration.SkipCertificateValidation);
+                    acquired = await media.OpenAsync(CreateAcquisitionRequest(uri, configuration.CertificateAuthorityFile, configuration.SkipCertificateValidation), startup.Token);
                 }
                 catch (MediaProcessException) when (attempt == 0)
                 {
@@ -218,6 +218,30 @@ internal sealed class UniFiProtectDevice(
             }
         }
     }
+
+    /// <summary>Configures the shared network acquisition for a validated Protect RTSPS input.</summary>
+    internal static NetworkStreamRequest CreateAcquisitionRequest(Uri source, string? certificateAuthorityFile = null, bool skipCertificateValidation = false) => new()
+    {
+        Source = source,
+        VerifyTlsCertificates = !skipCertificateValidation,
+        CertificateAuthorityFile = certificateAuthorityFile,
+        RequireExplicitTlsVerification = true,
+        PinRtspTlsHost = true,
+        AllowedRtspMediaTypes = "video+audio",
+        RequireH264OrHevcVideo = true,
+        RepeatVideoHeaders = true,
+        ResourceRole = "camera-acquisition",
+        StartupTimeout = TimeSpan.FromSeconds(35),
+        UnusableMediaMessage = "The secure camera stream did not deliver usable random-access MPEG-TS video. Check its codec and stream configuration.",
+        StartupTimeoutMessage = "The secure camera stream did not deliver usable video within the startup deadline.",
+        DescribeFailure = failure => failure switch
+        {
+            NetworkStreamFailure.Rejected => "The camera rejected the stream URL; refresh the camera stream settings.",
+            NetworkStreamFailure.Tls => "The camera TLS connection failed; check its certificate and hostname. Schannel requires operating-system trust; other TLS backends can use a CA file.",
+            NetworkStreamFailure.UnsupportedFormat => "The camera codec or secure transport is not supported by this MPEG-TS acquisition.",
+            _ => "The camera media connection ended; check camera availability, stream quality, and RTSPS compatibility."
+        }
+    };
 
     /// <inheritdoc />
     public async Task<PhysicalDeviceStatusSnapshot> RefreshStatusAsync(CancellationToken cancellationToken = default)

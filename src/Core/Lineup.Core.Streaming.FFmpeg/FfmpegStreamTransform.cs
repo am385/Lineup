@@ -200,7 +200,7 @@ public sealed class FfmpegStreamTransform
             }
             else if (key == "progress" && value is "continue" or "end")
             {
-                logger.LogInformation(
+                logger.LogTrace(
                     "Media transform progress for process {MediaProcessId}: {VideoFrames} frames, output time {OutputTimeMicroseconds} us, processing speed {ProcessingSpeed}x.",
                     processId, _frames, _mediaTime, _speed);
                 _frames = null;

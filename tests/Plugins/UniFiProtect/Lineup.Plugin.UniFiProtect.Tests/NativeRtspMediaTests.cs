@@ -23,9 +23,10 @@ public sealed class NativeRtspMediaTests
         var directory = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "protect-media-artifacts", Guid.NewGuid().ToString("N")));
         try
         {
-            var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(RtspStreamAcquisitionTests.VideoPacket(), hold: false);
+            var factory = new ProtectNetworkAcquisitionTests.CameraProcessFactory(ProtectNetworkAcquisitionTests.VideoPacket(), hold: false);
+            var request = UniFiProtectDevice.CreateAcquisitionRequest(new Uri("rtsps://protect.test/synthetic"));
             IReadOnlyList<string> acquisitionArguments;
-            await using (var lease = await new RtspStreamAcquisition(factory).OpenAsync(new Uri("rtsps://protect.test/synthetic"), null, lifetime.Token))
+            await using (var lease = await new NetworkStreamAcquisition(factory).OpenAsync(request, lifetime.Token))
             {
                 acquisitionArguments = factory.Request!.Arguments;
             }

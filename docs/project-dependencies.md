@@ -182,7 +182,7 @@ flowchart TB
 | `Lineup.Core.Extensibility` | Library | Stable plugin boundary: tuner, guide-source, guide-output, virtual-output, stream, settings, status, and host-capability interfaces plus portable validation primitives. | `Lineup.Core.Common` |
 | `Lineup.Core` | Library | Provider-neutral application behavior: topology and settings, device and guide orchestration, channel routing, capacity, shared stream multiplexing, transcoding policy, persistence, and status services. | `Lineup.Core.Common`, `Lineup.Core.Extensibility` |
 | `Lineup.Core.Hosting` | Library | Trusted hosted-service composition for topology, device refresh, guide work, and shutdown; application adapters for graph leases, settings, cached channel metadata, media probing, and subtitle storage. | `Lineup.Core`, `Lineup.Core.Streaming.FFmpeg` |
-| `Lineup.Core.Streaming.FFmpeg` | Library | Portable FFmpeg/FFprobe process control, stream probing, MPEG-TS transforms, immutable-profile planners, synthetic streams, provider-neutral network and RTSPS acquisition, and process error handling. | `Lineup.Core.Extensibility` |
+| `Lineup.Core.Streaming.FFmpeg` | Library | Portable FFmpeg/FFprobe process control, stream probing, MPEG-TS transforms, immutable-profile planners, synthetic streams, provider-neutral network acquisition (including RTSPS), and process error handling. | `Lineup.Core.Extensibility` |
 | `Lineup.Core.VirtualOutputs.Protocol` | Library | Versioned, dependency-light local IPC messages and bounded framing shared by the trusted host and isolated output/discovery workers. | `Lineup.Core.Common` |
 | `Lineup.Core.VirtualOutputs.Hosting` | Library | Worker-side bootstrap and activation parsing, authenticated capability-broker client, lease renewal, TLS material loading, and fail-closed worker lifecycle. | `Lineup.Core.Common`, `Lineup.Core.VirtualOutputs.Protocol` |
 | `Lineup.Core.VirtualOutputs.Runtime` | Library | Trusted-host worker package verification, process activation and supervision, local IPC server, capability brokerage, enrollment, resource limits, restart policy, and runtime status. | `Lineup.Core.Common`, `Lineup.Core`, `Lineup.Core.Hosting`, `Lineup.Core.Extensibility`, `Lineup.Core.Streaming.FFmpeg`, `Lineup.Core.VirtualOutputs.Protocol` |
@@ -231,7 +231,7 @@ There is no FFmpeg-to-Core dependency exception.
 
 | Project | Type | Purpose and usage | Direct project dependencies |
 |---|---|---|---|
-| `Lineup.Plugin.UniFiProtect` | Library | Local integration API, stable camera numbering, physical input and optional private connection telemetry. Uses the portable owned RTSPS-to-MPEG-TS acquisition bridge; composed by Web. | `Lineup.Core.Extensibility`, `Lineup.Core.Streaming.FFmpeg` |
+| `Lineup.Plugin.UniFiProtect` | Library | Local integration API, stable camera numbering, physical input and optional private connection telemetry. Configures the shared network acquisition for RTSPS-to-MPEG-TS; composed by Web. | `Lineup.Core.Extensibility`, `Lineup.Core.Streaming.FFmpeg` |
 
 ### Web Player
 

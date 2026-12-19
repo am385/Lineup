@@ -1,10 +1,14 @@
 using System.Diagnostics;
 using System.Globalization;
+using Lineup.App.Web.Services;
 using Lineup.TestSupport;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using Serilog.Events;
+using Serilog.Extensions.Logging;
 using Xunit;
+using LoggerConfiguration = Serilog.LoggerConfiguration;
 
 namespace Lineup.App.Web.Tests.Services;
 
@@ -476,6 +480,30 @@ public sealed class FfmpegStreamDiagnosticsTests
         Assert.True(input.Canceled);
     }
 
+    /// <summary>Verifies routine FFmpeg progress is visible in Logs at Trace but not at higher levels.</summary>
+    [Fact]
+    public async Task Output_PeriodicProgress_IsVisibleOnlyAtTrace()
+    {
+        // Arrange
+        var events = new InMemoryLogEventStore();
+        using var serilog = new LoggerConfiguration().MinimumLevel.Verbose().WriteTo.Sink(events).CreateLogger();
+        using var loggers = new SerilogLoggerFactory(serilog);
+        var logger = loggers.CreateLogger<FfmpegStreamTransform>();
+        var factory = CreateFactory(0, 0, hold: false, standardError: "frame=42\nout_time_us=2800000\nspeed=1x\nprogress=continue\n");
+        var transform = new FfmpegStreamTransform([], factory, logger, "progress-test");
+        var token = TestContext.Current.CancellationToken;
+        const string progress = "Media transform progress";
+
+        // Act
+        await using var lease = await transform.StartAsync(Stream.Null, token);
+        await lease.Stream.CopyToAsync(Stream.Null, token).WaitAsync(TimeSpan.FromSeconds(10), token);
+
+        // Assert
+        var sample = Assert.Single(events.GetEvents(LogEventLevel.Verbose, null, progress, 10));
+        Assert.Contains("42 frames", sample.Message, StringComparison.Ordinal);
+        Assert.Empty(events.GetEvents(LogEventLevel.Debug, null, progress, 10));
+    }
+
     /// <summary>Verifies flow sampling reports a blocked stdin write on a controlled clock and releases its timer with the pump.</summary>
     [Fact]
     public async Task PumpAsync_BlockedStdin_ReportsProcessAndUnreadWriteAge()
@@ -606,7 +634,7 @@ public sealed class FfmpegStreamDiagnosticsTests
         }
     }
 
-    private static IMediaProcessFactory CreateFactory(int length, int exitCode, bool hold, Action<Process>? started = null, bool blockInput = false)
+    private static IMediaProcessFactory CreateFactory(int length, int exitCode, bool hold, Action<Process>? started = null, bool blockInput = false, string? standardError = null)
     {
         var factory = Substitute.For<IMediaProcessFactory>();
         factory.Start(Arg.Any<MediaProcessRequest>()).Returns(_ =>
@@ -622,8 +650,17 @@ public sealed class FfmpegStreamDiagnosticsTests
                 RedirectStandardError = true
             };
             start.ArgumentList.Add(executable);
-            start.ArgumentList.Add("diagnostics");
-            start.ArgumentList.Add(length.ToString(CultureInfo.InvariantCulture));
+            if (standardError is null)
+            {
+                start.ArgumentList.Add("diagnostics");
+                start.ArgumentList.Add(length.ToString(CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                start.ArgumentList.Add("camera-source");
+                start.ArgumentList.Add(Convert.ToBase64String([0x47]));
+                start.ArgumentList.Add(standardError);
+            }
             start.ArgumentList.Add(exitCode.ToString(CultureInfo.InvariantCulture));
             start.ArgumentList.Add(blockInput ? "blocked" : hold ? "hold" : "exit");
             var process = Process.Start(start) ?? throw new InvalidOperationException("Unable to start the owned diagnostic child.");

@@ -16,19 +16,19 @@ public sealed class UniFiProtectDriver : IPhysicalTunerDriver, IPhysicalDevicePr
     /// <summary>Gets the stable physical adapter kind.</summary>
     public const string DriverKind = "unifi-protect";
     private readonly ProtectChannelNumbers _numbers;
-    private readonly RtspStreamAcquisition _media;
+    private readonly NetworkStreamAcquisition _media;
     private readonly VideoGridCompositor? _compositor;
     private readonly Func<UniFiProtectConfiguration, UniFiProtectClient> _clients;
 
     /// <summary>Initializes a driver with host-owned persistent storage and admitted media processes.</summary>
     public UniFiProtectDriver(string stateDirectory, IMediaProcessFactory processFactory, Microsoft.Extensions.Logging.ILogger? logger = null)
-        : this(new ProtectChannelNumbers(stateDirectory), new RtspStreamAcquisition(processFactory), configuration => new UniFiProtectClient(configuration),
+        : this(new ProtectChannelNumbers(stateDirectory), new NetworkStreamAcquisition(processFactory), configuration => new UniFiProtectClient(configuration),
             new VideoGridCompositor(processFactory, logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance))
     {
     }
 
     /// <summary>Initializes controlled protocol and media dependencies.</summary>
-    internal UniFiProtectDriver(ProtectChannelNumbers numbers, RtspStreamAcquisition media, Func<UniFiProtectConfiguration, UniFiProtectClient> clients, VideoGridCompositor? compositor = null)
+    internal UniFiProtectDriver(ProtectChannelNumbers numbers, NetworkStreamAcquisition media, Func<UniFiProtectConfiguration, UniFiProtectClient> clients, VideoGridCompositor? compositor = null)
     {
         _numbers = numbers;
         _media = media;

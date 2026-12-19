@@ -60,7 +60,7 @@ public sealed class ProtectTests
         // Arrange
         using var directory = new TestDirectory();
         var paths = new List<string>();
-        var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()), configuration =>
+        var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()), configuration =>
             new UniFiProtectClient(configuration, new Handler(request =>
             {
                 Assert.Equal(HttpMethod.Get, request.Method);
@@ -118,7 +118,7 @@ public sealed class ProtectTests
     {
         // Arrange
         using var directory = new TestDirectory();
-        var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()), configuration =>
+        var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()), configuration =>
             new UniFiProtectClient(configuration, new Handler(request => request.RequestUri!.AbsolutePath.EndsWith("/nvrs", StringComparison.Ordinal)
                 ? new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent("private-api-key and token") }
                 : Json(request.RequestUri.AbsolutePath.EndsWith("meta/info", StringComparison.Ordinal) ? """{"applicationVersion":"7.1.87"}""" : "[]"))));
@@ -595,7 +595,7 @@ public sealed class ProtectTests
         using var client = new UniFiProtectClient(_configuration, new Handler(_ => rejected
             ? new HttpResponseMessage(HttpStatusCode.Forbidden) : Json("""[{"id":"a","state":"CONNECTED"}]""")));
         using var device = new UniFiProtectDevice(PhysicalDeviceId.New(), "Cameras", _configuration, "7.1.87", client,
-            new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()));
+            new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()));
         var channel = Assert.Single(await device.RefreshLineupAsync(TestContext.Current.CancellationToken));
         rejected = true;
 
@@ -617,7 +617,7 @@ public sealed class ProtectTests
     {
         // Arrange
         using var directory = new TestDirectory();
-        var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(new RejectMedia()), configuration =>
+        var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()), configuration =>
             new UniFiProtectClient(configuration, new Handler(request => Json(request.RequestUri!.AbsolutePath.EndsWith("meta/info", StringComparison.Ordinal)
                 ? """{"applicationVersion":"7.1.87"}""" : """[{"id":"a","name":"Front","state":"DISCONNECTED"}]"""))));
         var configuration = new AdapterConfiguration(driver.Kind, JsonSerializer.SerializeToElement(_configuration));
@@ -648,12 +648,12 @@ public sealed class ProtectTests
         // Arrange
         using var directory = new TestDirectory();
         var configuration = _configuration with { SkipCertificateValidation = skipCertificateValidation };
-        var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(RtspStreamAcquisitionTests.VideoPacket());
+        var factory = new ProtectNetworkAcquisitionTests.CameraProcessFactory(ProtectNetworkAcquisitionTests.VideoPacket());
         using var client = new UniFiProtectClient(configuration, new Handler(request =>
             Json(request.RequestUri!.AbsolutePath.EndsWith("rtsps-stream", StringComparison.Ordinal)
                 ? """{"high":"rtsps://protect.test/private-token"}""" : """[{"id":"a","state":"CONNECTED"}]""")));
         using var device = new UniFiProtectDevice(PhysicalDeviceId.New(), "Cameras", configuration, "7.1.87", client,
-            new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(factory));
+            new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(factory));
         var channel = Assert.Single(await device.RefreshLineupAsync(TestContext.Current.CancellationToken));
 
         // Act
@@ -679,7 +679,7 @@ public sealed class ProtectTests
         using var directory = new TestDirectory();
         var offline = false;
         var urls = 0;
-        var factory = new RtspStreamAcquisitionTests.CameraProcessFactory(RtspStreamAcquisitionTests.VideoPacket());
+        var factory = new ProtectNetworkAcquisitionTests.CameraProcessFactory(ProtectNetworkAcquisitionTests.VideoPacket());
         var configuration = _configuration with { MaximumStreams = 1, TelemetryUsername = "local", TelemetryPassword = "secret" };
         using var client = new UniFiProtectClient(configuration, new Handler(request =>
         {
@@ -702,7 +702,7 @@ public sealed class ProtectTests
             return Json(offline ? """[{"id":"a","name":"Front","state":"DISCONNECTED"}]""" : """[{"id":"a","name":"Front","state":"CONNECTED"}]""");
         }));
         using var device = new UniFiProtectDevice(PhysicalDeviceId.New(), "Cameras", configuration, "7.1.87", client,
-            new ProtectChannelNumbers(directory.Path), new RtspStreamAcquisition(factory));
+            new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(factory));
         var channel = Assert.Single(await device.RefreshLineupAsync(TestContext.Current.CancellationToken));
         var request = new PhysicalStreamRequest { ChannelId = channel.Id };
 
