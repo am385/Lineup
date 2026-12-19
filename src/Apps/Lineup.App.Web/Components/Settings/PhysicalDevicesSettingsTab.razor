@@ -220,6 +220,10 @@
                                             {
                                                 <UniFiProtectSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" />
                                             }
+                                            @if (device.Kind == Lineup.Plugin.M3U.M3uPhysicalTunerDriver.DriverKind)
+                                            {
+                                                <M3uSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" />
+                                            }
                                             <div class="col-12">
                                                 @{
                                                     var probeState = Host.GetPhysicalDeviceProbeState(device);

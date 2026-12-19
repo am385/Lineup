@@ -9,6 +9,7 @@ using Lineup.Plugin.GuideOutputs.Json.Plugin;
 using Lineup.Plugin.LineupLink.Guides;
 using Lineup.Plugin.LineupLink.Physical;
 using Lineup.Plugin.LineupLink.Virtual;
+using Lineup.Plugin.M3U;
 using Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner;
 using Lineup.Plugin.GuideOutputs.Xmltv.Plugin;
 using Microsoft.Extensions.DependencyInjection;
@@ -153,6 +154,23 @@ public sealed class ProgramTests
         Assert.Contains(services, descriptor =>
             descriptor.ServiceType == typeof(HdHomeRunVirtualTunerDriver) &&
             descriptor.ImplementationType == typeof(HdHomeRunVirtualTunerDriver));
+    }
+
+    /// <summary>Verifies the TUI composes the M3U playlist input, XMLTV guide source and playlist output so their descriptor-driven settings are editable.</summary>
+    [Fact]
+    public void AddStreamingAdapters_RegistersM3uDrivers()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        // Act
+        Program.AddStreamingAdapters(services);
+
+        // Assert
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(M3uPhysicalTunerDriver));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IPhysicalTunerDriver) && descriptor.ImplementationFactory is not null);
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(M3uGuideSourceDriver));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(M3uVirtualTunerDriver));
     }
 
     /// <summary>Verifies physical devices are activated before dependent guide sources.</summary>

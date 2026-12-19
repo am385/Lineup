@@ -428,7 +428,7 @@ public sealed class PackagingTests
         Assert.Equal(expected, executable);
     }
 
-    /// <summary>Verifies the authoritative inventory preserves all four shipped workers and literal MSBuild/tool metadata.</summary>
+    /// <summary>Verifies the authoritative inventory preserves all five shipped workers and literal MSBuild/tool metadata.</summary>
     [Fact]
     public void SharedInventory_PreservesShippedWorkerContracts()
     {
@@ -440,7 +440,7 @@ public sealed class PackagingTests
         var workers = inventory.Descendants("_LineupBuiltInWorker").ToArray();
 
         // Assert
-        Assert.Equal(["lineup-link", "hdhomerun", "hdhomerun-discovery", "web-player"], workers.Select(worker => (string?)worker.Attribute("Include")).ToArray());
+        Assert.Equal(["lineup-link", "hdhomerun", "hdhomerun-discovery", "web-player", "m3u-output"], workers.Select(worker => (string?)worker.Attribute("Include")).ToArray());
         foreach (var worker in workers)
         {
             Assert.Equal((string?)worker.Attribute("Include"), (string?)worker.Attribute("AdapterKind"));

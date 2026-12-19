@@ -1,29 +1,29 @@
-.guide-output-endpoints {
+.api-endpoints {
     overflow: hidden;
     border: 1px solid var(--bs-border-color);
     border-radius: var(--bs-border-radius);
     background: var(--bs-tertiary-bg);
 }
 
-.guide-output-endpoint-row {
+.api-endpoint-row {
     display: grid;
-    grid-template-columns: 7rem minmax(0, 1fr) auto;
+    grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto;
     gap: 0.75rem;
     align-items: center;
     padding: 0.75rem;
 }
 
-.guide-output-endpoint-row + .guide-output-endpoint-row {
+.api-endpoint-row + .api-endpoint-row {
     border-top: 1px solid var(--bs-border-color);
 }
 
-.guide-output-endpoint-description {
+.api-endpoint-description {
     display: flex;
     flex-direction: column;
     min-width: 0;
 }
 
-.guide-output-endpoint-path {
+.api-endpoint-url {
     display: block;
     min-width: 0;
     overflow: hidden;
@@ -36,31 +36,25 @@
     white-space: nowrap;
 }
 
-.guide-output-endpoint-actions {
+.api-endpoint-actions {
     flex-shrink: 0;
 }
 
-.guide-output-endpoint-help {
-    padding: 0 0.75rem 0.75rem;
-    color: var(--bs-secondary-color);
-    font-size: 0.875em;
-}
-
 @media (max-width: 575.98px) {
-    .guide-output-endpoint-row {
+    .api-endpoint-row {
         grid-template-columns: minmax(0, 1fr) auto;
     }
 
-    .guide-output-endpoint-description {
+    .api-endpoint-description {
         grid-column: 1;
     }
 
-    .guide-output-endpoint-path {
+    .api-endpoint-url {
         grid-column: 1 / -1;
         grid-row: 2;
     }
 
-    .guide-output-endpoint-actions {
+    .api-endpoint-actions {
         grid-column: 2;
         grid-row: 1;
     }

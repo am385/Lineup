@@ -520,6 +520,7 @@
   <data name="Settings_AboutXmltvOutputTitle" xml:space="preserve"><value>XMLTV 输出设置</value></data>
   <data name="Settings_AccessTokenHelp" xml:space="preserve"><value>****** 由远程虚拟设备签发。请像密码一样妥善保管。</value></data>
   <data name="Settings_AccessTokenLabel" xml:space="preserve"><value>访问令牌</value></data>
+  <data name="Settings_AdapterConfigurationInvalid" xml:space="preserve"><value>无法读取已保存的设置，因此显示默认值。保存后将替换无法读取的设置。</value></data>
   <data name="Settings_AddGuideOutputButton" xml:space="preserve"><value>添加节目指南输出</value></data>
   <data name="Settings_AddGuideOutputTypeDescription" xml:space="preserve"><value>添加一个 {0} 节目指南输出。</value></data>
   <data name="Settings_AddGuideSourceButton" xml:space="preserve"><value>添加节目指南源</value></data>
@@ -543,7 +544,13 @@
   <data name="Settings_AllowedClientNetworksLabel" xml:space="preserve"><value>允许客户端网络</value></data>
   <data name="Settings_ApiDocumentationDescription" xml:space="preserve"><value>浏览 Lineup 生成的 API 参考、端点说明、参数、请求架构和响应架构。</value></data>
   <data name="Settings_ApiDocumentationHeading" xml:space="preserve"><value>API文档</value></data>
-  <data name="Settings_ApiEndpointLabel" xml:space="preserve"><value>API 端点</value></data>
+  <data name="Settings_ApiEndpointActions" xml:space="preserve"><value>{0} 操作</value></data>
+  <data name="Settings_ApiEndpointCopy" xml:space="preserve"><value>复制 {0} URL</value></data>
+  <data name="Settings_ApiEndpointDownload" xml:space="preserve"><value>下载 {0}</value></data>
+  <data name="Settings_ApiEndpointOpen" xml:space="preserve"><value>打开 {0}</value></data>
+  <data name="Settings_ApiEndpointsHeading" xml:space="preserve"><value>API 端点</value></data>
+  <data name="Settings_ApiEndpointsHelp" xml:space="preserve"><value>客户端访问此输出所用的地址。使用新地址前请先保存更改。</value></data>
+  <data name="Settings_ApiEndpointsUnavailable" xml:space="preserve"><value>此输出的监听地址、端口和设备 ID 有效后将显示端点。</value></data>
   <data name="Settings_ApiPrivacyDescriptionPrefix" xml:space="preserve"><value>外部仪表板可以从以下位置读取当前 Lineup 状态：</value></data>
   <data name="Settings_ApiPrivacyDescriptionSuffix" xml:space="preserve"><value>此只读端点未经身份验证，应仅向受信任的网络公开。</value></data>
   <data name="Settings_ApiPrivacyHeading" xml:space="preserve"><value>状态 API 隐私</value></data>
@@ -590,8 +597,6 @@
   <data name="Settings_ConnectionTestSuccess" xml:space="preserve"><value>已成功连接到 {0}。</value></data>
   <data name="Settings_ConnectionTestUnavailable" xml:space="preserve"><value>此物理设备插件不提供连接测试。</value></data>
   <data name="Settings_ConnectionTestUnsupported" xml:space="preserve"><value>{0} 不支持连接测试。</value></data>
-  <data name="Settings_CopyGuideOutputLabel" xml:space="preserve"><value>复制节目指南输出</value></data>
-  <data name="Settings_CopyStableGuideOutputLabel" xml:space="preserve"><value>复制稳定节目指南输出</value></data>
   <data name="Settings_CoreSavedWebConflict" xml:space="preserve"><value>Core 设置已保存，但 Web 设置被同时更改，因此未保存。请重新加载后重试；已提交的更改未被回滚。</value></data>
   <data name="Settings_CoreSavedWebFailure" xml:space="preserve"><value>Core 设置已保存，但 Web 设置未保存。请重试保存或重新加载；已提交的更改未被回滚。错误：{0}</value></data>
   <data name="Settings_CpuLimitHelp" xml:space="preserve"><value>工作进程的 CPU 上限。设为 0 表示不配置限制。</value></data>
@@ -625,8 +630,6 @@
   <data name="Settings_DisabledChannelsReturnError" xml:space="preserve"><value>返回“频道已禁用”错误</value></data>
   <data name="Settings_DisabledChannelsStreamSlate" xml:space="preserve"><value>播放“频道已禁用”提示画面</value></data>
   <data name="Settings_DisabledLowercase" xml:space="preserve"><value>已禁用</value></data>
-  <data name="Settings_DownloadGuideOutputLabel" xml:space="preserve"><value>下载节目指南输出</value></data>
-  <data name="Settings_DownloadStableGuideOutputLabel" xml:space="preserve"><value>下载稳定节目指南输出</value></data>
   <data name="Settings_DrainTimeoutHelp" xml:space="preserve"><value>重启或关闭期间允许活动请求完成的最长时间。</value></data>
   <data name="Settings_DrainTimeoutLabel" xml:space="preserve"><value>排空超时</value></data>
   <data name="Settings_EmptyGuideSourceSelectionHelp" xml:space="preserve"><value>选择为空时，会动态包括所有已启用的节目指南源。</value></data>
@@ -635,6 +638,17 @@
   <data name="Settings_EnableNetworkDiscoveryHelp" xml:space="preserve"><value>具有已发布 URL 的已启用虚拟 HDHomeRun 设备将在本地网络上发布。</value></data>
   <data name="Settings_EnableNetworkDiscoveryLabel" xml:space="preserve"><value>启用 UDP 和 SSDP 网络发现</value></data>
   <data name="Settings_EnabledLabel" xml:space="preserve"><value>已启用</value></data>
+  <data name="Settings_EndpointCmafStart" xml:space="preserve"><value>启动流会话</value></data>
+  <data name="Settings_EndpointCmafStartHelp" xml:space="preserve"><value>使用 POST 发送某个频道号的 JSON 流请求。响应包含该会话的 HLS 和 DASH 清单 URL。</value></data>
+  <data name="Settings_EndpointDeviceUrl" xml:space="preserve"><value>设备 URL</value></data>
+  <data name="Settings_EndpointDeviceUrlHelp" xml:space="preserve"><value>在 Plex、Jellyfin 或 Emby 中添加为网络调谐器</value></data>
+  <data name="Settings_EndpointDiscovery" xml:space="preserve"><value>发现</value></data>
+  <data name="Settings_EndpointLineupJson" xml:space="preserve"><value>频道列表 JSON</value></data>
+  <data name="Settings_EndpointLineupLinkApi" xml:space="preserve"><value>Lineup Link API</value></data>
+  <data name="Settings_EndpointLineupLinkApiHelp" xml:space="preserve"><value>需要访问授权；客户端使用连接包进行连接</value></data>
+  <data name="Settings_EndpointLineupM3u" xml:space="preserve"><value>频道列表 M3U</value></data>
+  <data name="Settings_EndpointPlaylist" xml:space="preserve"><value>播放列表</value></data>
+  <data name="Settings_EndpointPlaylistHelp" xml:space="preserve"><value>添加到 IPTV 播放器</value></data>
   <data name="Settings_EpgFetchHeading" xml:space="preserve"><value>EPG 获取设置</value></data>
   <data name="Settings_EpgHistoryRetentionHelp" xml:space="preserve"><value>保留在此时间窗口内结束的节目。默认值为 24 小时；设为 0 可在成功导入后移除已结束的节目。</value></data>
   <data name="Settings_EpgHistoryRetentionLabel" xml:space="preserve"><value>过去的节目指南历史记录（小时）</value></data>
@@ -764,6 +778,34 @@
   <data name="Settings_LogLevelTrace" xml:space="preserve"><value>跟踪</value></data>
   <data name="Settings_LogLevelWarning" xml:space="preserve"><value>警告</value></data>
   <data name="Settings_LogRetentionValidation" xml:space="preserve"><value>日志保留时间必须为 1-90 天，文件大小必须为 1-500 MB。</value></data>
+  <data name="Settings_M3uChannelNumbering" xml:space="preserve"><value>频道编号方式</value></data>
+  <data name="Settings_M3uChannelNumberingPlaylist" xml:space="preserve"><value>使用播放列表中的编号</value></data>
+  <data name="Settings_M3uChannelNumberingSequential" xml:space="preserve"><value>按顺序编号</value></data>
+  <data name="Settings_M3uChannelsHeading" xml:space="preserve"><value>频道</value></data>
+  <data name="Settings_M3uConnectionHeading" xml:space="preserve"><value>播放列表</value></data>
+  <data name="Settings_M3uGuideHeading" xml:space="preserve"><value>XMLTV 节目指南</value></data>
+  <data name="Settings_M3uGuideImportAll" xml:space="preserve"><value>导入所有指南频道</value></data>
+  <data name="Settings_M3uGuideImportAllHelp" xml:space="preserve"><value>默认仅导入标识符与播放列表 tvg-id 匹配的指南频道。导入所有频道可进行手动绑定，但大型指南可能占用大量存储空间。</value></data>
+  <data name="Settings_M3uGuidePlaylistUrlPlaceholder" xml:space="preserve"><value>使用播放列表提供的指南</value></data>
+  <data name="Settings_M3uGuideSkipCertificateValidationHelp" xml:space="preserve"><value>仅对此指南的 HTTPS 连接禁用证书及主机名验证。冒充的服务器可能窃取指南凭据。仅在可信网络中使用。</value></data>
+  <data name="Settings_M3uGuideUrl" xml:space="preserve"><value>XMLTV 指南 URL</value></data>
+  <data name="Settings_M3uGuideUrlHelp" xml:space="preserve"><value>可选的 XMLTV 指南 HTTP 或 HTTPS 地址，可为 gzip 压缩。留空则使用每个已订阅播放列表提供的指南。以机密方式存储；留空可保留已保存的 URL。</value></data>
+  <data name="Settings_M3uGuideUsePlaylistUrl" xml:space="preserve"><value>改用播放列表指南</value></data>
+  <data name="Settings_M3uHelp" xml:space="preserve"><value>从 HTTP 或 HTTPS M3U 播放列表导入频道。流可使用 HTTP、HTTPS、HLS、RTSP、RTSPS、UDP 或 RTP。使用“测试并识别”下载播放列表并统计频道数量。</value></data>
+  <data name="Settings_M3uMaximumStreams" xml:space="preserve"><value>最大源流数</value></data>
+  <data name="Settings_M3uMaximumStreamsHelp" xml:space="preserve"><value>提供商允许此播放列表同时使用的流数量。</value></data>
+  <data name="Settings_M3uOutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>可选的可从外部访问的 Lineup 地址（例如反向代理 URL），用于播放列表和流链接。留空则使用当前浏览的地址。</value></data>
+  <data name="Settings_M3uOutputGuideOutputPicker" xml:space="preserve"><value>使用 Lineup XMLTV 节目指南输出</value></data>
+  <data name="Settings_M3uOutputGuideOutputPlaceholder" xml:space="preserve"><value>选择 Lineup XMLTV 节目指南输出…</value></data>
+  <data name="Settings_M3uOutputGuideUrl" xml:space="preserve"><value>XMLTV 节目指南 URL</value></data>
+  <data name="Settings_M3uOutputGuideUrlHelp" xml:space="preserve"><value>在播放列表头部向播放器通告的可选节目指南地址。Lineup XMLTV 节目指南输出使用与此播放列表相同的频道标识符。</value></data>
+  <data name="Settings_M3uPlaylistUrl" xml:space="preserve"><value>播放列表 URL</value></data>
+  <data name="Settings_M3uPlaylistUrlHelp" xml:space="preserve"><value>由于提供商常在播放列表地址中包含凭据，因此以机密方式存储。留空可保留已保存的 URL。</value></data>
+  <data name="Settings_M3uSkipCertificateValidation" xml:space="preserve"><value>跳过证书验证（不安全）</value></data>
+  <data name="Settings_M3uSkipCertificateValidationHelp" xml:space="preserve"><value>仅对此源的 HTTPS 和 RTSPS 连接禁用证书及主机名验证。冒充的服务器可能窃取播放列表凭据。仅在可信网络中使用。</value></data>
+  <data name="Settings_M3uStartingChannel" xml:space="preserve"><value>首个顺序频道号</value></data>
+  <data name="Settings_M3uStartingChannelHelp" xml:space="preserve"><value>分配给播放列表中没有唯一编号的频道，并跳过播放列表已使用的编号。</value></data>
+  <data name="Settings_M3uUserAgent" xml:space="preserve"><value>HTTP 用户代理</value></data>
   <data name="Settings_ManagedProcessOption" xml:space="preserve"><value>托管进程</value></data>
   <data name="Settings_ManagementHostOutputHelp" xml:space="preserve"><value>此输出由管理 UI 主机提供，因此不需要额外的监听器端口。</value></data>
   <data name="Settings_MaximumBrokerCallsHelp" xml:space="preserve"><value>此工作进程可同时向受信任主机发出的最大功能请求数。</value></data>
@@ -812,7 +854,6 @@
   <data name="Settings_PhysicalSubscriptionHelp" xml:space="preserve"><value>控制哪些兼容物理设备可以向此虚拟输出提供频道和调谐器容量。选择“全部”还会自动包括以后添加的兼容设备。</value></data>
   <data name="Settings_PhysicalSubscriptionLabel" xml:space="preserve"><value>物理设备订阅</value></data>
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>除非在相应选项卡中启用覆盖，否则每个物理设备都会继承这些源阶段设置。</value></data>
-  <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>主要端点操作</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>主要端点</value></data>
   <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect 集成 API 密钥</value></data>
   <data name="Settings_ProtectCaFile" xml:space="preserve"><value>受信任的 CA PEM 文件（可选，服务器本地路径）</value></data>
@@ -904,7 +945,6 @@
   <data name="Settings_SharedStoragePrefix" xml:space="preserve"><value>这些共享设置保存到</value></data>
   <data name="Settings_SharedStorageSuffix" xml:space="preserve"><value>并可供 Web 和其他 Lineup 主机使用。</value></data>
   <data name="Settings_SourceStageName" xml:space="preserve"><value>源阶段</value></data>
-  <data name="Settings_StableIdEndpointActionsLabel" xml:space="preserve"><value>稳定 ID 端点操作</value></data>
   <data name="Settings_StableIdEndpointHelp" xml:space="preserve"><value>不受密钥更改影响</value></data>
   <data name="Settings_StableIdEndpointLabel" xml:space="preserve"><value>稳定 ID</value></data>
   <data name="Settings_StableIdEndpointPrefix" xml:space="preserve"><value>稳定 ID 端点</value></data>
@@ -949,8 +989,6 @@
   <data name="Settings_UseDedicatedListenerHelp" xml:space="preserve"><value>关闭此选项可通过管理 UI 主机及其现有 HTTP/HTTPS 端口提供输出。</value></data>
   <data name="Settings_UseDedicatedListenerLabel" xml:space="preserve"><value>使用专用监听器</value></data>
   <data name="Settings_UseDiscoveredNameButton" xml:space="preserve"><value>使用发现的名称</value></data>
-  <data name="Settings_ViewGuideOutputLabel" xml:space="preserve"><value>查看节目指南输出</value></data>
-  <data name="Settings_ViewStableGuideOutputLabel" xml:space="preserve"><value>查看稳定节目指南输出</value></data>
   <data name="Settings_VirtualDeviceNameHelp" xml:space="preserve"><value>在 Lineup 中显示的本地标签；如果适配器支持，也会向下游使用方显示。</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledPrefix" xml:space="preserve"><value>请从相应选项卡启用内置 Web Player，或选择</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledSuffix" xml:space="preserve"><value>以向使用方公开频道。</value></data>

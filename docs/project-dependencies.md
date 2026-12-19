@@ -59,6 +59,11 @@ flowchart TB
         HdOutputHost["Lineup.Plugin.SiliconDust.HDHomeRun.VirtualOutputHost"]
     end
 
+    subgraph M3U
+        M3u["Lineup.Plugin.M3U"]
+        M3uHost["Lineup.Plugin.M3U.VirtualOutputHost"]
+    end
+
     subgraph UniFiProtect
         Protect["Lineup.Plugin.UniFiProtect"]
     end
@@ -97,6 +102,10 @@ flowchart TB
     Link --> Ext
     LinkHost --> VOHosting
     LinkHost --> Link
+    M3u --> Ext
+    M3u --> FFmpeg
+    M3uHost --> VOHosting
+    M3uHost --> M3u
     Protect --> Ext
     Protect --> FFmpeg
 
@@ -133,6 +142,7 @@ flowchart TB
     Web --> HdGuide
     Web --> Link
     Web --> Protect
+    Web --> M3u
     Web --> HdPhysical
     Web --> HdVirtual
     Web --> Player
@@ -148,6 +158,7 @@ flowchart TB
     Tui --> GuideXmltvPlugin
     Tui --> HdGuide
     Tui --> Link
+    Tui --> M3u
     Tui --> HdPhysical
     Tui --> HdVirtual
     Tui --> Player
@@ -160,7 +171,7 @@ flowchart TB
 
 | Project | Type | Purpose and usage | Direct project dependencies |
 |---|---|---|---|
-| `Lineup.App.Web` | Web executable | Blazor Server management UI, settings and status pages, guide browsing, Watch presentation, management-hosted virtual-output routes, and HTTP host composition. It statically composes the Core runtime and all currently shipped plugins. | `Lineup.Core.Extensibility`, `Lineup.Core`, `Lineup.Core.Hosting`, `Lineup.Core.Streaming.FFmpeg`, `Lineup.Core.VirtualOutputs.Runtime`, both guide-output plugins, SiliconDust guide/physical/virtual/discovery plugins, `Lineup.Plugin.LineupLink`, `Lineup.Plugin.UniFiProtect`, `Lineup.Plugin.WebPlayer`, `Lineup.Plugin.WebPlayer.FFmpeg` |
+| `Lineup.App.Web` | Web executable | Blazor Server management UI, settings and status pages, guide browsing, Watch presentation, management-hosted virtual-output routes, and HTTP host composition. It statically composes the Core runtime and all currently shipped plugins. | `Lineup.Core.Extensibility`, `Lineup.Core`, `Lineup.Core.Hosting`, `Lineup.Core.Streaming.FFmpeg`, `Lineup.Core.VirtualOutputs.Runtime`, both guide-output plugins, SiliconDust guide/physical/virtual/discovery plugins, `Lineup.Plugin.LineupLink`, `Lineup.Plugin.M3U`, `Lineup.Plugin.UniFiProtect`, `Lineup.Plugin.WebPlayer`, `Lineup.Plugin.WebPlayer.FFmpeg` |
 | `Lineup.App.Tui` | Console executable | Spectre.Console frontend for configuring and running the Core topology, guide, streaming, plugin, and isolated-output infrastructure without the Web presentation layer. | Same host-neutral composition as Web except the TUI does not directly reference `Lineup.Plugin.WebPlayer.FFmpeg` or compose the initial `Lineup.Plugin.UniFiProtect` adapter |
 
 ### Host-neutral foundations
@@ -171,7 +182,7 @@ flowchart TB
 | `Lineup.Core.Extensibility` | Library | Stable plugin boundary: tuner, guide-source, guide-output, virtual-output, stream, settings, status, and host-capability interfaces plus portable validation primitives. | `Lineup.Core.Common` |
 | `Lineup.Core` | Library | Provider-neutral application behavior: topology and settings, device and guide orchestration, channel routing, capacity, shared stream multiplexing, transcoding policy, persistence, and status services. | `Lineup.Core.Common`, `Lineup.Core.Extensibility` |
 | `Lineup.Core.Hosting` | Library | Trusted hosted-service composition for topology, device refresh, guide work, and shutdown; application adapters for graph leases, settings, cached channel metadata, media probing, and subtitle storage. | `Lineup.Core`, `Lineup.Core.Streaming.FFmpeg` |
-| `Lineup.Core.Streaming.FFmpeg` | Library | Portable FFmpeg/FFprobe process control, stream probing, MPEG-TS transforms, immutable-profile planners, synthetic streams, and process error handling. | `Lineup.Core.Extensibility` |
+| `Lineup.Core.Streaming.FFmpeg` | Library | Portable FFmpeg/FFprobe process control, stream probing, MPEG-TS transforms, immutable-profile planners, synthetic streams, provider-neutral network and RTSPS acquisition, and process error handling. | `Lineup.Core.Extensibility` |
 | `Lineup.Core.VirtualOutputs.Protocol` | Library | Versioned, dependency-light local IPC messages and bounded framing shared by the trusted host and isolated output/discovery workers. | `Lineup.Core.Common` |
 | `Lineup.Core.VirtualOutputs.Hosting` | Library | Worker-side bootstrap and activation parsing, authenticated capability-broker client, lease renewal, TLS material loading, and fail-closed worker lifecycle. | `Lineup.Core.Common`, `Lineup.Core.VirtualOutputs.Protocol` |
 | `Lineup.Core.VirtualOutputs.Runtime` | Library | Trusted-host worker package verification, process activation and supervision, local IPC server, capability brokerage, enrollment, resource limits, restart policy, and runtime status. | `Lineup.Core.Common`, `Lineup.Core`, `Lineup.Core.Hosting`, `Lineup.Core.Extensibility`, `Lineup.Core.Streaming.FFmpeg`, `Lineup.Core.VirtualOutputs.Protocol` |
@@ -208,6 +219,13 @@ There is no FFmpeg-to-Core dependency exception.
 | `Lineup.Plugin.SiliconDust.HDHomeRun.DiscoveryRuntime` | Library | Trusted-host reconciler that converts enabled virtual HDHomeRun topology into bounded advertisements and supervises the shared discovery worker. | `Lineup.Core.VirtualOutputs.Runtime`, `Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner` |
 | `Lineup.Plugin.SiliconDust.HDHomeRun.DiscoveryHost` | Worker executable | Shared isolated process that owns UDP 65001 and SSDP 1900 and advertises all eligible virtual HDHomeRun devices from trusted snapshots. | `Lineup.Core.VirtualOutputs.Hosting`, `Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner` |
 | `Lineup.Plugin.SiliconDust.HDHomeRun.VirtualOutputHost` | Worker executable | Dedicated HTTP/HTTPS process serving one virtual HDHomeRun's discovery metadata, lineup, device XML, status, and MPEG-TS routes. | `Lineup.Core.VirtualOutputs.Hosting`, `Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner` |
+
+### M3U
+
+| Project | Type | Purpose and usage | Direct project dependencies |
+|---|---|---|---|
+| `Lineup.Plugin.M3U` | Library | Generic M3U playlist support: bounded extended-M3U parsing, provider-neutral playlist formatting and a finite-capacity physical input with `tvg-id` channel identities and direct HTTP MPEG-TS relay, an XMLTV guide source that imports explicit or playlist-advertised guides matched by `tvg-id`, and an M3U playlist virtual output; composed by Web and TUI. Uses the portable network-to-MPEG-TS acquisition bridge for HTTP(S), HLS, RTSP(S), UDP and RTP sources. | `Lineup.Core.Extensibility`, `Lineup.Core.Streaming.FFmpeg` |
+| `Lineup.Plugin.M3U.VirtualOutputHost` | Worker executable | Dedicated HTTP/HTTPS process for one M3U playlist virtual output. It serves the playlist and MPEG-TS stream relays through bounded capabilities obtained from the trusted host. | `Lineup.Core.VirtualOutputs.Hosting`, `Lineup.Plugin.M3U` |
 
 ### UniFi Protect
 
@@ -256,8 +274,10 @@ flowchart LR
 
     LinkTests["Lineup.Plugin.LineupLink.Tests"] --> Ext
     LinkTests --> Link["Lineup.Plugin.LineupLink"]
+    M3uTests["Lineup.Plugin.M3U.Tests"] --> M3u["Lineup.Plugin.M3U"]
+    M3uTests --> FakeFFmpeg["Lineup.TestSupport.FakeFFmpeg"]
     ProtectTests["Lineup.Plugin.UniFiProtect.Tests"] --> Protect["Lineup.Plugin.UniFiProtect"]
-    ProtectTests --> FakeFFmpeg["Lineup.TestSupport.FakeFFmpeg"]
+    ProtectTests --> FakeFFmpeg
 
     GuideTests["Lineup.Plugin.SiliconDust.GuideSource.Tests"] --> Ext
     GuideTests --> Core
@@ -291,6 +311,7 @@ flowchart LR
 | `Lineup.Plugin.GuideOutputs.Xmltv.Tests` | XMLTV format serialization and normalized model mapping. | `Lineup.Core.Common`, `Lineup.Plugin.GuideOutputs.Xmltv` |
 | `Lineup.Plugin.GuideOutputs.Xmltv.Plugin.Tests` | XMLTV plugin configuration, normalization, publication, and path behavior. | `Lineup.Core.Extensibility`, `Lineup.Plugin.GuideOutputs.Xmltv.Plugin` |
 | `Lineup.Plugin.LineupLink.Tests` | Protocol clients/contracts, bundle validation, grants, authentication, remote physical/virtual behavior, guide transfer, and worker-facing routes. | `Lineup.Core.Extensibility`, `Lineup.Plugin.LineupLink` |
+| `Lineup.Plugin.M3U.Tests` | M3U parsing limits, URL validation, player options, formatting, channel keys and numbering, secret-preserving settings, stub-HTTP lineup, passthrough, failure mapping and capacity, and synthetic owned network-acquisition arguments, readiness, redaction and deadlines; the portable XMLTV reader's mapping, filtering and hardening; and guide-source URL selection, gzip, `tvg-id` filtering and secret settings; no live network sources. | `Lineup.Plugin.M3U`, `Lineup.TestSupport.FakeFFmpeg` (build-only) |
 | `Lineup.Plugin.UniFiProtect.Tests` | Local camera API, stable numbering, telemetry, finite capacity, secret edits and synthetic owned RTSPS media lifecycle; no live camera access. | `Lineup.Plugin.UniFiProtect`, `Lineup.TestSupport.FakeFFmpeg` (build-only) |
 | `Lineup.Plugin.SiliconDust.GuideSource.Tests` | Multi-device guide acquisition, normalization, subscriptions, and XMLTV interoperability. | `Lineup.Core.Extensibility`, `Lineup.Core`, `Lineup.Plugin.GuideOutputs.Xmltv`, `Lineup.Plugin.SiliconDust.GuideSource` |
 | `Lineup.Plugin.SiliconDust.HDHomeRun.Api.Tests` | Remote SiliconDust API request, response, and XMLTV parsing behavior. | `Lineup.Plugin.SiliconDust.HDHomeRun.Api` |

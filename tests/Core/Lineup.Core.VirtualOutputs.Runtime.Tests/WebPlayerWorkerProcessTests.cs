@@ -279,7 +279,7 @@ public sealed class WebPlayerWorkerProcessTests
             using var response = await harness.Client.GetAsync("/health", TestContext.Current.CancellationToken);
 
             // Assert
-            Assert.Equal(4, (await catalog.LoadAsync(TestContext.Current.CancellationToken)).Count);
+            Assert.Equal(5, (await catalog.LoadAsync(TestContext.Current.CancellationToken)).Count);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(package.Manifest.ExecutableSha256, Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(workerPath, TestContext.Current.CancellationToken))), ignoreCase: true);
             Assert.Equal(workerModified, unchangedWorkerModified);

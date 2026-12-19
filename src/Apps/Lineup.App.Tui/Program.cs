@@ -8,6 +8,7 @@ using Lineup.Core.Common.Guides;
 using Lineup.Core.Extensibility.Streaming;
 using Lineup.Plugin.GuideOutputs.Json.Plugin;
 using Lineup.Plugin.LineupLink;
+using Lineup.Plugin.M3U;
 using Lineup.Plugin.SiliconDust.GuideSource;
 using Lineup.Plugin.SiliconDust.HDHomeRun.DiscoveryRuntime;
 using Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner;
@@ -213,6 +214,9 @@ class Program
         services.AddLineupLinkPhysicalTuner();
         services.AddLineupLinkVirtualTuner();
         services.AddLineupLinkGuideSource();
+        services.AddM3uPhysicalTuner();
+        services.AddM3uGuideSource();
+        services.AddM3uVirtualOutput();
         services.AddSingleton<HdHomeRunVirtualTunerDriver>();
         services.AddSingleton<IVirtualTunerDriver>(provider => provider.GetRequiredService<HdHomeRunVirtualTunerDriver>());
         services.AddSingleton<WebPlayerVirtualTunerDriver>();

@@ -1,0 +1,70 @@
+@inject IJSRuntime JS
+@inject IStatusNotificationService Notifications
+
+<section class="card api-endpoints-card">
+    <div class="card-header">
+        <h5 class="mb-0">@Text["Settings_ApiEndpointsHeading"]</h5>
+        <div class="small text-body-secondary">@Text["Settings_ApiEndpointsHelp"]</div>
+    </div>
+    <div class="card-body">
+        @if (Endpoints.Count == 0)
+        {
+            <div class="alert alert-info mb-0 api-endpoints-unavailable" role="status">@Text["Settings_ApiEndpointsUnavailable"]</div>
+        }
+        else
+        {
+            <div class="api-endpoints">
+                @foreach (var endpoint in Endpoints)
+                {
+                    <div class="api-endpoint-row" data-endpoint-key="@endpoint.Key">
+                        <div class="api-endpoint-description">
+                            <span class="fw-semibold">@endpoint.Label</span>
+                            @if (!string.IsNullOrWhiteSpace(endpoint.Description))
+                            {
+                                <span class="small text-body-secondary">@endpoint.Description</span>
+                            }
+                        </div>
+                        <code class="api-endpoint-url" title="@endpoint.Url">@endpoint.Url</code>
+                        <div class="btn-group api-endpoint-actions" role="group" aria-label="@Text["Settings_ApiEndpointActions", endpoint.Label]">
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary api-endpoint-copy"
+                                    title="@Text["Settings_ApiEndpointCopy", endpoint.Label]"
+                                    aria-label="@Text["Settings_ApiEndpointCopy", endpoint.Label]"
+                                    @onclick="() => CopyAsync(endpoint.Url)">
+                                <span class="bi bi-clipboard" aria-hidden="true"></span>
+                            </button>
+                            @if (endpoint.OpenUrl is { } openUrl)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary api-endpoint-open"
+                                   href="@openUrl"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   title="@Text["Settings_ApiEndpointOpen", endpoint.Label]"
+                                   aria-label="@Text["Settings_ApiEndpointOpen", endpoint.Label]">
+                                    <span class="bi bi-box-arrow-up-right" aria-hidden="true"></span>
+                                </a>
+                            }
+                            @if (endpoint.DownloadUrl is { } downloadUrl)
+                            {
+                                <a class="btn btn-sm btn-outline-secondary api-endpoint-download"
+                                   href="@downloadUrl"
+                                   title="@Text["Settings_ApiEndpointDownload", endpoint.Label]"
+                                   aria-label="@Text["Settings_ApiEndpointDownload", endpoint.Label]">
+                                    <span class="bi bi-download" aria-hidden="true"></span>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Gets or sets the endpoints published by the selected output.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ApiEndpoint> Endpoints { get; set; } = [];
+
+    private async Task CopyAsync(string url) => await JS.TryCopyTextAsync(url, Notifications, Text);
+}

@@ -17,6 +17,7 @@ public sealed class ProjectLayoutTests
             "Lineup.Plugin.WebPlayer",
             "Lineup.Plugin.WebPlayer.FFmpeg",
             "Lineup.Plugin.LineupLink",
+            "Lineup.Plugin.M3U",
             "Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner"
         ], StringComparer.OrdinalIgnoreCase);
 

@@ -14,6 +14,7 @@ using Lineup.Core.Extensibility.Streaming;
 using Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner;
 using Lineup.Plugin.LineupLink.Protocol;
 using Lineup.Plugin.LineupLink.Virtual;
+using Lineup.Plugin.M3U;
 using Lineup.Core.VirtualOutputs.Protocol;
 using Lineup.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -59,6 +60,32 @@ public sealed class HdHomeRunWorkerProcessTests
         Assert.Equal(failure.Message, error.RootElement.GetProperty("error").GetString());
         Assert.DoesNotContain("Sensitive source diagnostic.", content, StringComparison.Ordinal);
         Assert.Empty(harness.ActiveStreams.GetActiveStreams());
+        Assert.False(harness.HasExited);
+    }
+
+    /// <summary>A real dedicated M3U worker links streams to its public binding and relays MPEG-TS through the actual broker.</summary>
+    [Fact]
+    public async Task M3u_PlaylistAndStream_UseDedicatedBindingAndBroker()
+    {
+        // Arrange
+        await using var harness = await Harness.StartAsync(null, false, m3u: true);
+        var media = new MediaProbeResult([], null);
+        harness.Streams.OpenAsync(harness.DeviceId, "2.1", Arg.Any<CancellationToken>()).Returns(_ =>
+            new VirtualMpegTsOutput(new MemoryStream([0x47, 1, 2]), media, media, new VirtualTranscodeProfile(), new ActiveStreamFlowContext { VirtualDeviceId = harness.DeviceId }));
+
+        // Act
+        var playlist = await harness.Client.GetStringAsync("/playlist.m3u", TestContext.Current.CancellationToken);
+        var lines = playlist.Split('\n');
+        using var stream = await harness.Client.GetAsync(new Uri(lines[2]).PathAndQuery, TestContext.Current.CancellationToken);
+        var bytes = await stream.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.StartsWith($"#EXTM3U url-tvg=\"{Harness.GuideUrl}\"", lines[0], StringComparison.Ordinal);
+        Assert.Contains("tvg-id=\"lineup.channel.2.1\"", lines[1], StringComparison.Ordinal);
+        Assert.Equal($"{harness.Client.BaseAddress!.AbsoluteUri}stream/2.1", lines[2]);
+        Assert.Equal(HttpStatusCode.OK, stream.StatusCode);
+        Assert.Equal("video/mp2t", stream.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(new byte[] { 0x47, 1, 2 }, bytes);
         Assert.False(harness.HasExited);
     }
 
@@ -367,10 +394,12 @@ public sealed class HdHomeRunWorkerProcessTests
         private Task<string>? _output;
         private Task<string>? _error;
         private readonly string? _lineupLinkToken;
+        private readonly bool _m3u;
         private string _lastReadiness = "No readiness request completed.";
 
-        private Harness(int? cap, bool selected, bool lineupLink, IPluginConnectionBudget? budget, bool exposeUpstreamStatus)
+        private Harness(int? cap, bool selected, bool lineupLink, IPluginConnectionBudget? budget, bool exposeUpstreamStatus, bool m3u)
         {
+            _m3u = m3u;
             var endpoint = OperatingSystem.IsWindows()
                 ? new VirtualOutputIpcEndpoint { Transport = VirtualOutputIpcTransport.NamedPipe, Address = $"lineup-hd-test-{Guid.NewGuid():N}" }
                 : new VirtualOutputIpcEndpoint
@@ -390,6 +419,13 @@ public sealed class HdHomeRunWorkerProcessTests
                 Assert.Empty(grant.Errors);
                 _lineupLinkToken = Assert.IsType<string>(grant.GeneratedToken);
                 configuration = JsonSerializer.SerializeToElement(grant.Configuration);
+            }
+            if (m3u)
+            {
+                driver = new M3uVirtualTunerDriver();
+                configuration = JsonSerializer.SerializeToElement(new M3uOutputConfiguration { GuideUrl = GuideUrl });
+                Routes.GetVirtualLineupAsync(Arg.Any<VirtualDeviceId>(), Arg.Any<CancellationToken>())
+                    .Returns([new ResolvedVirtualChannel("2.1", "News", [])]);
             }
             var device = new VirtualDeviceDefinition
             {
@@ -426,12 +462,16 @@ public sealed class HdHomeRunWorkerProcessTests
             SetCapacities(2);
             var activeStreams = ActiveStreams;
             var broker = new VirtualOutputBroker(
-                _authority, settings, new StreamingAdapterRegistry([], [driver], []), catalog, DeviceStatuses, Substitute.For<IStreamingRouteResolver>(),
+                _authority, settings, new StreamingAdapterRegistry([], [driver], []), catalog, DeviceStatuses, Routes,
                 Guides, Streams, activeStreams);
             _server = new VirtualOutputIpcServer(endpoint, _authority, broker, _status, settings, activeStreams,
                 NullLogger<VirtualOutputIpcServer>.Instance, budget ?? new PluginConnectionBudget(settings));
             var capabilities = new HashSet<VirtualOutputCapability> { VirtualOutputCapability.ReadManifest, VirtualOutputCapability.ReportHealth, VirtualOutputCapability.AdmitConnection };
             capabilities.Add(VirtualOutputCapability.OpenStream);
+            if (m3u)
+            {
+                capabilities.Add(VirtualOutputCapability.ReadLineup);
+            }
             if (lineupLink)
             {
                 capabilities.Add(VirtualOutputCapability.ReadGuide);
@@ -455,6 +495,12 @@ public sealed class HdHomeRunWorkerProcessTests
 
         /// <summary>Gets the current trusted-host settings.</summary>
         internal LineupSettings Settings { get; }
+
+        /// <summary>Gets the guide URL configured for M3U output harnesses.</summary>
+        internal const string GuideUrl = "http://guide.test/xmltv";
+
+        /// <summary>Gets the virtual lineup supplied through the real authenticated broker.</summary>
+        internal IStreamingRouteResolver Routes { get; } = Substitute.For<IStreamingRouteResolver>();
 
         /// <summary>Gets the guide projection supplied through the real authenticated broker.</summary>
         internal IGuideOrchestrator Guides { get; } = Substitute.For<IGuideOrchestrator>();
@@ -484,19 +530,20 @@ public sealed class HdHomeRunWorkerProcessTests
         internal void KillWorker() => _worker!.Kill(entireProcessTree: true);
 
         /// <summary>Starts the actual worker and waits for its HTTP listener.</summary>
-        internal static async Task<Harness> StartAsync(int? cap, bool selected, bool lineupLink = false, IPluginConnectionBudget? budget = null, bool exposeUpstreamStatus = false)
+        internal static async Task<Harness> StartAsync(
+            int? cap, bool selected, bool lineupLink = false, IPluginConnectionBudget? budget = null, bool exposeUpstreamStatus = false, bool m3u = false)
         {
-            var harness = new Harness(cap, selected, lineupLink, budget, exposeUpstreamStatus);
+            var harness = new Harness(cap, selected, lineupLink, budget, exposeUpstreamStatus, m3u);
             try
             {
                 await harness._server.StartAsync(TestContext.Current.CancellationToken);
-                var executable = lineupLink ? "Lineup.Plugin.LineupLink.VirtualOutputHost.dll" : "Lineup.Plugin.SiliconDust.HDHomeRun.VirtualOutputHost.dll";
+                var (executable, adapterKind) = GetWorker(lineupLink, m3u);
                 var path = Path.Combine(AppContext.BaseDirectory, executable);
                 var packageRoot = Environment.GetEnvironmentVariable("LINEUP_TEST_WORKER_PACKAGE_ROOT");
                 if (!string.IsNullOrWhiteSpace(packageRoot))
                 {
                     var catalog = new VirtualOutputWorkerCatalog(packageRoot);
-                    var package = await catalog.ResolveAsync(lineupLink ? "lineup-link" : "hdhomerun", TestContext.Current.CancellationToken);
+                    var package = await catalog.ResolveAsync(adapterKind, TestContext.Current.CancellationToken);
                     path = Path.Combine(package.PackageRoot, package.Manifest.ExecutablePath);
                 }
                 var managedAssembly = string.Equals(Path.GetExtension(path), ".dll", StringComparison.OrdinalIgnoreCase);
@@ -578,6 +625,19 @@ public sealed class HdHomeRunWorkerProcessTests
             return await JsonDocument.ParseAsync(content, cancellationToken: TestContext.Current.CancellationToken);
         }
 
+        private static (string Executable, string AdapterKind) GetWorker(bool lineupLink, bool m3u)
+        {
+            if (m3u)
+            {
+                return ("Lineup.Plugin.M3U.VirtualOutputHost.dll", M3uVirtualTunerDriver.AdapterKind);
+            }
+            if (lineupLink)
+            {
+                return ("Lineup.Plugin.LineupLink.VirtualOutputHost.dll", "lineup-link");
+            }
+            return ("Lineup.Plugin.SiliconDust.HDHomeRun.VirtualOutputHost.dll", "hdhomerun");
+        }
+
         private async Task WaitForReadyAsync()
         {
             var elapsed = Stopwatch.StartNew();
@@ -590,6 +650,10 @@ public sealed class HdHomeRunWorkerProcessTests
                 try
                 {
                     var path = _lineupLinkToken is null ? "/lineup_status.json" : $"{LineupLinkProtocol.DevicePath(DeviceId.Value)}/manifest";
+                    if (_m3u)
+                    {
+                        path = "/" + M3uOutputPlaylistBuilder.PlaylistPath;
+                    }
                     using var response = await Client.GetAsync(path, TestContext.Current.CancellationToken);
                     _lastReadiness = $"HTTP {(int)response.StatusCode} after {elapsed.Elapsed}.";
                     if (_lineupLinkToken is not null && response.StatusCode == HttpStatusCode.Unauthorized)

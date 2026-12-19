@@ -6,7 +6,8 @@
 
 **Lineup** is a .NET live-TV routing and guide platform with a Blazor management UI and a terminal host.
 It combines physical tuners, shared streaming pipelines, guide sources and independently configured virtual outputs.
-Physical adapters support [HDHomeRun](https://www.silicondust.com/) devices and, in the Web host,
+Physical adapters support [HDHomeRun](https://www.silicondust.com/) devices,
+[M3U playlists](src/Plugins/M3U/Lineup.Plugin.M3U/README.md) and, in the Web host,
 [local UniFi Protect cameras](src/Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/README.md); Lineup Link connects other Lineup instances.
 
 Use it to bring your tuners and programme guides together, watch live TV in a browser, or provide virtual tuners and
@@ -19,6 +20,8 @@ or bypass protected-content restrictions.
 - Shared acquisitions and transcoding across viewers, with optional GPU video encoding.
 - Aggregated virtual HDHomeRun devices and authenticated Lineup-to-Lineup sharing.
 - Local UniFi Protect camera channels with stable numbering, RTSPS acquisition and optional wired/Wi-Fi telemetry (pending live-hardware certification).
+- M3U playlist inputs with HTTP(S), HLS, RTSP(S), UDP and RTP streams, `tvg-id` channel identities and XMLTV guides.
+- M3U playlist outputs that publish any virtual lineup to IPTV players, on the management host or a dedicated listener.
 - Multi-source guides, channel preferences, and global or scoped XMLTV/JSON publications.
 - Dashboard stream-flow/resource diagnostics, structured logs and a passive status API.
 - Inherited device profiles, management-hosted or isolated outputs, and local SQLite storage.
@@ -197,7 +200,7 @@ Or using the production image:
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-These commands run from a source checkout. The Docker image includes Jellyfin FFmpeg for live TV transcoding, ATSC 3.0 AC-4 audio decoding, and the isolated Lineup Link and HDHomeRun worker packages. Data is persisted via the `appdata` named volume mounted at `/appdata`. CMAF fragments and subtitle sidecars use the separate `transient` volume mounted at `/transient`. Lineup uses fixed container ports for its management host HTTP (`8080`), HTTPS (`8443`), HDHomeRun discovery (`65001/udp`), and SSDP (`1900/udp`). Dedicated output listener ports are configured per virtual device. Both Compose files publish container ports `8600-8615` by default, supporting up to 16 dedicated listeners.
+These commands run from a source checkout. The Docker image includes Jellyfin FFmpeg for live TV transcoding, ATSC 3.0 AC-4 audio decoding, and the isolated virtual-output worker packages. Data is persisted via the `appdata` named volume mounted at `/appdata`. CMAF fragments and subtitle sidecars use the separate `transient` volume mounted at `/transient`. Lineup uses fixed container ports for its management host HTTP (`8080`), HTTPS (`8443`), HDHomeRun discovery (`65001/udp`), and SSDP (`1900/udp`). Dedicated output listener ports are configured per virtual device. Both Compose files publish container ports `8600-8615` by default, supporting up to 16 dedicated listeners.
 
 Set `VIRTUAL_OUTPUT_PORTS` to an equal-sized host-to-container range mapping when a deployment needs different external ports or a different number of published listeners. The internal range must include every port assigned to a virtual device. For example, `VIRTUAL_OUTPUT_PORTS=9600-9607:8600-8607` publishes eight internal listeners on host ports `9600-9607`. In each virtual device's dedicated **Output Hosting** settings, select its internal listener port and set the optional published-port override to the corresponding host port; Lineup uses the published port in discovery responses and connection bundles. Docker requires both sides of a range mapping to contain the same number of ports. The Compose `HTTP_PORT`, `HTTPS_PORT`, `HDHOMERUN_DISCOVERY_PORT`, and `SSDP_PORT` variables change only the corresponding host-facing management or discovery ports. Keep the UDP ports at their defaults for standards-based automatic discovery. Native Linux deployments can use `network_mode: host` if the HDHomeRun device requires local network discovery.
 
@@ -210,7 +213,7 @@ recovery or Factory Reset. Read the [reset and recovery guide](docs/recovery.md)
 ## Network trust
 
 The management UI and status API are unauthenticated and intended for a trusted local network.
-Do not expose them directly to untrusted clients. Lineup Link uses separate access grants and can use an isolated
+Do not expose them directly to untrusted clients. Virtual HDHomeRun and M3U playlist outputs are also unauthenticated. Lineup Link uses separate access grants and can use an isolated
 listener/firewall boundary; protect tokens and configure proxy/TLS trust explicitly.
 
 ## Using Lineup
@@ -248,13 +251,15 @@ See the [Web application guide](src/Apps/Lineup.App.Web/README.md) for settings 
 
 For a media server, add a virtual HDHomeRun under **Settings > Virtual Devices**, subscribe it to the physical devices
 you want to expose, and save. For management-hosted output, configure an **Advertised base URL** reachable by the media
-server, using the Lineup computer's LAN address rather than `localhost`. Use the displayed virtual-device URL when
+server, using the Lineup computer's LAN address rather than `localhost`. Use the **Device URL** from the device's **API Endpoints** card when
 adding the tuner to your media server; automatic UDP/SSDP discovery is optional and disabled by default.
 
-Under **Settings > Guide Outputs**, use the published XMLTV guide URL for your media server's programme-guide setup.
+Under **Settings > Guide Outputs**, use the XMLTV guide URL from the **API Endpoints** card for your media server's programme-guide setup.
 The [virtual HDHomeRun guide](src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner/README.md)
 explains device URLs and discovery. To share with another Lineup installation instead, configure a Lineup Link output
 and access grant as described in the [Lineup Link guide](src/Plugins/LineupLink/Lineup.Plugin.LineupLink/README.md).
+For IPTV players that accept an M3U playlist, add an M3U playlist output and use the **Playlist** URL from its **API Endpoints** card as described
+in the [M3U guide](src/Plugins/M3U/Lineup.Plugin.M3U/README.md#playlist-output).
 
 ## Getting help and reporting issues
 
@@ -285,6 +290,7 @@ For improvements rather than bugs, use the
 | Transcoding, GPU access and slate behavior | [FFmpeg](src/Core/Lineup.Core.Streaming.FFmpeg/README.md) |
 | Physical tuners and EXTEND | [HDHomeRun physical adapter](src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner/README.md) |
 | Local camera inputs and optional signal telemetry | [UniFi Protect](src/Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/README.md) |
+| Playlist and network stream inputs, XMLTV guides and playlist outputs | [M3U playlist](src/Plugins/M3U/Lineup.Plugin.M3U/README.md) |
 | Virtual tuner URLs and discovery | [Virtual HDHomeRun](src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.VirtualTuner/README.md) |
 | Remote sharing and access grants | [Lineup Link](src/Plugins/LineupLink/Lineup.Plugin.LineupLink/README.md) |
 | Guides, topology and shared-stream resource limits | [Core](src/Core/Lineup.Core/README.md) |

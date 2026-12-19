@@ -281,6 +281,8 @@ Common and Extensibility remain package-free, and portable projects may not add 
 | `Lineup.Plugin.SiliconDust.GuideSource` | SiliconDust guide-source plugin |
 | `Lineup.Plugin.LineupLink` | Cohesive remote Lineup physical, virtual, guide, and protocol plugin |
 | `Lineup.Plugin.LineupLink.VirtualOutputHost` | Isolated Lineup Link listener executable |
+| `Lineup.Plugin.M3U` | M3U playlist input, XMLTV guide source, and playlist virtual output plugin |
+| `Lineup.Plugin.M3U.VirtualOutputHost` | Isolated M3U playlist listener executable |
 | `Lineup.App.Web` | Blazor Server web app — dashboard, EPG viewer, settings, live TV |
 | `Lineup.App.Tui` | Terminal UI — interactive menu using Spectre.Console |
 | `Lineup.Integration.Streaming.Sweep` | Opt-in six-matrix Docker/HDHomeRun and existing-instance streaming harness (not a solution test entry point) |

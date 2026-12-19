@@ -1,0 +1,93 @@
+@using System.Text.Json
+@using Lineup.Plugin.GuideOutputs.Xmltv.Plugin
+@using Lineup.Plugin.M3U
+@inject NavigationManager Navigation
+@inject Microsoft.Extensions.Localization.IStringLocalizer<UiStrings> Text
+
+@if (StoredConfiguration is null)
+{
+    <div class="col-12">
+        <div class="alert alert-warning mb-0 m3u-output-invalid-configuration" role="alert">@Text["Settings_AdapterConfigurationInvalid"]</div>
+    </div>
+}
+@if (!Device.UseDedicatedListener)
+{
+    <div class="col-md-6">
+        <label class="form-label" for="@FieldId("advertisedBaseUrl")">@Text["Settings_AdvertisedBaseUrlLabel"]</label>
+        <input id="@FieldId("advertisedBaseUrl")" class="form-control m3u-output-advertised-url" placeholder="https://lineup.example:8443/"
+               value="@Configuration.AdvertisedBaseUrl" aria-describedby="@FieldId("advertisedBaseUrlHelp")" @onchange="UpdateAdvertisedBaseUrlAsync" />
+        <div id="@FieldId("advertisedBaseUrlHelp")" class="form-text">@Text["Settings_M3uOutputAdvertisedBaseUrlHelp"]</div>
+    </div>
+}
+<div class="col-md-6">
+    <label class="form-label" for="@FieldId("guideUrl")">@Text["Settings_M3uOutputGuideUrl"]</label>
+    <input id="@FieldId("guideUrl")" class="form-control m3u-output-guide-url" type="url" value="@Configuration.GuideUrl"
+           aria-describedby="@FieldId("guideUrlHelp")" @onchange="UpdateGuideUrlAsync" />
+    @if (GuideOutputEndpoints.Count != 0)
+    {
+        <select class="form-select form-select-sm mt-2 m3u-output-guide-output" aria-label="@Text["Settings_M3uOutputGuideOutputPicker"]"
+                @onchange="SelectGuideOutputAsync">
+            <option value="" selected>@Text["Settings_M3uOutputGuideOutputPlaceholder"]</option>
+            @foreach (var (name, url) in GuideOutputEndpoints)
+            {
+                <option value="@url">@name</option>
+            }
+        </select>
+    }
+    <div id="@FieldId("guideUrlHelp")" class="form-text">@Text["Settings_M3uOutputGuideUrlHelp"]</div>
+</div>
+
+@code {
+    /// <summary>Gets or sets the virtual output being edited.</summary>
+    [Parameter, EditorRequired]
+    public VirtualDeviceSettingsModel Device { get; set; } = default!;
+
+    /// <summary>Gets or sets the guide outputs that can be advertised as the playlist guide.</summary>
+    [Parameter]
+    public IReadOnlyList<GuideOutputSettingsModel> GuideOutputs { get; set; } = [];
+
+    /// <summary>Gets or sets the notification raised after an edit.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private M3uOutputConfiguration? StoredConfiguration => AdapterConfigurationReader.TryRead(Device.AdapterConfiguration, M3uOutputConfiguration.Read);
+
+    private M3uOutputConfiguration Configuration => StoredConfiguration ?? new();
+
+    private Uri ManagementRoot => Configuration.GetAdvertisedBaseUri() ?? new Uri(Navigation.BaseUri);
+
+    private IReadOnlyList<(string Name, string Url)> GuideOutputEndpoints => GuideOutputs
+        .Where(output => output.Kind == XmltvGuideOutputDriver.AdapterKind)
+        .Select(output => (output.Name, Endpoint: ApiEndpointCatalog.ForGuideOutput(output, ManagementRoot, Text).FirstOrDefault(endpoint => endpoint.Key == "primary")))
+        .Where(item => item.Endpoint is not null)
+        .Select(item => (item.Name, item.Endpoint!.Url))
+        .ToArray();
+
+    private string FieldId(string key) => $"m3u-output-{Device.Id}-{key}";
+
+    private static string? ReadOptional(ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString()?.Trim();
+        return string.IsNullOrEmpty(value) ? null : value;
+    }
+
+    private async Task UpdateAsync(M3uOutputConfiguration configuration)
+    {
+        Device.AdapterConfiguration = JsonSerializer.SerializeToElement(configuration);
+        await Changed.InvokeAsync();
+    }
+
+    private Task UpdateAdvertisedBaseUrlAsync(ChangeEventArgs args) => UpdateAsync(Configuration with { AdvertisedBaseUrl = ReadOptional(args) });
+
+    private Task UpdateGuideUrlAsync(ChangeEventArgs args) => UpdateAsync(Configuration with { GuideUrl = ReadOptional(args) });
+
+    private Task SelectGuideOutputAsync(ChangeEventArgs args)
+    {
+        var url = ReadOptional(args);
+        if (url is null)
+        {
+            return Task.CompletedTask;
+        }
+        return UpdateAsync(Configuration with { GuideUrl = url });
+    }
+}

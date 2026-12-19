@@ -5,6 +5,7 @@ using Lineup.Plugin.LineupLink.Physical;
 using Lineup.Plugin.LineupLink.Protocol;
 using Lineup.Plugin.LineupLink.Virtual;
 using Lineup.Plugin.GuideOutputs.Xmltv.Plugin;
+using Lineup.Plugin.M3U;
 
 namespace Lineup.App.Web.Services;
 
@@ -884,7 +885,8 @@ public sealed class TopologySettingsEditor
     private static bool RequiresDedicatedListener(string adapterKind) =>
         string.Equals(adapterKind, VirtualHdHomeRunKind, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(adapterKind, LineupLinkKind, StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(adapterKind, WebPlayerKind, StringComparison.OrdinalIgnoreCase);
+        string.Equals(adapterKind, WebPlayerKind, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(adapterKind, M3uVirtualTunerDriver.AdapterKind, StringComparison.OrdinalIgnoreCase);
 
     private static int? ResolvePublishedPort(VirtualOutputBindingDefinition? binding)
     {
@@ -1055,7 +1057,10 @@ public sealed class TopologySettingsEditor
             : HdHomeRunProxyIdentity.CreateDeviceId(deviceId.Value.ToString("N"));
     }
 
-    private static string NormalizeExternalDeviceId(VirtualDeviceSettingsModel device) =>
+    /// <summary>Gets the HDHomeRun DeviceID a virtual device advertises, generating the stable default when none is configured.</summary>
+    /// <param name="device">The edited virtual HDHomeRun.</param>
+    /// <returns>The uppercase eight-digit hexadecimal DeviceID.</returns>
+    internal static string NormalizeExternalDeviceId(VirtualDeviceSettingsModel device) =>
         string.IsNullOrWhiteSpace(device.ExternalDeviceId)
             ? HdHomeRunProxyIdentity.CreateDeviceId(device.Id.Value.ToString("N"))
             : device.ExternalDeviceId.Trim().ToUpperInvariant();
@@ -1557,8 +1562,11 @@ public sealed class VirtualDeviceSettingsModel : ITranscodeOverrideSettingsModel
     /// <summary>Gets whether this is a Lineup Link virtual output.</summary>
     public bool IsLineupLink => string.Equals(Kind, TopologySettingsEditor.LineupLinkKind, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Gets whether this is a standalone M3U playlist output.</summary>
+    public bool IsM3uOutput => string.Equals(Kind, M3uVirtualTunerDriver.AdapterKind, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Gets whether this adapter can use the current dedicated listener workers.</summary>
-    public bool SupportsDedicatedHosting => IsHdHomeRun || IsLineupLink || IsWebPlayer;
+    public bool SupportsDedicatedHosting => IsHdHomeRun || IsLineupLink || IsWebPlayer || IsM3uOutput;
 
     /// <summary>Gets or sets whether this output owns an isolated listener process.</summary>
     public bool UseDedicatedListener { get; set; }

@@ -1,0 +1,95 @@
+@using System.Text.Json
+@using Lineup.Plugin.M3U
+@inject Microsoft.Extensions.Localization.IStringLocalizer<UiStrings> Text
+
+<section class="mt-4 m3u-guide" aria-labelledby="@FieldId("heading")">
+    <h6 id="@FieldId("heading")">@Text["Settings_M3uGuideHeading"]</h6>
+    @if (StoredConfiguration is null)
+    {
+        <div class="alert alert-warning m3u-guide-invalid-configuration" role="alert">@Text["Settings_AdapterConfigurationInvalid"]</div>
+    }
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("guideUrl")">@Text["Settings_M3uGuideUrl"]</label>
+            <input @key="Source.AdapterConfiguration" id="@FieldId("guideUrl")" class="form-control m3u-guide-url" type="password" autocomplete="new-password"
+                   aria-describedby="@FieldId("guideUrlHelp")" placeholder="@GuideUrlPlaceholder" @onchange="UpdateGuideUrlAsync" />
+            <div id="@FieldId("guideUrlHelp")" class="form-text">@Text["Settings_M3uGuideUrlHelp"]</div>
+            @if (!string.IsNullOrEmpty(Configuration.GuideUrl))
+            {
+                <button class="btn btn-sm btn-outline-secondary mt-2 m3u-guide-clear-url" type="button"
+                        @onclick="() => UpdateAsync(Configuration with { GuideUrl = null })">@Text["Settings_M3uGuideUsePlaylistUrl"]</button>
+            }
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="@FieldId("userAgent")">@Text["Settings_M3uUserAgent"]</label>
+            <input id="@FieldId("userAgent")" class="form-control m3u-guide-user-agent" autocomplete="off" value="@Configuration.UserAgent"
+                   @onchange="UpdateUserAgentAsync" />
+        </div>
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input id="@FieldId("importAllChannels")" class="form-check-input m3u-guide-import-all" type="checkbox"
+                       aria-describedby="@FieldId("importAllChannelsHelp")" @bind="ImportAllChannels" @bind:after="NotifyAsync" />
+                <label class="form-check-label" for="@FieldId("importAllChannels")">@Text["Settings_M3uGuideImportAll"]</label>
+            </div>
+            <div id="@FieldId("importAllChannelsHelp")" class="form-text">@Text["Settings_M3uGuideImportAllHelp"]</div>
+        </div>
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input id="@FieldId("skipCertificateValidation")" class="form-check-input m3u-guide-skip-certificate-validation" type="checkbox"
+                       aria-describedby="@FieldId("skipCertificateValidationHelp")" @bind="SkipCertificateValidation" @bind:after="NotifyAsync" />
+                <label class="form-check-label" for="@FieldId("skipCertificateValidation")">@Text["Settings_M3uSkipCertificateValidation"]</label>
+            </div>
+            <div id="@FieldId("skipCertificateValidationHelp")" class="alert alert-warning mt-2 mb-0">@Text["Settings_M3uGuideSkipCertificateValidationHelp"]</div>
+        </div>
+    </div>
+</section>
+
+@code {
+    /// <summary>Gets or sets the guide source being edited.</summary>
+    [Parameter, EditorRequired]
+    public GuideSourceSettingsModel Source { get; set; } = default!;
+
+    /// <summary>Gets or sets the notification raised after an edit.</summary>
+    [Parameter]
+    public EventCallback Changed { get; set; }
+
+    private M3uGuideConfiguration? StoredConfiguration => AdapterConfigurationReader.TryRead(Source.AdapterConfiguration, M3uGuideConfiguration.Read);
+    private M3uGuideConfiguration Configuration => StoredConfiguration ?? new();
+    private string? GuideUrlPlaceholder => string.IsNullOrEmpty(Configuration.GuideUrl) ? Text["Settings_M3uGuidePlaylistUrlPlaceholder"].Value : Text["Settings_ConfiguredSecretPlaceholder"].Value;
+    private bool ImportAllChannels
+    {
+        get => Configuration.ImportAllChannels;
+        set => Save(Configuration with { ImportAllChannels = value });
+    }
+    private bool SkipCertificateValidation
+    {
+        get => Configuration.SkipCertificateValidation;
+        set => Save(Configuration with { SkipCertificateValidation = value });
+    }
+
+    private string FieldId(string key) => $"m3u-guide-{Source.Id}-{key}";
+    private static string Read(ChangeEventArgs args) => args.Value?.ToString() ?? string.Empty;
+    private void Save(M3uGuideConfiguration configuration) => Source.AdapterConfiguration = JsonSerializer.SerializeToElement(configuration);
+    private Task NotifyAsync() => Changed.InvokeAsync();
+    private async Task UpdateAsync(M3uGuideConfiguration configuration)
+    {
+        Save(configuration);
+        await NotifyAsync();
+    }
+
+    private Task UpdateGuideUrlAsync(ChangeEventArgs args)
+    {
+        var value = Read(args).Trim();
+        if (value.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+        return UpdateAsync(Configuration with { GuideUrl = value });
+    }
+
+    private Task UpdateUserAgentAsync(ChangeEventArgs args)
+    {
+        var value = Read(args).Trim();
+        return UpdateAsync(Configuration with { UserAgent = value.Length == 0 ? null : value });
+    }
+}
