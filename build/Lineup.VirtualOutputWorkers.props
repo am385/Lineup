@@ -12,5 +12,8 @@
     <_LineupBuiltInWorker Include="web-player" AdapterKind="web-player"
                           ProjectPath="src/Plugins/WebPlayer/Lineup.Plugin.WebPlayer.VirtualOutputHost/Lineup.Plugin.WebPlayer.VirtualOutputHost.csproj"
                           AssemblyName="Lineup.Plugin.WebPlayer.VirtualOutputHost" />
+    <_LineupBuiltInWorker Include="m3u-output" AdapterKind="m3u-output"
+                          ProjectPath="src/Plugins/M3U/Lineup.Plugin.M3U.VirtualOutputHost/Lineup.Plugin.M3U.VirtualOutputHost.csproj"
+                          AssemblyName="Lineup.Plugin.M3U.VirtualOutputHost" />
   </ItemGroup>
 </Project>

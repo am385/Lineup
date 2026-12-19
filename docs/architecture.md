@@ -117,6 +117,8 @@ See [Project Dependency Map](project-dependencies.md) for direct-reference diagr
 | Lineup Link | `Lineup.Plugin.LineupLink` | Versioned remote-Lineup protocol plus physical input, virtual output, and optional guide-source adapters |
 | Lineup Link | `Lineup.Plugin.LineupLink.VirtualOutputHost` | Dedicated per-device Lineup Link HTTP/HTTPS listener worker |
 | UniFi Protect | `Lineup.Plugin.UniFiProtect` | Local camera discovery, stable numbered physical channels, owned RTSPS acquisition and optional private connection telemetry (Web composition) |
+| M3U | `Lineup.Plugin.M3U` | M3U playlist parsing and formatting plus a physical input with `tvg-id` channel identities, direct HTTP MPEG-TS relay and owned network remuxing for HLS, RTSP(S), UDP and RTP, an XMLTV guide source matched by `tvg-id`, and a playlist virtual output (Web and TUI composition) |
+| M3U | `Lineup.Plugin.M3U.VirtualOutputHost` | Dedicated per-device M3U playlist and MPEG-TS stream HTTP/HTTPS listener worker |
 | SiliconDust | `Lineup.Plugin.SiliconDust.GuideSource` | Multi-device SiliconDust guide source adapter |
 | SiliconDust | `Lineup.Plugin.SiliconDust.HDHomeRun.Api` | Remote API client — downloads XMLTV guide data from `api.hdhomerun.com` |
 | SiliconDust | `Lineup.Plugin.SiliconDust.HDHomeRun.Device` | Local device communication — discovery, channel lineup, native binary protocol |

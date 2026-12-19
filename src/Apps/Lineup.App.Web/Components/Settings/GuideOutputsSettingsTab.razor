@@ -1,8 +1,6 @@
 @using Lineup.Core.Common.Configuration
 @using Lineup.App.Web.Components.Pages
-@inject IJSRuntime JS
 @inject NavigationManager Navigation
-@inject IStatusNotificationService Notifications
 
 <div id="guideOutputsSettingsTab" class="@CssClass" role="tabpanel" aria-labelledby="tab-guide-outputs" @onchange="Host.NotifySettingsUiChanged">
     <div class="device-settings-workspace mb-4">
@@ -36,10 +34,6 @@
         @if (Host.SelectedGuideOutput is { } output)
         {
             var outputIndex = Host.Topology.GuideOutputs.IndexOf(output);
-            var apiEndpoint = output.IsBuiltIn ? "/api/xmltv" : $"/api/guide-outputs/{output.Key}";
-            var absoluteApiEndpoint = Navigation.ToAbsoluteUri(apiEndpoint).AbsoluteUri;
-            var viewEndpoint = $"{apiEndpoint}?download=false";
-            var downloadEndpoint = $"{apiEndpoint}?download=true";
             <section class="card guide-output-settings" data-guide-output-id="@output.Id" data-guide-output-kind="@output.Kind">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <div>
@@ -209,82 +203,6 @@
                         }
                     }
 
-                    <div class="mb-3 guide-output-api-access">
-                        <label class="form-label">@Text["Settings_ApiEndpointLabel"]</label>
-                        <div class="guide-output-endpoints">
-                            <div class="guide-output-endpoint-row">
-                                <div class="guide-output-endpoint-description">
-                                    <span class="fw-semibold">@Text["Settings_PrimaryEndpointLabel"]</span>
-                                </div>
-                                <code class="guide-output-endpoint-path guide-output-api-endpoint" title="@absoluteApiEndpoint">@absoluteApiEndpoint</code>
-                                <div class="btn-group guide-output-endpoint-actions" role="group" aria-label="@Text["Settings_PrimaryEndpointActionsLabel"]">
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-secondary guide-output-copy-link"
-                                            title="@Text["Settings_CopyGuideOutputLabel"]"
-                                            aria-label="@Text["Settings_CopyGuideOutputLabel"]"
-                                            @onclick="() => CopyEndpoint(absoluteApiEndpoint)">
-                                        <span class="bi bi-clipboard" aria-hidden="true"></span>
-                                    </button>
-                                    <a class="btn btn-sm btn-outline-secondary guide-output-view-link"
-                                       href="@viewEndpoint"
-                                       target="_blank"
-                                       rel="noopener noreferrer"
-                                       title="@Text["Settings_ViewGuideOutputLabel"]"
-                                       aria-label="@Text["Settings_ViewGuideOutputLabel"]">
-                                        <span class="bi bi-eye" aria-hidden="true"></span>
-                                    </a>
-                                    <a class="btn btn-sm btn-outline-secondary guide-output-download-link"
-                                       href="@downloadEndpoint"
-                                       title="@Text["Settings_DownloadGuideOutputLabel"]"
-                                       aria-label="@Text["Settings_DownloadGuideOutputLabel"]">
-                                        <span class="bi bi-download" aria-hidden="true"></span>
-                                    </a>
-                                </div>
-                            </div>
-                            @if (output.IsBuiltIn && Settings.IsXmltvGuideOutput(output))
-                            {
-                                <div class="guide-output-endpoint-help">@Text["Settings_GlobalXmltvEndpointHelp"]</div>
-                            }
-                            else
-                            {
-                                var stableIdEndpoint = $"/api/guide-outputs/{output.Id}";
-                                var absoluteStableIdEndpoint = Navigation.ToAbsoluteUri(stableIdEndpoint).AbsoluteUri;
-                                var stableIdViewEndpoint = $"{stableIdEndpoint}?download=false";
-                                var stableIdDownloadEndpoint = $"{stableIdEndpoint}?download=true";
-                                <div class="guide-output-endpoint-row">
-                                    <div class="guide-output-endpoint-description">
-                                        <span class="fw-semibold">@Text["Settings_StableIdEndpointLabel"]</span>
-                                        <span class="small text-body-secondary">@Text["Settings_StableIdEndpointHelp"]</span>
-                                    </div>
-                                    <code class="guide-output-endpoint-path guide-output-stable-id-endpoint" title="@absoluteStableIdEndpoint">@absoluteStableIdEndpoint</code>
-                                    <div class="btn-group guide-output-endpoint-actions" role="group" aria-label="@Text["Settings_StableIdEndpointActionsLabel"]">
-                                        <button type="button"
-                                                class="btn btn-sm btn-outline-secondary guide-output-stable-id-copy-link"
-                                                title="@Text["Settings_CopyStableGuideOutputLabel"]"
-                                                aria-label="@Text["Settings_CopyStableGuideOutputLabel"]"
-                                                @onclick="() => CopyEndpoint(absoluteStableIdEndpoint)">
-                                            <span class="bi bi-clipboard" aria-hidden="true"></span>
-                                        </button>
-                                        <a class="btn btn-sm btn-outline-secondary guide-output-stable-id-view-link"
-                                           href="@stableIdViewEndpoint"
-                                           target="_blank"
-                                           rel="noopener noreferrer"
-                                           title="@Text["Settings_ViewStableGuideOutputLabel"]"
-                                           aria-label="@Text["Settings_ViewStableGuideOutputLabel"]">
-                                            <span class="bi bi-eye" aria-hidden="true"></span>
-                                        </a>
-                                        <a class="btn btn-sm btn-outline-secondary guide-output-stable-id-download-link"
-                                           href="@stableIdDownloadEndpoint"
-                                           title="@Text["Settings_DownloadStableGuideOutputLabel"]"
-                                           aria-label="@Text["Settings_DownloadStableGuideOutputLabel"]">
-                                            <span class="bi bi-download" aria-hidden="true"></span>
-                                        </a>
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    </div>
-
                     <fieldset class="mb-3">
                         <legend class="fs-6">@Text["Settings_VirtualDevicesHeading"]</legend>
                         <div class="form-check">
@@ -315,13 +233,6 @@
                                 }
                                 <div class="form-text">@Text["Settings_EmptyVirtualDeviceSelectionHelp"]</div>
                             </div>
-
-                            @code {
-                                private async Task CopyEndpoint(string endpoint)
-                                {
-                                    await JS.TryCopyTextAsync(endpoint, Notifications, Text);
-                                }
-                            }
                         }
                     </fieldset>
 
@@ -365,6 +276,12 @@
                 <div class="form-check form-switch mt-3">
                     <input type="checkbox" class="form-check-input" id="autoGenerateXmltv" @bind="Host.AutoGenerateXmltv" />
                     <label class="form-check-label" for="autoGenerateXmltv">@Text["Settings_PublishGuideOutputsAfterFetchLabel"]</label>
+                </div>
+            }
+            @if (output.Enabled)
+            {
+                <div class="mt-4">
+                    <ApiEndpointsCard Endpoints="ApiEndpointCatalog.ForGuideOutput(output, new Uri(Navigation.BaseUri), Text)" />
                 </div>
             }
         }

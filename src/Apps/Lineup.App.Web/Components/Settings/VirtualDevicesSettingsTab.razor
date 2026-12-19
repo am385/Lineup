@@ -1,3 +1,4 @@
+@inject NavigationManager Navigation
         <div id="virtualDevicesSettingsTab" class="@CssClass" role="tabpanel" aria-labelledby="tab-virtual-devices" @onchange="Host.NotifySettingsUiChanged">
             <div id="virtualTopologySettings" class="device-settings-workspace mb-4">
                 <div class="d-flex align-items-end gap-2 mb-3">
@@ -217,6 +218,10 @@
                                                                        CopyRequested="grant => Host.CopyLineupLinkBundleAsync(device, grant)"
                                                                        ToggleRequested="grant => Host.ToggleLineupLinkBundle(device, grant)" />
                                             }
+                                            else if (device.IsM3uOutput)
+                                            {
+                                                <M3uOutputSettingsPanel Device="device" GuideOutputs="Host.Topology.GuideOutputs" Changed="Host.NotifySettingsUiChanged" />
+                                            }
                                             <div class="col-12">
                                                 <label class="form-label" for="@($"virtualSubscription-{index}")">@Text["Settings_PhysicalSubscriptionLabel"]</label>
                                                 <select id="@($"virtualSubscription-{index}")" class="form-select virtual-subscription" @bind="device.SubscriptionMode">
@@ -410,6 +415,7 @@
                             }
                             @if (device.Enabled)
                             {
+                                <ApiEndpointsCard Endpoints="ApiEndpointCatalog.ForVirtualDevice(device, new Uri(Navigation.BaseUri), Text)" />
                                 @if (device.UseDedicatedListener)
                                 {
                                     <VirtualOutputWorkerRecoveryPanel @key="device.Id" VirtualDeviceId="device.Id" />

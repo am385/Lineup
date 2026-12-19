@@ -280,16 +280,16 @@ public class SettingsTests
 
         // Act
         await component.Find("#tab-guide-outputs").ClickAsync(new());
-        await component.Find(".guide-output-copy-link").ClickAsync(new());
+        await component.Find(".api-endpoint-copy").ClickAsync(new());
 
         // Assert
-        Assert.Single(component.FindAll(".guide-output-endpoints"));
-        Assert.Single(component.FindAll(".guide-output-endpoint-row"));
-        Assert.Equal(absoluteEndpoint, component.Find(".guide-output-api-endpoint").TextContent);
-        var viewLink = component.Find(".guide-output-view-link");
-        Assert.Equal("/api/xmltv?download=false", viewLink.GetAttribute("href"));
+        Assert.Single(component.FindAll(".api-endpoints"));
+        Assert.Single(component.FindAll(".api-endpoint-row"));
+        Assert.Equal(absoluteEndpoint, component.Find(".api-endpoint-url").TextContent);
+        var viewLink = component.Find(".api-endpoint-open");
+        Assert.Equal($"{absoluteEndpoint}?download=false", viewLink.GetAttribute("href"));
         Assert.Equal("_blank", viewLink.GetAttribute("target"));
-        Assert.Equal("/api/xmltv?download=true", component.Find(".guide-output-download-link").GetAttribute("href"));
+        Assert.Equal($"{absoluteEndpoint}?download=true", component.Find(".api-endpoint-download").GetAttribute("href"));
         Assert.Contains(context.JSInterop.Invocations, invocation =>
             invocation.Identifier == "copyTextToClipboard" &&
             Assert.IsType<string>(invocation.Arguments[0]) == absoluteEndpoint);
@@ -318,7 +318,7 @@ public class SettingsTests
         await component.Find("#addGuideOutput").ClickAsync(new());
         await component.Find(".add-guide-output-type").ClickAsync(new());
         await component.Find(".guide-output-name").ChangeAsync("Unsaved guide name");
-        var button = stableId ? ".guide-output-stable-id-copy-link" : ".guide-output-copy-link";
+        var button = stableId ? "[data-endpoint-key='stable-id'] .api-endpoint-copy" : "[data-endpoint-key='primary'] .api-endpoint-copy";
         var notifications = context.Services.GetRequiredService<IStatusNotificationService>();
 
         // Act
@@ -362,36 +362,36 @@ public class SettingsTests
         var guideOutputId = component.Find(".guide-output-settings").GetAttribute("data-guide-output-id");
         var absoluteStableIdEndpoint = context.Services.GetRequiredService<NavigationManager>().ToAbsoluteUri($"/api/guide-outputs/{guideOutputId}").AbsoluteUri;
         context.JSInterop.SetupVoid("copyTextToClipboard", absoluteStableIdEndpoint).SetVoidResult();
-        await component.Find(".guide-output-stable-id-copy-link").ClickAsync(new());
+        await component.Find("[data-endpoint-key='stable-id'] .api-endpoint-copy").ClickAsync(new());
 
         // Assert
-        Assert.Single(component.FindAll(".guide-output-endpoints"));
-        Assert.Equal(2, component.FindAll(".guide-output-endpoint-row").Count);
+        Assert.Single(component.FindAll(".api-endpoints"));
+        Assert.Equal(2, component.FindAll(".api-endpoint-row").Count);
         Assert.Equal(directory, component.Find("#guideOutputDirectoryPath").GetAttribute("value"));
         Assert.Equal("xmltv_2", component.Find(".guide-output-key").GetAttribute("value"));
         var absoluteKeyEndpoint = context.Services.GetRequiredService<NavigationManager>().ToAbsoluteUri("/api/guide-outputs/xmltv_2").AbsoluteUri;
-        Assert.Equal(absoluteKeyEndpoint, component.Find(".guide-output-api-endpoint").TextContent);
-        Assert.Equal("/api/guide-outputs/xmltv_2?download=false", component.Find(".guide-output-view-link").GetAttribute("href"));
-        Assert.Equal("/api/guide-outputs/xmltv_2?download=true", component.Find(".guide-output-download-link").GetAttribute("href"));
-        Assert.Equal(absoluteStableIdEndpoint, component.Find(".guide-output-stable-id-endpoint").TextContent);
-        Assert.Equal($"/api/guide-outputs/{guideOutputId}?download=false", component.Find(".guide-output-stable-id-view-link").GetAttribute("href"));
-        Assert.Equal($"/api/guide-outputs/{guideOutputId}?download=true", component.Find(".guide-output-stable-id-download-link").GetAttribute("href"));
+        Assert.Equal(absoluteKeyEndpoint, component.Find("[data-endpoint-key='primary'] .api-endpoint-url").TextContent);
+        Assert.Equal($"{absoluteKeyEndpoint}?download=false", component.Find("[data-endpoint-key='primary'] .api-endpoint-open").GetAttribute("href"));
+        Assert.Equal($"{absoluteKeyEndpoint}?download=true", component.Find("[data-endpoint-key='primary'] .api-endpoint-download").GetAttribute("href"));
+        Assert.Equal(absoluteStableIdEndpoint, component.Find("[data-endpoint-key='stable-id'] .api-endpoint-url").TextContent);
+        Assert.Equal($"{absoluteStableIdEndpoint}?download=false", component.Find("[data-endpoint-key='stable-id'] .api-endpoint-open").GetAttribute("href"));
+        Assert.Equal($"{absoluteStableIdEndpoint}?download=true", component.Find("[data-endpoint-key='stable-id'] .api-endpoint-download").GetAttribute("href"));
         Assert.Contains(context.JSInterop.Invocations, invocation =>
             invocation.Identifier == "copyTextToClipboard" &&
             Assert.IsType<string>(invocation.Arguments[0]) == absoluteStableIdEndpoint);
-        Assert.Contains("/api/guide-outputs/", component.Find(".guide-output-settings").TextContent, StringComparison.Ordinal);
+        Assert.Contains("/api/guide-outputs/", component.Find(".api-endpoints-card").TextContent, StringComparison.Ordinal);
         Assert.Contains("lineup-xmltv_2.xml", component.Find("#resolvedXmltvOutputPath").TextContent, StringComparison.Ordinal);
 
         await component.Find(".guide-output-key").ChangeAsync("My XMLTV 2!");
 
         Assert.Equal("my_xmltv_2", component.Find(".guide-output-key").GetAttribute("value"));
         var updatedAbsoluteKeyEndpoint = context.Services.GetRequiredService<NavigationManager>().ToAbsoluteUri("/api/guide-outputs/my_xmltv_2").AbsoluteUri;
-        Assert.Equal(updatedAbsoluteKeyEndpoint, component.Find(".guide-output-api-endpoint").TextContent);
-        Assert.Equal("/api/guide-outputs/my_xmltv_2?download=false", component.Find(".guide-output-view-link").GetAttribute("href"));
-        Assert.Equal("/api/guide-outputs/my_xmltv_2?download=true", component.Find(".guide-output-download-link").GetAttribute("href"));
-        Assert.Equal(absoluteStableIdEndpoint, component.Find(".guide-output-stable-id-endpoint").TextContent);
-        Assert.Equal($"/api/guide-outputs/{guideOutputId}?download=false", component.Find(".guide-output-stable-id-view-link").GetAttribute("href"));
-        Assert.Equal($"/api/guide-outputs/{guideOutputId}?download=true", component.Find(".guide-output-stable-id-download-link").GetAttribute("href"));
+        Assert.Equal(updatedAbsoluteKeyEndpoint, component.Find("[data-endpoint-key='primary'] .api-endpoint-url").TextContent);
+        Assert.Equal($"{updatedAbsoluteKeyEndpoint}?download=false", component.Find("[data-endpoint-key='primary'] .api-endpoint-open").GetAttribute("href"));
+        Assert.Equal($"{updatedAbsoluteKeyEndpoint}?download=true", component.Find("[data-endpoint-key='primary'] .api-endpoint-download").GetAttribute("href"));
+        Assert.Equal(absoluteStableIdEndpoint, component.Find("[data-endpoint-key='stable-id'] .api-endpoint-url").TextContent);
+        Assert.Equal($"{absoluteStableIdEndpoint}?download=false", component.Find("[data-endpoint-key='stable-id'] .api-endpoint-open").GetAttribute("href"));
+        Assert.Equal($"{absoluteStableIdEndpoint}?download=true", component.Find("[data-endpoint-key='stable-id'] .api-endpoint-download").GetAttribute("href"));
         Assert.Contains("lineup-my_xmltv_2.xml", component.Find("#resolvedXmltvOutputPath").TextContent, StringComparison.Ordinal);
         Assert.Contains("Existing clients", component.Find(".guide-output-key-warning").TextContent, StringComparison.Ordinal);
     }

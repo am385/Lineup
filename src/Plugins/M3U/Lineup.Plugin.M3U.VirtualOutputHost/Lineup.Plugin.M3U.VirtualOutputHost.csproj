@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Core\Lineup.Core.VirtualOutputs.Hosting\Lineup.Core.VirtualOutputs.Hosting.csproj" />
+    <ProjectReference Include="..\Lineup.Plugin.M3U\Lineup.Plugin.M3U.csproj" />
+  </ItemGroup>
+  <Target Name="WriteVirtualOutputManifest" AfterTargets="Build">
+    <GetFileHash Files="$(TargetPath)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_WorkerHashItem" />
+    </GetFileHash>
+    <PropertyGroup>
+      <_WorkerHash>@(_WorkerHashItem->'%(FileHash)')</_WorkerHash>
+      <_WorkerManifest>{"schemaVersion":1,"workerId":"m3u-output","version":"$(Version)","publisher":"Lineup","executablePath":"$(TargetFileName)","executableSha256":"$(_WorkerHash)","adapterKinds":["m3u-output"],"platforms":[],"minimumProtocolVersion":1,"maximumProtocolVersion":1,"minimumLineupVersion":"$(Version)","settingsDescriptor":{"adapterKind":"m3u-output","fields":[]}}</_WorkerManifest>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(TargetDir)m3u-output.virtual-output.json" Lines="$(_WorkerManifest)" Overwrite="true" />
+  </Target>
+</Project>

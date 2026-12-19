@@ -1,5 +1,6 @@
 using Lineup.Plugin.GuideOutputs.Json.Plugin;
 using Lineup.Plugin.LineupLink;
+using Lineup.Plugin.M3U;
 using Lineup.Plugin.UniFiProtect;
 using Lineup.App.Web.Components;
 using Lineup.App.Web.Services;
@@ -97,6 +98,9 @@ builder.Services.AddHDHomeRunPhysicalTuner();
 builder.Services.AddSiliconDustGuideSource();
 builder.Services.AddLineupLinkPhysicalTuner();
 builder.Services.AddUniFiProtect(Path.Combine(appDataRoot, "unifi-protect"));
+builder.Services.AddM3uPhysicalTuner();
+builder.Services.AddM3uGuideSource();
+builder.Services.AddM3uVirtualOutput();
 builder.Services.AddLineupLinkVirtualTuner();
 builder.Services.AddLineupLinkGuideSource();
 builder.Services.AddSingleton<HdHomeRunVirtualTunerDriver>();

@@ -52,14 +52,14 @@ Startup-only host budgets are documented in [Core processing and admission](../.
 
 | Setting | Description |
 |---|---|
-| Physical Devices | Named HDHomeRun, [UniFi Protect](../../Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/README.md) or Lineup Link inputs, each with ordering and sparse transcoding overrides |
+| Physical Devices | Named HDHomeRun, [UniFi Protect](../../Plugins/UniFiProtect/Lineup.Plugin.UniFiProtect/README.md), [M3U playlist](../../Plugins/M3U/Lineup.Plugin.M3U/README.md) or Lineup Link inputs, each with ordering and sparse transcoding overrides |
 | Physical Transcoding Defaults | Global input-stage settings inherited by every physical device unless overridden |
-| Guide Sources | Named SiliconDust or optional Lineup Link sources subscribed to all or selected compatible physical devices, plus refresh scheduling and guide-history retention |
+| Guide Sources | Named SiliconDust, [M3U XMLTV](../../Plugins/M3U/Lineup.Plugin.M3U/README.md#xmltv-guide) or optional Lineup Link sources subscribed to all or selected compatible physical devices, plus refresh scheduling and guide-history retention |
 | Guide Outputs | Built-in global XMLTV plus additional scoped XMLTV or JSON publications selected from enabled guide sources and virtual devices |
-| Virtual Devices | Built-in Web Player plus virtual HDHomeRun and Lineup Link outputs, each subscribed to all or selected compatible physical devices |
+| Virtual Devices | Built-in Web Player plus virtual HDHomeRun, Lineup Link and [M3U playlist](../../Plugins/M3U/Lineup.Plugin.M3U/README.md#playlist-output) outputs, each subscribed to all or selected compatible physical devices |
 | Virtual Transcoding Defaults | Global output-stage settings inherited by every virtual device unless overridden |
 | XMLTV Output Path | Under Guide Outputs, controls where the built-in global XMLTV document is published. The default is `/guide/epg.xml`. Enter a directory directly or use the server directory browser. `Lineup:GuideOutputDir` optionally changes the initial default directory and remains available as the reset value; the saved output path is authoritative afterward. |
-| Automatic Guide Refresh | Independent source schedules: SiliconDust uses randomized 20-28-hour intervals; Lineup Link uses `AutoFetchInterval` (24 hours by default). Failures retry after one hour |
+| Automatic Guide Refresh | Independent source schedules: SiliconDust uses randomized 20-28-hour intervals; Lineup Link and M3U XMLTV use `AutoFetchInterval` (24 hours by default). Failures retry after one hour |
 | Virtual Tuner Audio | Preserve non-AC-4 audio codecs, or transcode those tracks to AC-3/E-AC-3 |
 | AC-4 Audio | Preserve AC-4, or transcode it to AC-3 (default) or E-AC-3 |
 | Virtual Tuner Video | Preserve the video codec (default), or transcode HEVC to H.264 for clients that do not support HEVC Live TV |
@@ -75,6 +75,7 @@ Startup-only host budgets are documented in [Core processing and admission](../.
 | Resource History In Minutes | In-memory Dashboard resource retention, 1-60 minutes; defaults to 5 and resets when Lineup restarts |
 | Virtual HDHomeRun Devices | Friendly name, optional tuner cap, physical subscriptions, and a reachable advertised URL when served through the management host |
 | Output Hosting | Per-output choice between the management UI host and an isolated dedicated listener; dedicated mode derives its client-facing URL from transport, bind address, and port, with advanced overrides for proxies, NAT, Docker, TLS, network, and worker controls |
+| API Endpoints | Every enabled virtual device and guide output shows the client-facing addresses for its current hosting mode, such as HDHomeRun device and lineup URLs, Lineup Link API roots, M3U playlists, the Web Player stream-session start URL template, and guide documents, with copy, open and download actions where supported |
 | Network Discovery | Opt-in SiliconDust UDP (65001) and SSDP (1900) advertisement of enabled virtual HDHomeRun devices |
 | File Logging | Opt-in rolling files with configurable minimum level, retention period, and per-file size limit; changes apply immediately when saved |
 | Status API Privacy | Independently redact active-stream client addresses, device addresses, and URLs from `/api/v1/status` |
@@ -88,6 +89,11 @@ editing settings, connection tests and discovery never create streams. Turning i
 Skipping certificate validation disables the PEM field without discarding its saved path; Windows/Schannel requires operating-system CA trust.
 Telemetry credentials remain optional, blank secret edits preserve saved values, and **Clear** removes only the telemetry credentials.
 Save changes through the existing settings lifecycle to apply them.
+
+The M3U playlist Physical Device card groups settings into **Playlist** and **Channels**.
+The playlist URL is a secret: it is never rendered, and a blank edit preserves the saved URL.
+Clearing the user agent removes it. Skipping certificate validation applies to this source's HTTPS and RTSPS connections only.
+The M3U XMLTV guide source card treats its guide URL the same way; **Use playlist guide instead** removes a saved override so the playlists' advertised guides are used.
 
 ## Dashboard resources
 
@@ -310,7 +316,7 @@ Lineup uses the standard .NET `Logging:LogLevel` configuration for its startup d
 
 Open **Settings → Logging** to enable rolling files. Files are written in the application-owned `logs` directory beneath `Lineup:AppDataPath`. The minimum level, retention period, and per-file size limit are configurable. Enabling, disabling, or changing these options rebuilds only the managed file sink and takes effect immediately when settings are saved; console, in-memory, and external logging continue uninterrupted. **Delete Logs** removes all existing rolling files and safely starts a fresh file when logging is active. Factory Reset deletes this application-owned directory. The Logs page lists and downloads only retained `lineup-*.log` files from that directory.
 
-If retained-log deletion fails, Lineup reports the error and restores the configured file sink; disabled file logging stays disabled. Clipboard denial or browser disconnection when copying an About or guide-output URL produces a localized status error without discarding unsaved Settings edits or displaying copy success.
+If retained-log deletion fails, Lineup reports the error and restores the configured file sink; disabled file logging stays disabled. Clipboard denial or browser disconnection when copying an About or API endpoint URL produces a localized status error without discarding unsaved Settings edits or displaying copy success.
 
 OTLP export is optional and configured only through startup configuration or environment variables. Authentication headers are never persisted to `settings.json` or returned to the browser. The Logging Settings tab reports only whether the exporter is enabled, disabled, or invalid.
 

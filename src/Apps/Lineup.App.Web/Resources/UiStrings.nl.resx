@@ -520,6 +520,7 @@
   <data name="Settings_AboutXmltvOutputTitle" xml:space="preserve"><value>Instellingen voor XMLTV-uitvoer</value></data>
   <data name="Settings_AccessTokenHelp" xml:space="preserve"><value>****** uitgegeven door het externe virtuele apparaat. Behandel dit als een wachtwoord.</value></data>
   <data name="Settings_AccessTokenLabel" xml:space="preserve"><value>Toegangstoken</value></data>
+  <data name="Settings_AdapterConfigurationInvalid" xml:space="preserve"><value>De opgeslagen instellingen konden niet worden gelezen, daarom worden de standaardwaarden getoond. Opslaan vervangt de onleesbare instellingen.</value></data>
   <data name="Settings_AddGuideOutputButton" xml:space="preserve"><value>Gidsuitvoer toevoegen</value></data>
   <data name="Settings_AddGuideOutputTypeDescription" xml:space="preserve"><value>Een {0}-gidsuitvoer toevoegen.</value></data>
   <data name="Settings_AddGuideSourceButton" xml:space="preserve"><value>Gidsbron toevoegen</value></data>
@@ -543,7 +544,13 @@
   <data name="Settings_AllowedClientNetworksLabel" xml:space="preserve"><value>Toegestane clientnetwerken</value></data>
   <data name="Settings_ApiDocumentationDescription" xml:space="preserve"><value>Bekijk de gegenereerde API-referentie van Lineup, beschrijvingen van eindpunten, parameters, aanvraagschema’s en antwoordschema’s.</value></data>
   <data name="Settings_ApiDocumentationHeading" xml:space="preserve"><value>API-documentatie</value></data>
-  <data name="Settings_ApiEndpointLabel" xml:space="preserve"><value>API-eindpunten</value></data>
+  <data name="Settings_ApiEndpointActions" xml:space="preserve"><value>Acties voor {0}</value></data>
+  <data name="Settings_ApiEndpointCopy" xml:space="preserve"><value>URL van {0} kopiëren</value></data>
+  <data name="Settings_ApiEndpointDownload" xml:space="preserve"><value>{0} downloaden</value></data>
+  <data name="Settings_ApiEndpointOpen" xml:space="preserve"><value>{0} openen</value></data>
+  <data name="Settings_ApiEndpointsHeading" xml:space="preserve"><value>API-eindpunten</value></data>
+  <data name="Settings_ApiEndpointsHelp" xml:space="preserve"><value>Adressen waarmee clients deze uitvoer bereiken. Sla wijzigingen op voordat u een nieuw adres gebruikt.</value></data>
+  <data name="Settings_ApiEndpointsUnavailable" xml:space="preserve"><value>Eindpunten verschijnen zodra het listeneradres, de poort en de apparaat-ID van deze uitvoer geldig zijn.</value></data>
   <data name="Settings_ApiPrivacyDescriptionPrefix" xml:space="preserve"><value>Externe dashboards kunnen de huidige Lineup-status lezen via</value></data>
   <data name="Settings_ApiPrivacyDescriptionSuffix" xml:space="preserve"><value>Dit alleen-lezen eindpunt heeft geen verificatie en mag alleen beschikbaar worden gesteld aan vertrouwde netwerken.</value></data>
   <data name="Settings_ApiPrivacyHeading" xml:space="preserve"><value>Privacy van status-API</value></data>
@@ -590,8 +597,6 @@
   <data name="Settings_ConnectionTestSuccess" xml:space="preserve"><value>Verbinding met {0} geslaagd.</value></data>
   <data name="Settings_ConnectionTestUnavailable" xml:space="preserve"><value>Deze plug-in voor fysieke apparaten biedt geen verbindingstest.</value></data>
   <data name="Settings_ConnectionTestUnsupported" xml:space="preserve"><value>{0} ondersteunt geen verbindingstest.</value></data>
-  <data name="Settings_CopyGuideOutputLabel" xml:space="preserve"><value>Eindpunt voor gidsuitvoer kopiëren</value></data>
-  <data name="Settings_CopyStableGuideOutputLabel" xml:space="preserve"><value>Eindpunt met stabiele ID voor gidsuitvoer kopiëren</value></data>
   <data name="Settings_CoreSavedWebConflict" xml:space="preserve"><value>De Core-instellingen zijn opgeslagen, maar de Web-instellingen zijn gelijktijdig gewijzigd en niet opgeslagen. Laad opnieuw; vastgelegde wijzigingen zijn niet teruggedraaid.</value></data>
   <data name="Settings_CoreSavedWebFailure" xml:space="preserve"><value>De Core-instellingen zijn opgeslagen, maar de Web-instellingen niet. Sla opnieuw op of laad opnieuw; vastgelegde wijzigingen zijn niet teruggedraaid. Fout: {0}</value></data>
   <data name="Settings_CpuLimitHelp" xml:space="preserve"><value>CPU-limiet voor werkproces. Gebruik 0 voor geen geconfigureerde limiet.</value></data>
@@ -625,8 +630,6 @@
   <data name="Settings_DisabledChannelsReturnError" xml:space="preserve"><value>Een fout voor uitgeschakeld kanaal retourneren</value></data>
   <data name="Settings_DisabledChannelsStreamSlate" xml:space="preserve"><value>Een testkaart voor een uitgeschakeld kanaal streamen</value></data>
   <data name="Settings_DisabledLowercase" xml:space="preserve"><value>uitgeschakeld</value></data>
-  <data name="Settings_DownloadGuideOutputLabel" xml:space="preserve"><value>Gidsuitvoer downloaden</value></data>
-  <data name="Settings_DownloadStableGuideOutputLabel" xml:space="preserve"><value>Gidsuitvoer downloaden met stabiele ID</value></data>
   <data name="Settings_DrainTimeoutHelp" xml:space="preserve"><value>Maximale tijd waarin actieve aanvragen tijdens opnieuw starten of afsluiten mogen worden voltooid.</value></data>
   <data name="Settings_DrainTimeoutLabel" xml:space="preserve"><value>Wachttijd voor afhandeling (seconden)</value></data>
   <data name="Settings_EmptyGuideSourceSelectionHelp" xml:space="preserve"><value>Een lege selectie neemt dynamisch alle ingeschakelde gidsbronnen op.</value></data>
@@ -635,6 +638,17 @@
   <data name="Settings_EnableNetworkDiscoveryHelp" xml:space="preserve"><value>Ingeschakelde virtuele HDHomeRun-apparaten met een gepubliceerde URL worden op het lokale netwerk gepubliceerd.</value></data>
   <data name="Settings_EnableNetworkDiscoveryLabel" xml:space="preserve"><value>UDP- en SSDP-netwerkdetectie inschakelen</value></data>
   <data name="Settings_EnabledLabel" xml:space="preserve"><value>Ingeschakeld</value></data>
+  <data name="Settings_EndpointCmafStart" xml:space="preserve"><value>Een streamsessie starten</value></data>
+  <data name="Settings_EndpointCmafStartHelp" xml:space="preserve"><value>Verstuur met POST een JSON-streamaanvraag voor een kanaalnummer. Het antwoord bevat de HLS- en DASH-manifest-URL's van die sessie.</value></data>
+  <data name="Settings_EndpointDeviceUrl" xml:space="preserve"><value>Apparaat-URL</value></data>
+  <data name="Settings_EndpointDeviceUrlHelp" xml:space="preserve"><value>Toevoegen als netwerktuner in Plex, Jellyfin of Emby</value></data>
+  <data name="Settings_EndpointDiscovery" xml:space="preserve"><value>Detectie</value></data>
+  <data name="Settings_EndpointLineupJson" xml:space="preserve"><value>Zenderlijst (JSON)</value></data>
+  <data name="Settings_EndpointLineupLinkApi" xml:space="preserve"><value>Lineup Link-API</value></data>
+  <data name="Settings_EndpointLineupLinkApiHelp" xml:space="preserve"><value>Vereist een toegangsverlening; clients maken verbinding met een verbindingsbundel</value></data>
+  <data name="Settings_EndpointLineupM3u" xml:space="preserve"><value>Zenderlijst (M3U)</value></data>
+  <data name="Settings_EndpointPlaylist" xml:space="preserve"><value>Afspeellijst</value></data>
+  <data name="Settings_EndpointPlaylistHelp" xml:space="preserve"><value>Toevoegen aan een IPTV-speler</value></data>
   <data name="Settings_EpgFetchHeading" xml:space="preserve"><value>Instellingen voor ophalen van EPG</value></data>
   <data name="Settings_EpgHistoryRetentionHelp" xml:space="preserve"><value>Bewaart programma’s die binnen dit tijdvenster zijn geëindigd. De standaardwaarde is 24 uur; gebruik 0 om afgelopen programma’s na een geslaagde import te verwijderen.</value></data>
   <data name="Settings_EpgHistoryRetentionLabel" xml:space="preserve"><value>Geschiedenis van afgelopen gidsgegevens (uren)</value></data>
@@ -764,6 +778,34 @@
   <data name="Settings_LogLevelTrace" xml:space="preserve"><value>Trace</value></data>
   <data name="Settings_LogLevelWarning" xml:space="preserve"><value>Waarschuwing</value></data>
   <data name="Settings_LogRetentionValidation" xml:space="preserve"><value>De bewaartermijn voor logboeken moet 1-90 dagen zijn en de bestandsgrootte 1-500 MB.</value></data>
+  <data name="Settings_M3uChannelNumbering" xml:space="preserve"><value>Kanaalnummering</value></data>
+  <data name="Settings_M3uChannelNumberingPlaylist" xml:space="preserve"><value>Nummers uit de afspeellijst gebruiken</value></data>
+  <data name="Settings_M3uChannelNumberingSequential" xml:space="preserve"><value>Opeenvolgend nummeren</value></data>
+  <data name="Settings_M3uChannelsHeading" xml:space="preserve"><value>Kanalen</value></data>
+  <data name="Settings_M3uConnectionHeading" xml:space="preserve"><value>Afspeellijst</value></data>
+  <data name="Settings_M3uGuideHeading" xml:space="preserve"><value>XMLTV-gids</value></data>
+  <data name="Settings_M3uGuideImportAll" xml:space="preserve"><value>Alle gidskanalen importeren</value></data>
+  <data name="Settings_M3uGuideImportAllHelp" xml:space="preserve"><value>Standaard worden alleen gidskanalen geïmporteerd waarvan de id overeenkomt met een tvg-id uit de afspeellijst. Door alle kanalen te importeren kunt u handmatig koppelen, maar grote gidsen kunnen veel opslag gebruiken.</value></data>
+  <data name="Settings_M3uGuidePlaylistUrlPlaceholder" xml:space="preserve"><value>Gids uit de afspeellijst gebruiken</value></data>
+  <data name="Settings_M3uGuideSkipCertificateValidationHelp" xml:space="preserve"><value>Schakelt certificaat- en hostnaamcontroles alleen uit voor de HTTPS-verbindingen van deze gids. Een nagebootste server kan de inloggegevens van de gids stelen. Alleen gebruiken op een vertrouwd netwerk.</value></data>
+  <data name="Settings_M3uGuideUrl" xml:space="preserve"><value>URL van XMLTV-gids</value></data>
+  <data name="Settings_M3uGuideUrlHelp" xml:space="preserve"><value>Optioneel HTTP- of HTTPS-adres van een XMLTV-gids, eventueel met gzip gecomprimeerd. Laat leeg om de gids te gebruiken die elke geabonneerde afspeellijst opgeeft. Wordt als geheim opgeslagen; laat leeg om een opgeslagen URL te behouden.</value></data>
+  <data name="Settings_M3uGuideUsePlaylistUrl" xml:space="preserve"><value>In plaats daarvan gids uit afspeellijst gebruiken</value></data>
+  <data name="Settings_M3uHelp" xml:space="preserve"><value>Importeert kanalen uit een HTTP- of HTTPS-M3U-afspeellijst. Streams kunnen HTTP, HTTPS, HLS, RTSP, RTSPS, UDP of RTP gebruiken. Gebruik Testen en identificeren om de afspeellijst te downloaden en de kanalen te tellen.</value></data>
+  <data name="Settings_M3uMaximumStreams" xml:space="preserve"><value>Maximaal aantal bronstreams</value></data>
+  <data name="Settings_M3uMaximumStreamsHelp" xml:space="preserve"><value>Gelijktijdige streams die uw provider voor deze afspeellijst toestaat.</value></data>
+  <data name="Settings_M3uOutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>Optioneel extern bereikbaar Lineup-adres, zoals een reverse-proxy-URL, voor afspeellijst- en streamkoppelingen. Laat leeg om het adres te gebruiken dat u nu bezoekt.</value></data>
+  <data name="Settings_M3uOutputGuideOutputPicker" xml:space="preserve"><value>Een Lineup XMLTV-gidsuitvoer gebruiken</value></data>
+  <data name="Settings_M3uOutputGuideOutputPlaceholder" xml:space="preserve"><value>Kies een Lineup XMLTV-gidsuitvoer…</value></data>
+  <data name="Settings_M3uOutputGuideUrl" xml:space="preserve"><value>XMLTV-gids-URL</value></data>
+  <data name="Settings_M3uOutputGuideUrlHelp" xml:space="preserve"><value>Optioneel gidsadres dat in de kop van de afspeellijst aan spelers wordt aangekondigd. Lineup XMLTV-gidsuitvoer gebruikt dezelfde kanaal-ID's als deze afspeellijst.</value></data>
+  <data name="Settings_M3uPlaylistUrl" xml:space="preserve"><value>URL van afspeellijst</value></data>
+  <data name="Settings_M3uPlaylistUrlHelp" xml:space="preserve"><value>Wordt als geheim opgeslagen omdat providers vaak inloggegevens in het adres van de afspeellijst opnemen. Laat leeg om de opgeslagen URL te behouden.</value></data>
+  <data name="Settings_M3uSkipCertificateValidation" xml:space="preserve"><value>Certificaatvalidatie overslaan (onveilig)</value></data>
+  <data name="Settings_M3uSkipCertificateValidationHelp" xml:space="preserve"><value>Schakelt certificaat- en hostnaamcontroles alleen uit voor de HTTPS- en RTSPS-verbindingen van deze bron. Een nagebootste server kan de inloggegevens van de afspeellijst stelen. Alleen gebruiken op een vertrouwd netwerk.</value></data>
+  <data name="Settings_M3uStartingChannel" xml:space="preserve"><value>Eerste opeenvolgende kanaalnummer</value></data>
+  <data name="Settings_M3uStartingChannelHelp" xml:space="preserve"><value>Toegewezen aan kanalen zonder uniek nummer in de afspeellijst; nummers die de afspeellijst al gebruikt worden overgeslagen.</value></data>
+  <data name="Settings_M3uUserAgent" xml:space="preserve"><value>HTTP-user-agent</value></data>
   <data name="Settings_ManagedProcessOption" xml:space="preserve"><value>Beheerd proces</value></data>
   <data name="Settings_ManagementHostOutputHelp" xml:space="preserve"><value>Deze uitvoer wordt door de beheer-UI-host aangeboden, zodat geen extra listenerpoort nodig is.</value></data>
   <data name="Settings_MaximumBrokerCallsHelp" xml:space="preserve"><value>Maximaal aantal gelijktijdige capaciteitsaanvragen van dit werkproces aan de vertrouwde host.</value></data>
@@ -812,7 +854,6 @@
   <data name="Settings_PhysicalSubscriptionHelp" xml:space="preserve"><value>Bepaalt welke compatibele fysieke apparaten kanalen en tunercapaciteit aan deze virtuele uitvoer kunnen leveren. Alles neemt automatisch ook later toegevoegde compatibele apparaten op.</value></data>
   <data name="Settings_PhysicalSubscriptionLabel" xml:space="preserve"><value>Fysiek abonnement</value></data>
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>Elk fysiek apparaat neemt deze instellingen voor de bronfase over, tenzij op het tabblad een overschrijving wordt ingeschakeld.</value></data>
-  <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>Acties voor primair eindpunt</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>Primair</value></data>
   <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect-integratie-API-sleutel</value></data>
   <data name="Settings_ProtectCaFile" xml:space="preserve"><value>Vertrouwd CA-PEM-bestand (optioneel, lokaal serverpad)</value></data>
@@ -904,7 +945,6 @@
   <data name="Settings_SharedStoragePrefix" xml:space="preserve"><value>Deze gedeelde instellingen worden opgeslagen in</value></data>
   <data name="Settings_SharedStorageSuffix" xml:space="preserve"><value>en kunnen door Web en andere Lineup-hosts worden gebruikt.</value></data>
   <data name="Settings_SourceStageName" xml:space="preserve"><value>bronfase</value></data>
-  <data name="Settings_StableIdEndpointActionsLabel" xml:space="preserve"><value>Acties voor eindpunt met stabiele ID</value></data>
   <data name="Settings_StableIdEndpointHelp" xml:space="preserve"><value>Niet beïnvloed door sleutelwijzigingen</value></data>
   <data name="Settings_StableIdEndpointLabel" xml:space="preserve"><value>Stabiele ID</value></data>
   <data name="Settings_StableIdEndpointPrefix" xml:space="preserve"><value>Het eindpunt met stabiele ID</value></data>
@@ -949,8 +989,6 @@
   <data name="Settings_UseDedicatedListenerHelp" xml:space="preserve"><value>Schakel dit uit om de uitvoer aan te bieden via de beheer-UI-host en de bestaande HTTP/HTTPS-poorten.</value></data>
   <data name="Settings_UseDedicatedListenerLabel" xml:space="preserve"><value>Een toegewezen listener gebruiken</value></data>
   <data name="Settings_UseDiscoveredNameButton" xml:space="preserve"><value>Gedetecteerde naam gebruiken</value></data>
-  <data name="Settings_ViewGuideOutputLabel" xml:space="preserve"><value>Gidsuitvoer bekijken</value></data>
-  <data name="Settings_ViewStableGuideOutputLabel" xml:space="preserve"><value>Gidsuitvoer bekijken met stabiele ID</value></data>
   <data name="Settings_VirtualDeviceNameHelp" xml:space="preserve"><value>Een lokaal label dat in Lineup en, wanneer ondersteund door de adapter, aan gebruikers verderop in de keten wordt weergegeven.</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledPrefix" xml:space="preserve"><value>Schakel de ingebouwde webspeler in via het bijbehorende tabblad of selecteer</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledSuffix" xml:space="preserve"><value>om kanalen beschikbaar te stellen aan gebruikers.</value></data>

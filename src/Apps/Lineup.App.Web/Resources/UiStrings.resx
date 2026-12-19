@@ -520,6 +520,7 @@
   <data name="Settings_AboutXmltvOutputTitle" xml:space="preserve"><value>XMLTV Output Settings</value></data>
   <data name="Settings_AccessTokenHelp" xml:space="preserve"><value>Bearer token issued by the remote virtual device. Treat it as a password.</value></data>
   <data name="Settings_AccessTokenLabel" xml:space="preserve"><value>Access token</value></data>
+  <data name="Settings_AdapterConfigurationInvalid" xml:space="preserve"><value>The saved settings could not be read, so defaults are shown. Saving replaces the unreadable settings.</value></data>
   <data name="Settings_AddGuideOutputButton" xml:space="preserve"><value>Add Guide Output</value></data>
   <data name="Settings_AddGuideOutputTypeDescription" xml:space="preserve"><value>Add a {0} guide output.</value></data>
   <data name="Settings_AddGuideSourceButton" xml:space="preserve"><value>Add Guide Source</value></data>
@@ -543,7 +544,13 @@
   <data name="Settings_AllowedClientNetworksLabel" xml:space="preserve"><value>Allowed client networks</value></data>
   <data name="Settings_ApiDocumentationDescription" xml:space="preserve"><value>Browse Lineup's generated API reference, endpoint descriptions, parameters, request schemas, and response schemas.</value></data>
   <data name="Settings_ApiDocumentationHeading" xml:space="preserve"><value>API Documentation</value></data>
-  <data name="Settings_ApiEndpointLabel" xml:space="preserve"><value>API endpoints</value></data>
+  <data name="Settings_ApiEndpointActions" xml:space="preserve"><value>{0} actions</value></data>
+  <data name="Settings_ApiEndpointCopy" xml:space="preserve"><value>Copy {0} URL</value></data>
+  <data name="Settings_ApiEndpointDownload" xml:space="preserve"><value>Download {0}</value></data>
+  <data name="Settings_ApiEndpointOpen" xml:space="preserve"><value>Open {0}</value></data>
+  <data name="Settings_ApiEndpointsHeading" xml:space="preserve"><value>API Endpoints</value></data>
+  <data name="Settings_ApiEndpointsHelp" xml:space="preserve"><value>Addresses clients use to reach this output. Save changes before using a new address.</value></data>
+  <data name="Settings_ApiEndpointsUnavailable" xml:space="preserve"><value>Endpoints appear once this output's listener address, port, and device ID are valid.</value></data>
   <data name="Settings_ApiPrivacyDescriptionPrefix" xml:space="preserve"><value>External dashboards can read the current Lineup state from</value></data>
   <data name="Settings_ApiPrivacyDescriptionSuffix" xml:space="preserve"><value>This read-only endpoint is unauthenticated and should be exposed only to trusted networks.</value></data>
   <data name="Settings_ApiPrivacyHeading" xml:space="preserve"><value>Status API Privacy</value></data>
@@ -590,8 +597,6 @@
   <data name="Settings_ConnectionTestSuccess" xml:space="preserve"><value>Connected to {0} successfully.</value></data>
   <data name="Settings_ConnectionTestUnavailable" xml:space="preserve"><value>This physical-device plugin does not provide a connection test.</value></data>
   <data name="Settings_ConnectionTestUnsupported" xml:space="preserve"><value>{0} does not support connection testing.</value></data>
-  <data name="Settings_CopyGuideOutputLabel" xml:space="preserve"><value>Copy guide output endpoint</value></data>
-  <data name="Settings_CopyStableGuideOutputLabel" xml:space="preserve"><value>Copy guide output stable ID endpoint</value></data>
   <data name="Settings_CoreSavedWebConflict" xml:space="preserve"><value>Core settings were saved, but Web settings changed concurrently and were not saved. Reload before trying again; committed changes were not rolled back.</value></data>
   <data name="Settings_CoreSavedWebFailure" xml:space="preserve"><value>Core settings were saved, but Web settings were not saved. Retry Save or reload; committed changes were not rolled back. Error: {0}</value></data>
   <data name="Settings_CpuLimitHelp" xml:space="preserve"><value>Worker CPU ceiling. Use 0 for no configured limit.</value></data>
@@ -625,8 +630,6 @@
   <data name="Settings_DisabledChannelsReturnError" xml:space="preserve"><value>Return a disabled-channel error</value></data>
   <data name="Settings_DisabledChannelsStreamSlate" xml:space="preserve"><value>Stream a Disabled Channel slate</value></data>
   <data name="Settings_DisabledLowercase" xml:space="preserve"><value>disabled</value></data>
-  <data name="Settings_DownloadGuideOutputLabel" xml:space="preserve"><value>Download guide output</value></data>
-  <data name="Settings_DownloadStableGuideOutputLabel" xml:space="preserve"><value>Download guide output using stable ID</value></data>
   <data name="Settings_DrainTimeoutHelp" xml:space="preserve"><value>Maximum time allowed for active requests to finish during restart or shutdown.</value></data>
   <data name="Settings_DrainTimeoutLabel" xml:space="preserve"><value>Drain timeout (seconds)</value></data>
   <data name="Settings_EmptyGuideSourceSelectionHelp" xml:space="preserve"><value>An empty selection dynamically includes all enabled guide sources.</value></data>
@@ -635,6 +638,17 @@
   <data name="Settings_EnableNetworkDiscoveryHelp" xml:space="preserve"><value>Enabled virtual HDHomeRun devices with an advertised URL are published on the local network.</value></data>
   <data name="Settings_EnableNetworkDiscoveryLabel" xml:space="preserve"><value>Enable UDP and SSDP network discovery</value></data>
   <data name="Settings_EnabledLabel" xml:space="preserve"><value>Enabled</value></data>
+  <data name="Settings_EndpointCmafStart" xml:space="preserve"><value>Start a stream session</value></data>
+  <data name="Settings_EndpointCmafStartHelp" xml:space="preserve"><value>POST a JSON stream request for a channel number. The response contains that session's HLS and DASH manifest URLs.</value></data>
+  <data name="Settings_EndpointDeviceUrl" xml:space="preserve"><value>Device URL</value></data>
+  <data name="Settings_EndpointDeviceUrlHelp" xml:space="preserve"><value>Add as a network tuner in Plex, Jellyfin, or Emby</value></data>
+  <data name="Settings_EndpointDiscovery" xml:space="preserve"><value>Discovery</value></data>
+  <data name="Settings_EndpointLineupJson" xml:space="preserve"><value>Lineup JSON</value></data>
+  <data name="Settings_EndpointLineupLinkApi" xml:space="preserve"><value>Lineup Link API</value></data>
+  <data name="Settings_EndpointLineupLinkApiHelp" xml:space="preserve"><value>Requires an access grant; clients connect with a connection bundle</value></data>
+  <data name="Settings_EndpointLineupM3u" xml:space="preserve"><value>Lineup M3U</value></data>
+  <data name="Settings_EndpointPlaylist" xml:space="preserve"><value>Playlist</value></data>
+  <data name="Settings_EndpointPlaylistHelp" xml:space="preserve"><value>Add to an IPTV player</value></data>
   <data name="Settings_EpgFetchHeading" xml:space="preserve"><value>EPG Fetch Settings</value></data>
   <data name="Settings_EpgHistoryRetentionHelp" xml:space="preserve"><value>Retains programs that ended within this window. The default is 24 hours; use 0 to remove ended programs after a successful import.</value></data>
   <data name="Settings_EpgHistoryRetentionLabel" xml:space="preserve"><value>Past guide history (hours)</value></data>
@@ -764,6 +778,34 @@
   <data name="Settings_LogLevelTrace" xml:space="preserve"><value>Trace</value></data>
   <data name="Settings_LogLevelWarning" xml:space="preserve"><value>Warning</value></data>
   <data name="Settings_LogRetentionValidation" xml:space="preserve"><value>Log retention must be 1-90 days and file size must be 1-500 MB.</value></data>
+  <data name="Settings_M3uChannelNumbering" xml:space="preserve"><value>Channel numbering</value></data>
+  <data name="Settings_M3uChannelNumberingPlaylist" xml:space="preserve"><value>Use playlist numbers</value></data>
+  <data name="Settings_M3uChannelNumberingSequential" xml:space="preserve"><value>Number sequentially</value></data>
+  <data name="Settings_M3uChannelsHeading" xml:space="preserve"><value>Channels</value></data>
+  <data name="Settings_M3uConnectionHeading" xml:space="preserve"><value>Playlist</value></data>
+  <data name="Settings_M3uGuideHeading" xml:space="preserve"><value>XMLTV guide</value></data>
+  <data name="Settings_M3uGuideImportAll" xml:space="preserve"><value>Import all guide channels</value></data>
+  <data name="Settings_M3uGuideImportAllHelp" xml:space="preserve"><value>By default only guide channels whose identifiers match a playlist tvg-id are imported. Importing every channel lets you bind channels manually but can use significant storage with large guides.</value></data>
+  <data name="Settings_M3uGuidePlaylistUrlPlaceholder" xml:space="preserve"><value>Use the playlist's advertised guide</value></data>
+  <data name="Settings_M3uGuideSkipCertificateValidationHelp" xml:space="preserve"><value>Disables certificate and host-name checks for this guide's HTTPS connections only. An impersonated server could steal guide credentials. Use only on a trusted network.</value></data>
+  <data name="Settings_M3uGuideUrl" xml:space="preserve"><value>XMLTV guide URL</value></data>
+  <data name="Settings_M3uGuideUrlHelp" xml:space="preserve"><value>Optional HTTP or HTTPS address of an XMLTV guide, which may be gzip-compressed. Leave empty to use the guide each subscribed playlist advertises. Stored as a secret; leave blank to keep a saved URL.</value></data>
+  <data name="Settings_M3uGuideUsePlaylistUrl" xml:space="preserve"><value>Use playlist guide instead</value></data>
+  <data name="Settings_M3uHelp" xml:space="preserve"><value>Imports channels from an HTTP or HTTPS M3U playlist. Streams may use HTTP, HTTPS, HLS, RTSP, RTSPS, UDP or RTP. Use Test &amp; Identify to download the playlist and count its channels.</value></data>
+  <data name="Settings_M3uMaximumStreams" xml:space="preserve"><value>Maximum source streams</value></data>
+  <data name="Settings_M3uMaximumStreamsHelp" xml:space="preserve"><value>Simultaneous streams your provider allows for this playlist.</value></data>
+  <data name="Settings_M3uOutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>Optional externally reachable Lineup address, such as a reverse proxy URL, used for playlist and stream links. Leave empty to use the address you are browsing.</value></data>
+  <data name="Settings_M3uOutputGuideOutputPicker" xml:space="preserve"><value>Use a Lineup XMLTV guide output</value></data>
+  <data name="Settings_M3uOutputGuideOutputPlaceholder" xml:space="preserve"><value>Choose a Lineup XMLTV guide output…</value></data>
+  <data name="Settings_M3uOutputGuideUrl" xml:space="preserve"><value>XMLTV guide URL</value></data>
+  <data name="Settings_M3uOutputGuideUrlHelp" xml:space="preserve"><value>Optional guide address advertised to players in the playlist header. Lineup XMLTV guide outputs use the same channel identifiers as this playlist.</value></data>
+  <data name="Settings_M3uPlaylistUrl" xml:space="preserve"><value>Playlist URL</value></data>
+  <data name="Settings_M3uPlaylistUrlHelp" xml:space="preserve"><value>Stored as a secret because providers often include credentials in playlist addresses. Leave blank to keep the saved URL.</value></data>
+  <data name="Settings_M3uSkipCertificateValidation" xml:space="preserve"><value>Skip certificate validation (insecure)</value></data>
+  <data name="Settings_M3uSkipCertificateValidationHelp" xml:space="preserve"><value>Disables certificate and host-name checks for this source's HTTPS and RTSPS connections only. An impersonated server could steal playlist credentials. Use only on a trusted network.</value></data>
+  <data name="Settings_M3uStartingChannel" xml:space="preserve"><value>First sequential channel number</value></data>
+  <data name="Settings_M3uStartingChannelHelp" xml:space="preserve"><value>Assigned to channels without a unique playlist number, skipping numbers the playlist already uses.</value></data>
+  <data name="Settings_M3uUserAgent" xml:space="preserve"><value>HTTP user agent</value></data>
   <data name="Settings_ManagedProcessOption" xml:space="preserve"><value>Managed process</value></data>
   <data name="Settings_ManagementHostOutputHelp" xml:space="preserve"><value>This output is served by the management UI host, so no additional listener port is required.</value></data>
   <data name="Settings_MaximumBrokerCallsHelp" xml:space="preserve"><value>Maximum simultaneous capability requests from this worker to the trusted host.</value></data>
@@ -812,7 +854,6 @@
   <data name="Settings_PhysicalSubscriptionHelp" xml:space="preserve"><value>Controls which compatible physical devices can supply channels and tuner capacity to this virtual output. All automatically includes compatible devices added later.</value></data>
   <data name="Settings_PhysicalSubscriptionLabel" xml:space="preserve"><value>Physical subscription</value></data>
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>Each physical device inherits these source-stage settings unless its tab enables an override.</value></data>
-  <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>Primary endpoint actions</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>Primary</value></data>
   <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect integration API key</value></data>
   <data name="Settings_ProtectCaFile" xml:space="preserve"><value>Trusted CA PEM file (optional, local server path)</value></data>
@@ -904,7 +945,6 @@
   <data name="Settings_SharedStoragePrefix" xml:space="preserve"><value>These shared settings are saved to</value></data>
   <data name="Settings_SharedStorageSuffix" xml:space="preserve"><value>and can be used by Web and other Lineup hosts.</value></data>
   <data name="Settings_SourceStageName" xml:space="preserve"><value>source-stage</value></data>
-  <data name="Settings_StableIdEndpointActionsLabel" xml:space="preserve"><value>Stable ID endpoint actions</value></data>
   <data name="Settings_StableIdEndpointHelp" xml:space="preserve"><value>Unaffected by key changes</value></data>
   <data name="Settings_StableIdEndpointLabel" xml:space="preserve"><value>Stable ID</value></data>
   <data name="Settings_StableIdEndpointPrefix" xml:space="preserve"><value>The stable ID endpoint</value></data>
@@ -949,8 +989,6 @@
   <data name="Settings_UseDedicatedListenerHelp" xml:space="preserve"><value>Turn this off to serve the output through the management UI host and its existing HTTP/HTTPS ports.</value></data>
   <data name="Settings_UseDedicatedListenerLabel" xml:space="preserve"><value>Use a dedicated listener</value></data>
   <data name="Settings_UseDiscoveredNameButton" xml:space="preserve"><value>Use discovered name</value></data>
-  <data name="Settings_ViewGuideOutputLabel" xml:space="preserve"><value>View guide output</value></data>
-  <data name="Settings_ViewStableGuideOutputLabel" xml:space="preserve"><value>View guide output using stable ID</value></data>
   <data name="Settings_VirtualDeviceNameHelp" xml:space="preserve"><value>A local label shown in Lineup and, when supported by the adapter, to downstream consumers.</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledPrefix" xml:space="preserve"><value>Enable the built-in Web Player from its tab or select</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledSuffix" xml:space="preserve"><value>to expose channels to consumers.</value></data>

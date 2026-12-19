@@ -30,6 +30,10 @@
     <Project Path="src/Plugins/LineupLink/Lineup.Plugin.LineupLink/Lineup.Plugin.LineupLink.csproj" />
     <Project Path="src/Plugins/LineupLink/Lineup.Plugin.LineupLink.VirtualOutputHost/Lineup.Plugin.LineupLink.VirtualOutputHost.csproj" />
   </Folder>
+  <Folder Name="/src/Plugins/M3U/">
+    <Project Path="src/Plugins/M3U/Lineup.Plugin.M3U/Lineup.Plugin.M3U.csproj" />
+    <Project Path="src/Plugins/M3U/Lineup.Plugin.M3U.VirtualOutputHost/Lineup.Plugin.M3U.VirtualOutputHost.csproj" />
+  </Folder>
   <Folder Name="/src/Plugins/SiliconDust/">
     <Project Path="src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.GuideSource/Lineup.Plugin.SiliconDust.GuideSource.csproj" />
     <Project Path="src/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.HDHomeRun.Api/Lineup.Plugin.SiliconDust.HDHomeRun.Api.csproj" />
@@ -77,6 +81,9 @@
     <Project Path="tests/Plugins/GuideOutputs/Lineup.Plugin.GuideOutputs.Json.Plugin.Tests/Lineup.Plugin.GuideOutputs.Json.Plugin.Tests.csproj" />
     <Project Path="tests/Plugins/GuideOutputs/Lineup.Plugin.GuideOutputs.Xmltv.Tests/Lineup.Plugin.GuideOutputs.Xmltv.Tests.csproj" />
     <Project Path="tests/Plugins/GuideOutputs/Lineup.Plugin.GuideOutputs.Xmltv.Plugin.Tests/Lineup.Plugin.GuideOutputs.Xmltv.Plugin.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/Plugins/M3U/">
+    <Project Path="tests/Plugins/M3U/Lineup.Plugin.M3U.Tests/Lineup.Plugin.M3U.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/Plugins/SiliconDust/">
     <Project Path="tests/Plugins/SiliconDust/Lineup.Plugin.SiliconDust.GuideSource.Tests/Lineup.Plugin.SiliconDust.GuideSource.Tests.csproj" />

@@ -86,6 +86,19 @@ public static class MediaProcessDiagnostics
         return await ReadTailCoreAsync(reader, cancellationToken, lineObserved, synchronous: false).ConfigureAwait(false);
     }
 
+    /// <summary>Gets whether retained diagnostics contain any marker, ignoring case.</summary>
+    internal static bool ContainsAny(string diagnostics, params ReadOnlySpan<string> markers)
+    {
+        foreach (var marker in markers)
+        {
+            if (diagnostics.Contains(marker, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static async Task<string> ReadTailCoreAsync(TextReader reader, CancellationToken cancellationToken, Action<string>? lineObserved, bool synchronous)
     {
         var buffer = new char[16_384];

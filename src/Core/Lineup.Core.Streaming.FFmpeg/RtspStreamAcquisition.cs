@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Buffers.Binary;
 
 namespace Lineup.Core.Streaming.FFmpeg;
@@ -6,6 +5,7 @@ namespace Lineup.Core.Streaming.FFmpeg;
 /// <summary>Acquires an RTSPS source as an owned MPEG-TS stream, verifying certificates unless the caller explicitly opts out.</summary>
 public sealed class RtspStreamAcquisition(IMediaProcessFactory processFactory, TimeProvider? timeProvider = null)
 {
+    private const string UnusableVideoMessage = "The secure camera stream did not deliver usable random-access MPEG-TS video. Check its codec and stream configuration.";
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly SemaphoreSlim _capabilitiesGate = new(1, 1);
     private bool _tlsSupported;
@@ -18,7 +18,7 @@ public sealed class RtspStreamAcquisition(IMediaProcessFactory processFactory, T
         var arguments = CreateArguments(source, certificateAuthorityFile, skipCertificateValidation);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(35), _clock);
         using var startup = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
-        NetworkLease? lease = null;
+        MpegTsProcessLease? lease = null;
         try
         {
             await EnsureTlsSupportAsync(startup.Token);
@@ -34,7 +34,7 @@ public sealed class RtspStreamAcquisition(IMediaProcessFactory processFactory, T
                 RedirectStandardOutput = true
             });
             OwnedMediaProcess.SetResourceRole(process, "camera-acquisition");
-            lease = new NetworkLease(process);
+            lease = new MpegTsProcessLease(process, HasSupportedVideo, UnusableVideoMessage, DescribeTerminal);
             await lease.VerifyAsync(startup.Token);
             cancellationToken.ThrowIfCancellationRequested();
             return lease;
@@ -177,128 +177,20 @@ public sealed class RtspStreamAcquisition(IMediaProcessFactory processFactory, T
         return false;
     }
 
-    private sealed class NetworkLease : Stream, IMediaStreamLease
+    private static string DescribeTerminal(string errors)
     {
-        private readonly Process _process;
-        private readonly Task<string> _errors;
-        private Stream _output;
-        private int _disposed;
-
-        /// <summary>Starts draining stderr immediately without publishing credential-bearing FFmpeg diagnostics.</summary>
-        public NetworkLease(Process process)
+        if (MediaProcessDiagnostics.ContainsAny(errors, "401", "403"))
         {
-            _process = process;
-            _output = process.StandardOutput.BaseStream;
-            _errors = MediaProcessDiagnostics.ReadTailAsync(process.StandardError);
+            return "The camera rejected the stream URL; refresh the camera stream settings.";
         }
-
-        /// <inheritdoc />
-        public Stream Stream => this;
-        /// <inheritdoc />
-        public string ContentType => "video/mp2t";
-        /// <inheritdoc />
-        public IReadOnlyList<string> ResourceIds => OwnedMediaProcess.GetResourceIds(_process);
-
-        /// <summary>Requires video PES and random-access signaling, retaining the validated prefix.</summary>
-        public async Task VerifyAsync(CancellationToken cancellationToken)
+        if (MediaProcessDiagnostics.ContainsAny(errors, "certificate", "tls"))
         {
-            try
-            {
-                _output = await MpegTsStartupStream.VerifyAsync(_output, 1, cancellationToken, HasSupportedVideo);
-            }
-            catch (InvalidDataException)
-            {
-                if (_process.HasExited)
-                {
-                    await ThrowTerminalAsync(cancellationToken);
-                }
-                throw new MediaProcessException("The secure camera stream did not deliver usable random-access MPEG-TS video. Check its codec and stream configuration.");
-            }
+            return "The camera TLS connection failed; check its certificate and hostname. Schannel requires operating-system trust; other TLS backends can use a CA file.";
         }
-
-        /// <inheritdoc />
-        public override async ValueTask DisposeAsync()
+        if (MediaProcessDiagnostics.ContainsAny(errors, "codec", "not supported"))
         {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            {
-                return;
-            }
-            try
-            {
-                if (!_process.HasExited)
-                {
-                    _process.Kill(entireProcessTree: true);
-                }
-                await _process.WaitForExitAsync(CancellationToken.None);
-                await MediaProcessAdmission.WaitForReleaseAsync(_process);
-                await _errors;
-            }
-            finally
-            {
-                _process.Dispose();
-                GC.SuppressFinalize(this);
-            }
+            return "The camera codec or secure transport is not supported by this MPEG-TS acquisition.";
         }
-
-        /// <inheritdoc />
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
-            base.Dispose(disposing);
-        }
-
-        /// <inheritdoc />
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-            if (buffer.IsEmpty)
-            {
-                return 0;
-            }
-            var read = await _output.ReadAsync(buffer, cancellationToken);
-            if (read == 0)
-            {
-                await ThrowTerminalAsync(cancellationToken);
-            }
-            return read;
-        }
-
-        private async Task ThrowTerminalAsync(CancellationToken cancellationToken)
-        {
-            await _process.WaitForExitAsync(cancellationToken);
-            var errors = await _errors.WaitAsync(cancellationToken);
-            var reason = errors.Contains("401", StringComparison.Ordinal) || errors.Contains("403", StringComparison.Ordinal)
-                ? "The camera rejected the stream URL; refresh the camera stream settings."
-                : errors.Contains("certificate", StringComparison.OrdinalIgnoreCase) || errors.Contains("tls", StringComparison.OrdinalIgnoreCase)
-                    ? "The camera TLS connection failed; check its certificate and hostname. Schannel requires operating-system trust; other TLS backends can use a CA file."
-                    : errors.Contains("codec", StringComparison.OrdinalIgnoreCase) || errors.Contains("not supported", StringComparison.OrdinalIgnoreCase)
-                        ? "The camera codec or secure transport is not supported by this MPEG-TS acquisition."
-                        : "The camera media connection ended; check camera availability, stream quality, and RTSPS compatibility.";
-            throw new MediaProcessException(_process.ExitCode, reason);
-        }
-
-        /// <inheritdoc />
-        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
-        /// <inheritdoc />
-        public override bool CanRead => Volatile.Read(ref _disposed) == 0;
-        /// <inheritdoc />
-        public override bool CanSeek => false;
-        /// <inheritdoc />
-        public override bool CanWrite => false;
-        /// <inheritdoc />
-        public override long Length => throw new NotSupportedException();
-        /// <inheritdoc />
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        /// <inheritdoc />
-        public override void Flush() => throw new NotSupportedException();
-        /// <inheritdoc />
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        /// <inheritdoc />
-        public override void SetLength(long value) => throw new NotSupportedException();
-        /// <inheritdoc />
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        return "The camera media connection ended; check camera availability, stream quality, and RTSPS compatibility.";
     }
 }

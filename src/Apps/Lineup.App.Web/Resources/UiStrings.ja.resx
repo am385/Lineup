@@ -520,6 +520,7 @@
   <data name="Settings_AboutXmltvOutputTitle" xml:space="preserve"><value>XMLTV 出力設定</value></data>
   <data name="Settings_AccessTokenHelp" xml:space="preserve"><value>****** リモート仮想デバイスによって発行されます。パスワードとして取り扱ってください。</value></data>
   <data name="Settings_AccessTokenLabel" xml:space="preserve"><value>アクセストークン</value></data>
+  <data name="Settings_AdapterConfigurationInvalid" xml:space="preserve"><value>保存された設定を読み取れなかったため、既定値を表示しています。保存すると、読み取れない設定は置き換えられます。</value></data>
   <data name="Settings_AddGuideOutputButton" xml:space="preserve"><value>番組ガイド出力を追加</value></data>
   <data name="Settings_AddGuideOutputTypeDescription" xml:space="preserve"><value>{0} 番組ガイド出力を追加します。</value></data>
   <data name="Settings_AddGuideSourceButton" xml:space="preserve"><value>番組ガイドソースを追加</value></data>
@@ -543,7 +544,13 @@
   <data name="Settings_AllowedClientNetworksLabel" xml:space="preserve"><value>許可するクライアントネットワーク</value></data>
   <data name="Settings_ApiDocumentationDescription" xml:space="preserve"><value>Lineup が生成した API リファレンス、エンドポイントの説明、パラメーター、リクエストスキーマ、レスポンススキーマを参照します。</value></data>
   <data name="Settings_ApiDocumentationHeading" xml:space="preserve"><value>API ドキュメント</value></data>
-  <data name="Settings_ApiEndpointLabel" xml:space="preserve"><value>API エンドポイント</value></data>
+  <data name="Settings_ApiEndpointActions" xml:space="preserve"><value>{0} の操作</value></data>
+  <data name="Settings_ApiEndpointCopy" xml:space="preserve"><value>{0} の URL をコピー</value></data>
+  <data name="Settings_ApiEndpointDownload" xml:space="preserve"><value>{0} をダウンロード</value></data>
+  <data name="Settings_ApiEndpointOpen" xml:space="preserve"><value>{0} を開く</value></data>
+  <data name="Settings_ApiEndpointsHeading" xml:space="preserve"><value>API エンドポイント</value></data>
+  <data name="Settings_ApiEndpointsHelp" xml:space="preserve"><value>クライアントがこの出力に接続するためのアドレスです。新しいアドレスを使用する前に変更を保存してください。</value></data>
+  <data name="Settings_ApiEndpointsUnavailable" xml:space="preserve"><value>この出力のリスナー アドレス、ポート、デバイス ID が有効になるとエンドポイントが表示されます。</value></data>
   <data name="Settings_ApiPrivacyDescriptionPrefix" xml:space="preserve"><value>外部ダッシュボードは、現在の Lineup の状態を次の場所から読み取れます:</value></data>
   <data name="Settings_ApiPrivacyDescriptionSuffix" xml:space="preserve"><value>この読み取り専用エンドポイントは認証されないため、信頼できるネットワークにのみ公開してください。</value></data>
   <data name="Settings_ApiPrivacyHeading" xml:space="preserve"><value>ステータス API のプライバシー</value></data>
@@ -590,8 +597,6 @@
   <data name="Settings_ConnectionTestSuccess" xml:space="preserve"><value>{0} に接続しました。</value></data>
   <data name="Settings_ConnectionTestUnavailable" xml:space="preserve"><value>この物理デバイスプラグインは接続テストを提供していません。</value></data>
   <data name="Settings_ConnectionTestUnsupported" xml:space="preserve"><value>{0} は接続テストに対応していません。</value></data>
-  <data name="Settings_CopyGuideOutputLabel" xml:space="preserve"><value>番組ガイド出力エンドポイントをコピー</value></data>
-  <data name="Settings_CopyStableGuideOutputLabel" xml:space="preserve"><value>番組ガイド出力の安定 ID エンドポイントをコピー</value></data>
   <data name="Settings_CoreSavedWebConflict" xml:space="preserve"><value>Core の設定は保存されましたが、Web の設定は同時に変更されたため保存されませんでした。再読み込みしてから再試行してください。確定済みの変更は元に戻していません。</value></data>
   <data name="Settings_CoreSavedWebFailure" xml:space="preserve"><value>Core の設定は保存されましたが、Web の設定は保存されませんでした。保存を再試行するか再読み込みしてください。確定済みの変更は元に戻していません。エラー: {0}</value></data>
   <data name="Settings_CpuLimitHelp" xml:space="preserve"><value>ワーカーの CPU 使用率上限です。上限を設定しない場合は 0 を指定します。</value></data>
@@ -625,8 +630,6 @@
   <data name="Settings_DisabledChannelsReturnError" xml:space="preserve"><value>チャンネル無効エラーを返す</value></data>
   <data name="Settings_DisabledChannelsStreamSlate" xml:space="preserve"><value>「無効なチャンネル」テスト映像をストリーミング</value></data>
   <data name="Settings_DisabledLowercase" xml:space="preserve"><value>無効</value></data>
-  <data name="Settings_DownloadGuideOutputLabel" xml:space="preserve"><value>番組ガイド出力をダウンロード</value></data>
-  <data name="Settings_DownloadStableGuideOutputLabel" xml:space="preserve"><value>安定 ID を使用して番組ガイド出力をダウンロード</value></data>
   <data name="Settings_DrainTimeoutHelp" xml:space="preserve"><value>再起動またはシャットダウン時に、アクティブなリクエストの完了を待機する最大時間です。</value></data>
   <data name="Settings_DrainTimeoutLabel" xml:space="preserve"><value>ドレインタイムアウト（秒）</value></data>
   <data name="Settings_EmptyGuideSourceSelectionHelp" xml:space="preserve"><value>選択が空の場合、有効なすべての番組ガイドソースが動的に含まれます。</value></data>
@@ -635,6 +638,17 @@
   <data name="Settings_EnableNetworkDiscoveryHelp" xml:space="preserve"><value>公開 URL が設定された有効な仮想 HDHomeRun デバイスをローカルネットワークに公開します。</value></data>
   <data name="Settings_EnableNetworkDiscoveryLabel" xml:space="preserve"><value>UDP および SSDP ネットワーク検出を有効化</value></data>
   <data name="Settings_EnabledLabel" xml:space="preserve"><value>有効</value></data>
+  <data name="Settings_EndpointCmafStart" xml:space="preserve"><value>ストリーム セッションを開始</value></data>
+  <data name="Settings_EndpointCmafStartHelp" xml:space="preserve"><value>チャンネル番号を指定した JSON ストリーム要求を POST します。応答には、そのセッションの HLS および DASH マニフェスト URL が含まれます。</value></data>
+  <data name="Settings_EndpointDeviceUrl" xml:space="preserve"><value>デバイス URL</value></data>
+  <data name="Settings_EndpointDeviceUrlHelp" xml:space="preserve"><value>Plex、Jellyfin、Emby でネットワーク チューナーとして追加します</value></data>
+  <data name="Settings_EndpointDiscovery" xml:space="preserve"><value>検出</value></data>
+  <data name="Settings_EndpointLineupJson" xml:space="preserve"><value>チャンネル一覧 (JSON)</value></data>
+  <data name="Settings_EndpointLineupLinkApi" xml:space="preserve"><value>Lineup Link API</value></data>
+  <data name="Settings_EndpointLineupLinkApiHelp" xml:space="preserve"><value>アクセス許可が必要です。クライアントは接続バンドルで接続します</value></data>
+  <data name="Settings_EndpointLineupM3u" xml:space="preserve"><value>チャンネル一覧 (M3U)</value></data>
+  <data name="Settings_EndpointPlaylist" xml:space="preserve"><value>プレイリスト</value></data>
+  <data name="Settings_EndpointPlaylistHelp" xml:space="preserve"><value>IPTV プレーヤーに追加します</value></data>
   <data name="Settings_EpgFetchHeading" xml:space="preserve"><value>EPG 取得設定</value></data>
   <data name="Settings_EpgHistoryRetentionHelp" xml:space="preserve"><value>この期間内に終了した番組を保持します。既定値は 24 時間です。インポート成功後に終了済み番組を削除するには 0 を指定します。</value></data>
   <data name="Settings_EpgHistoryRetentionLabel" xml:space="preserve"><value>過去の番組ガイド履歴（時間）</value></data>
@@ -764,6 +778,34 @@
   <data name="Settings_LogLevelTrace" xml:space="preserve"><value>トレース</value></data>
   <data name="Settings_LogLevelWarning" xml:space="preserve"><value>警告</value></data>
   <data name="Settings_LogRetentionValidation" xml:space="preserve"><value>ログの保持期間は 1～90 日、ファイルサイズは 1～500 MB にしてください。</value></data>
+  <data name="Settings_M3uChannelNumbering" xml:space="preserve"><value>チャンネル番号の付け方</value></data>
+  <data name="Settings_M3uChannelNumberingPlaylist" xml:space="preserve"><value>プレイリストの番号を使用</value></data>
+  <data name="Settings_M3uChannelNumberingSequential" xml:space="preserve"><value>連番で付ける</value></data>
+  <data name="Settings_M3uChannelsHeading" xml:space="preserve"><value>チャンネル</value></data>
+  <data name="Settings_M3uConnectionHeading" xml:space="preserve"><value>プレイリスト</value></data>
+  <data name="Settings_M3uGuideHeading" xml:space="preserve"><value>XMLTV 番組表</value></data>
+  <data name="Settings_M3uGuideImportAll" xml:space="preserve"><value>番組表のすべてのチャンネルを取り込む</value></data>
+  <data name="Settings_M3uGuideImportAllHelp" xml:space="preserve"><value>既定では、識別子がプレイリストの tvg-id と一致する番組表チャンネルのみを取り込みます。すべてのチャンネルを取り込むと手動で割り当てられますが、大きな番組表では多くの容量を使用する場合があります。</value></data>
+  <data name="Settings_M3uGuidePlaylistUrlPlaceholder" xml:space="preserve"><value>プレイリストが示す番組表を使用</value></data>
+  <data name="Settings_M3uGuideSkipCertificateValidationHelp" xml:space="preserve"><value>この番組表の HTTPS 接続に限り、証明書とホスト名の検証を無効にします。なりすましサーバーに番組表の資格情報を盗まれる可能性があります。信頼できるネットワークでのみ使用してください。</value></data>
+  <data name="Settings_M3uGuideUrl" xml:space="preserve"><value>XMLTV 番組表 URL</value></data>
+  <data name="Settings_M3uGuideUrlHelp" xml:space="preserve"><value>XMLTV 番組表の HTTP または HTTPS アドレス (省略可、gzip 圧縮可)。空欄の場合は、購読している各プレイリストが示す番組表を使用します。シークレットとして保存されます。保存済みの URL を維持するには空欄のままにします。</value></data>
+  <data name="Settings_M3uGuideUsePlaylistUrl" xml:space="preserve"><value>代わりにプレイリストの番組表を使用</value></data>
+  <data name="Settings_M3uHelp" xml:space="preserve"><value>HTTP または HTTPS の M3U プレイリストからチャンネルを取り込みます。ストリームには HTTP、HTTPS、HLS、RTSP、RTSPS、UDP、RTP を使用できます。「テストと識別」でプレイリストをダウンロードし、チャンネル数を確認します。</value></data>
+  <data name="Settings_M3uMaximumStreams" xml:space="preserve"><value>最大ソースストリーム数</value></data>
+  <data name="Settings_M3uMaximumStreamsHelp" xml:space="preserve"><value>このプレイリストでプロバイダーが許可する同時ストリーム数です。</value></data>
+  <data name="Settings_M3uOutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>プレイリストとストリームのリンクに使用する、外部から到達可能な Lineup のアドレス (リバース プロキシの URL など)。空欄の場合は現在閲覧中のアドレスを使用します。</value></data>
+  <data name="Settings_M3uOutputGuideOutputPicker" xml:space="preserve"><value>Lineup の XMLTV ガイド出力を使用</value></data>
+  <data name="Settings_M3uOutputGuideOutputPlaceholder" xml:space="preserve"><value>Lineup の XMLTV ガイド出力を選択…</value></data>
+  <data name="Settings_M3uOutputGuideUrl" xml:space="preserve"><value>XMLTV ガイド URL</value></data>
+  <data name="Settings_M3uOutputGuideUrlHelp" xml:space="preserve"><value>プレイリストのヘッダーでプレーヤーに通知する任意のガイド アドレス。Lineup の XMLTV ガイド出力は、このプレイリストと同じチャンネル識別子を使用します。</value></data>
+  <data name="Settings_M3uPlaylistUrl" xml:space="preserve"><value>プレイリスト URL</value></data>
+  <data name="Settings_M3uPlaylistUrlHelp" xml:space="preserve"><value>プロバイダーはプレイリストのアドレスに資格情報を含めることが多いため、シークレットとして保存されます。保存済みの URL を維持するには空欄のままにします。</value></data>
+  <data name="Settings_M3uSkipCertificateValidation" xml:space="preserve"><value>証明書の検証をスキップ (安全ではありません)</value></data>
+  <data name="Settings_M3uSkipCertificateValidationHelp" xml:space="preserve"><value>このソースの HTTPS および RTSPS 接続に限り、証明書とホスト名の検証を無効にします。なりすましサーバーにプレイリストの資格情報を盗まれる可能性があります。信頼できるネットワークでのみ使用してください。</value></data>
+  <data name="Settings_M3uStartingChannel" xml:space="preserve"><value>連番の開始チャンネル番号</value></data>
+  <data name="Settings_M3uStartingChannelHelp" xml:space="preserve"><value>プレイリスト内で一意の番号がないチャンネルに割り当てます。プレイリストで使用済みの番号はスキップします。</value></data>
+  <data name="Settings_M3uUserAgent" xml:space="preserve"><value>HTTP ユーザーエージェント</value></data>
   <data name="Settings_ManagedProcessOption" xml:space="preserve"><value>マネージドプロセス</value></data>
   <data name="Settings_ManagementHostOutputHelp" xml:space="preserve"><value>この出力は管理 UI ホストから提供されるため、追加のリスナーポートは必要ありません。</value></data>
   <data name="Settings_MaximumBrokerCallsHelp" xml:space="preserve"><value>このワーカーから信頼済みホストへの同時機能リクエストの最大数です。</value></data>
@@ -812,7 +854,6 @@
   <data name="Settings_PhysicalSubscriptionHelp" xml:space="preserve"><value>この仮想出力にチャンネルとチューナー容量を提供できる、互換性のある物理デバイスを制御します。「すべて」には、後から追加した互換デバイスも自動的に含まれます。</value></data>
   <data name="Settings_PhysicalSubscriptionLabel" xml:space="preserve"><value>物理デバイスの購読</value></data>
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>各物理デバイスは、そのタブでオーバーライドを有効にしない限り、これらのソースステージ設定を継承します。</value></data>
-  <data name="Settings_PrimaryEndpointActionsLabel" xml:space="preserve"><value>プライマリエンドポイントの操作</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>プライマリ</value></data>
   <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect 統合 API キー</value></data>
   <data name="Settings_ProtectCaFile" xml:space="preserve"><value>信頼する CA の PEM ファイル（任意、サーバー上のローカルパス）</value></data>
@@ -904,7 +945,6 @@
   <data name="Settings_SharedStoragePrefix" xml:space="preserve"><value>これらの共有設定は</value></data>
   <data name="Settings_SharedStorageSuffix" xml:space="preserve"><value>に保存され、Web およびその他の Lineup ホストで使用できます。</value></data>
   <data name="Settings_SourceStageName" xml:space="preserve"><value>ソースステージ</value></data>
-  <data name="Settings_StableIdEndpointActionsLabel" xml:space="preserve"><value>安定 ID エンドポイントの操作</value></data>
   <data name="Settings_StableIdEndpointHelp" xml:space="preserve"><value>キーの変更による影響を受けません</value></data>
   <data name="Settings_StableIdEndpointLabel" xml:space="preserve"><value>安定 ID</value></data>
   <data name="Settings_StableIdEndpointPrefix" xml:space="preserve"><value>安定 ID エンドポイント</value></data>
@@ -949,8 +989,6 @@
   <data name="Settings_UseDedicatedListenerHelp" xml:space="preserve"><value>この設定をオフにすると、管理 UI ホストと既存の HTTP/HTTPS ポートを使用して出力を提供します。</value></data>
   <data name="Settings_UseDedicatedListenerLabel" xml:space="preserve"><value>専用リスナーを使用</value></data>
   <data name="Settings_UseDiscoveredNameButton" xml:space="preserve"><value>検出された名前を使用</value></data>
-  <data name="Settings_ViewGuideOutputLabel" xml:space="preserve"><value>番組ガイド出力を表示</value></data>
-  <data name="Settings_ViewStableGuideOutputLabel" xml:space="preserve"><value>安定 ID を使用して番組ガイド出力を表示</value></data>
   <data name="Settings_VirtualDeviceNameHelp" xml:space="preserve"><value>Lineup 内、およびアダプターが対応している場合は下流の利用者に表示されるローカル名です。</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledPrefix" xml:space="preserve"><value>組み込み Web Player をそのタブで有効にするか、</value></data>
   <data name="Settings_VirtualDevicesEmptyWebPlayerDisabledSuffix" xml:space="preserve"><value>を選択して利用者にチャンネルを公開してください。</value></data>

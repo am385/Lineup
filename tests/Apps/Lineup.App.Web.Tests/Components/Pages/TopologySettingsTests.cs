@@ -734,7 +734,8 @@ public sealed class TopologySettingsTests
         Assert.NotNull(component.Find("#virtualOverrideQuality-0"));
         Assert.NotNull(component.Find("#virtualOverrideBitrate-0"));
         Assert.Empty(component.FindAll("[data-device-kind='web-player'] .virtual-name"));
-        Assert.Equal(3, component.FindAll(".virtual-device > .card").Count);
+        Assert.Equal(4, component.FindAll(".virtual-device > .card").Count);
+        Assert.Equal("http://localhost/api/stream/cmaf/start/{channel}", component.Find("[data-device-kind='web-player'] [data-endpoint-key='cmaf-start'] .api-endpoint-url").TextContent);
         Assert.Contains("Output Hosting", component.Find("[data-device-kind='web-player']").TextContent);
         Assert.Contains("Web Player", component.Find("[data-device-kind='web-player'] .text-body-secondary").TextContent);
         Assert.Empty(component.FindAll("[data-device-kind='web-player'] .remove-virtual-device"));
@@ -1080,6 +1081,33 @@ public sealed class TopologySettingsTests
             tab => Assert.Contains("Global Settings", tab.TextContent),
             tab => Assert.Contains("Web Player", tab.TextContent),
             tab => Assert.Contains("Lineup Link", tab.TextContent));
+    }
+
+    /// <summary>Verifies the shared API endpoints card is shown for the selected virtual device and guide output using their effective addresses.</summary>
+    [Fact]
+    public async Task Render_SelectedOutputs_ShowApiEndpointsCards()
+    {
+        // Arrange
+        await using var context = CreateContext(out _, out var settings);
+        var driver = new LineupLinkVirtualTunerDriver();
+        context.Services.AddSingleton<IVirtualTunerDriver>(driver);
+        var editor = new TopologySettingsEditor();
+        var model = editor.Edit(settings.Streaming);
+        var lineupLink = editor.AddVirtualDevice(model, driver);
+        lineupLink.LinkPublicBaseUrl = "https://lineup.example:8443";
+        Assert.Empty(editor.TryBuild(model, out var configuration));
+        settings.Streaming = configuration;
+        var component = context.Render<Settings>();
+        await component.Find("#tab-virtual-devices").ClickAsync(new());
+
+        // Act
+        await component.FindAll("#virtualTopologySettings .nav-tabs .nav-link").Single(tab => tab.TextContent.Contains("Lineup Link", StringComparison.Ordinal)).ClickAsync(new());
+        var virtualEndpoint = component.Find(".virtual-device .api-endpoints-card [data-endpoint-key='lineup-link'] .api-endpoint-url").TextContent;
+        await component.Find("#tab-guide-outputs").ClickAsync(new());
+
+        // Assert
+        Assert.Equal($"https://lineup.example:8443/api/lineup-link/v2/virtual-devices/{lineupLink.Id.Value:D}/", virtualEndpoint);
+        Assert.Equal("http://localhost/api/xmltv", component.Find("#guideOutputsSettingsTab .api-endpoints-card [data-endpoint-key='primary'] .api-endpoint-url").TextContent);
     }
 
     /// <summary>
