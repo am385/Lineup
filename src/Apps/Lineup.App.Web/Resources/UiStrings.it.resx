@@ -327,6 +327,7 @@
   <data name="Guide_Today" xml:space="preserve"><value>Oggi</value></data>
   <data name="Guide_Tomorrow" xml:space="preserve"><value>Domani</value></data>
   <data name="Logs_AllCategories" xml:space="preserve"><value>Tutti i gruppi</value></data>
+  <data name="Logs_CaptureLevelNotice" xml:space="preserve"><value>Le impostazioni di registrazione attuali non acquisiscono nuovi eventi di livello {0} in alcuna categoria. Gli eventi già acquisiti e quelli di livello superiore possono ancora essere visualizzati.</value></data>
   <data name="Logs_CategoryLabel" xml:space="preserve"><value>Categoria</value></data>
   <data name="Logs_CurrentProcessHeading" xml:space="preserve"><value>Processo attuale</value></data>
   <data name="Logs_Details" xml:space="preserve"><value>Dettagli</value></data>
@@ -607,7 +608,7 @@
   <data name="Settings_DashboardRefreshIntervalLabel" xml:space="preserve"><value>Intervallo di aggiornamento della corrente attiva (secondi)</value></data>
   <data name="Settings_DedicatedListenerHelp" xml:space="preserve"><value>Gli ascoltatori dedicati funzionano in un operatore di uscita isolato. Modificare queste impostazioni riavvia solo questa uscita virtuale.</value></data>
   <data name="Settings_DefaultLogDirectory" xml:space="preserve"><value>directory/log di configurazione Lineup</value></data>
-  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Si applica a categorie senza una regola più specifica.</value></data>
+  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Si applica a categorie senza una regola più specifica. Le modifiche hanno effetto al salvataggio, senza riavvio.</value></data>
   <data name="Settings_DefaultLogLevelLabel" xml:space="preserve"><value>Livello Default</value></data>
   <data name="Settings_DeleteFileLogPlural" xml:space="preserve"><value>Cancellati registri di file {0}.</value></data>
   <data name="Settings_DeleteFileLogSingular" xml:space="preserve"><value>Cancellato registro di file {0}.</value></data>

@@ -407,8 +407,10 @@ public class LoggingServiceTests
         var result = LoggingBootstrapper.Configure(builder, root.FullName);
         var app = builder.Build();
         var loggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
+        var applicationLogger = loggerFactory.CreateLogger("Lineup.Tests");
 
         // Act
+        applicationLogger.LogDebug("suppressed startup debug");
         result.RuntimeState.ApplyApplicationFilter(new WebSettings
         {
             OverrideLoggingDefaults = true,
@@ -420,12 +422,12 @@ public class LoggingServiceTests
                 new WebLogCategoryLevelSetting { Category = "Lineup.Noisy", Level = "None" }
             ]
         });
-        loggerFactory.CreateLogger("Lineup.Tests").LogDebug("override application debug");
+        applicationLogger.LogDebug("override application debug");
         loggerFactory.CreateLogger("Microsoft.AspNetCore.Components.RenderTree.Renderer").LogWarning("longest prefix warning");
         loggerFactory.CreateLogger("Microsoft.AspNetCore.Mvc").LogWarning("suppressed parent warning");
         loggerFactory.CreateLogger("Lineup.Noisy.Worker").LogCritical("suppressed none event");
         result.RuntimeState.ApplyApplicationFilter(new WebSettings { OverrideLoggingDefaults = false });
-        loggerFactory.CreateLogger("Lineup.Tests").LogDebug("restored application debug");
+        applicationLogger.LogDebug("restored application debug");
         loggerFactory.CreateLogger("Microsoft.AspNetCore.Mvc").LogWarning("restored framework warning");
         var events = result.EventStore.GetEvents(LogEventLevel.Verbose, null, null, 20);
         await app.DisposeAsync();

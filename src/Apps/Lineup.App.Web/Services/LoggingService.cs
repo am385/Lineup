@@ -705,7 +705,10 @@ public sealed class ApplicationLogFilter
             category.Length > configuredCategory.Length &&
             category[configuredCategory.Length] == '.');
 
-    private static LogEventLevel? ParseLevel(string? value) => value?.ToUpperInvariant() switch
+    /// <summary>
+    /// Converts an application log level to a Serilog threshold, or null when logging is disabled.
+    /// </summary>
+    internal static LogEventLevel? ParseLevel(string? value) => value?.ToUpperInvariant() switch
     {
         "TRACE" => LogEventLevel.Verbose,
         "DEBUG" => LogEventLevel.Debug,
@@ -724,7 +727,15 @@ public sealed class ApplicationLogFilter
 /// </summary>
 /// <param name="DefaultLevel">Default minimum level.</param>
 /// <param name="CategoryLevels">Category-prefix minimum levels.</param>
-public sealed record ApplicationLogFilterSettings(string DefaultLevel, IReadOnlyList<WebLogCategoryLevelSetting> CategoryLevels);
+public sealed record ApplicationLogFilterSettings(string DefaultLevel, IReadOnlyList<WebLogCategoryLevelSetting> CategoryLevels)
+{
+    /// <summary>
+    /// Determines whether any category can capture a new event at the specified severity.
+    /// </summary>
+    internal bool CanCaptureLevel(LogEventLevel level) =>
+        ApplicationLogFilter.ParseLevel(DefaultLevel) <= level ||
+        CategoryLevels.Any(category => ApplicationLogFilter.ParseLevel(category.Level) <= level);
+}
 
 /// <summary>
 /// Contains services created while bootstrapping logging.

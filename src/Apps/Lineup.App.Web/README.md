@@ -314,6 +314,10 @@ Guide refresh failures retain the underlying exception in source-correlated warn
 
 Lineup uses the standard .NET `Logging:LogLevel` configuration for its startup default and category-prefix filters. **Settings → Logging → Override Logging Defaults** can replace that complete filter set at runtime. The editor starts with categories discovered from the effective startup configuration, including environment overrides, and supports additional custom prefixes. Exact categories and dotted descendants match, with the longest prefix taking precedence. Disabling the override immediately restores the startup filter set. The application filter applies to every output before any sink-specific minimum.
 
+Logging overrides take effect when saved; no restart is required. The **Logs** minimum level only filters retained events and does not change capture. If the selected level is not currently captured by any category, the viewer explains this without hiding previously captured events or events at higher levels.
+
+The **Minimum Level** and **Events** selections are saved in the current browser and restored when you revisit **Logs**.
+
 Periodic FFmpeg transform progress (frame count, output time, and processing speed) is logged at **Trace**. To see it, enable Trace for the source category and select **Trace** as the Logs page minimum level.
 
 Open **Settings → Logging** to enable rolling files. Files are written in the application-owned `logs` directory beneath `Lineup:AppDataPath`. The minimum level, retention period, and per-file size limit are configurable. Enabling, disabling, or changing these options rebuilds only the managed file sink and takes effect immediately when settings are saved; console, in-memory, and external logging continue uninterrupted. **Delete Logs** removes all existing rolling files and safely starts a fresh file when logging is active. Factory Reset deletes this application-owned directory. The Logs page lists and downloads only retained `lineup-*.log` files from that directory.
