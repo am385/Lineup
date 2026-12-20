@@ -327,6 +327,7 @@
   <data name="Guide_Today" xml:space="preserve"><value>Heute</value></data>
   <data name="Guide_Tomorrow" xml:space="preserve"><value>Morgen</value></data>
   <data name="Logs_AllCategories" xml:space="preserve"><value>Alle Kategorien</value></data>
+  <data name="Logs_CaptureLevelNotice" xml:space="preserve"><value>Die aktuellen Protokolleinstellungen erfassen in keiner Kategorie neue Ereignisse der Stufe {0}. Bereits erfasste Ereignisse und höhere Stufen können weiterhin angezeigt werden.</value></data>
   <data name="Logs_CategoryLabel" xml:space="preserve"><value>Kategorie</value></data>
   <data name="Logs_CurrentProcessHeading" xml:space="preserve"><value>Aktueller Prozess</value></data>
   <data name="Logs_Details" xml:space="preserve"><value>Details</value></data>
@@ -607,7 +608,7 @@
   <data name="Settings_DashboardRefreshIntervalLabel" xml:space="preserve"><value>Aktualisierungsintervall aktiver Streams (Sekunden)</value></data>
   <data name="Settings_DedicatedListenerHelp" xml:space="preserve"><value>Dedizierte Listener werden in einem isolierten Ausgabeworker ausgeführt. Änderungen an diesen Einstellungen starten nur diese virtuelle Ausgabe neu.</value></data>
   <data name="Settings_DefaultLogDirectory" xml:space="preserve"><value>das Lineup-Konfigurationsverzeichnis/logs</value></data>
-  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Gilt für Kategorien ohne spezifischere Regel.</value></data>
+  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Gilt für Kategorien ohne spezifischere Regel. Änderungen werden beim Speichern wirksam; ein Neustart ist nicht erforderlich.</value></data>
   <data name="Settings_DefaultLogLevelLabel" xml:space="preserve"><value>Standardstufe</value></data>
   <data name="Settings_DeleteFileLogPlural" xml:space="preserve"><value>{0} Dateiprotokolle wurden gelöscht.</value></data>
   <data name="Settings_DeleteFileLogSingular" xml:space="preserve"><value>{0} Dateiprotokoll wurde gelöscht.</value></data>

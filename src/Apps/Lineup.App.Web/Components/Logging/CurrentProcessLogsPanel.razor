@@ -19,7 +19,7 @@
         <div class="row g-3 mb-3">
             <div class="col-md-3">
                 <label for="minimumLogLevel" class="form-label">@Text["Logs_MinimumLevelLabel"]</label>
-                <select id="minimumLogLevel" class="form-select" value="@MinimumLevel" @onchange="ChangeMinimumLevelAsync">
+                <select id="minimumLogLevel" class="form-select" disabled="@(!DisplayPreferencesLoaded)" @bind:get="MinimumLevel" @bind:set="MinimumLevelChanged.InvokeAsync">
                     @foreach (var level in DisplayLevels)
                     {
                         <option value="@level">@GetLevelLabel(level)</option>
@@ -36,14 +36,19 @@
             </div>
             <div class="col-md-2">
                 <label for="logPageSize" class="form-label">@Text["Logs_EventsLabel"]</label>
-                <select id="logPageSize" class="form-select" value="@PageSize" @onchange="ChangePageSizeAsync">
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                    <option value="250">250</option>
-                    <option value="500">500</option>
+                <select id="logPageSize" class="form-select" disabled="@(!DisplayPreferencesLoaded)" @bind:get="PageSize" @bind:set="PageSizeChanged.InvokeAsync">
+                    @foreach (var size in PageSizes)
+                    {
+                        <option value="@size">@size</option>
+                    }
                 </select>
             </div>
         </div>
+
+        @if (!CanCaptureMinimumLevel)
+        {
+            <p id="logCaptureNotice" class="alert alert-warning" role="status">@Text["Logs_CaptureLevelNotice", GetLevelLabel(MinimumLevel)]</p>
+        }
 
         @if (Events.Count == 0)
         {
@@ -106,6 +111,10 @@
     [Parameter]
     public LogEventLevel MinimumLevel { get; set; }
 
+    /// <summary>Gets or sets whether any category can capture new events at the selected minimum level.</summary>
+    [Parameter]
+    public bool CanCaptureMinimumLevel { get; set; }
+
     /// <summary>Gets or sets the category filter.</summary>
     [Parameter]
     public string Category { get; set; } = string.Empty;
@@ -117,6 +126,14 @@
     /// <summary>Gets or sets the maximum event count.</summary>
     [Parameter]
     public int PageSize { get; set; }
+
+    /// <summary>Gets or sets the available event counts.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<int> PageSizes { get; set; } = [];
+
+    /// <summary>Gets or sets whether the initial browser preference read has finished.</summary>
+    [Parameter]
+    public bool DisplayPreferencesLoaded { get; set; }
 
     /// <summary>Gets or sets whether automatic refresh is enabled.</summary>
     [Parameter]
@@ -154,25 +171,9 @@
     [Parameter]
     public EventCallback ClearRequested { get; set; }
 
-    private async Task ChangeMinimumLevelAsync(ChangeEventArgs args)
-    {
-        if (Enum.TryParse<LogEventLevel>(args.Value?.ToString(), out var level))
-        {
-            await MinimumLevelChanged.InvokeAsync(level);
-        }
-    }
-
     private Task ChangeCategoryAsync(ChangeEventArgs args) => CategoryChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
 
     private Task ChangeSearchAsync(ChangeEventArgs args) => SearchChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
-
-    private async Task ChangePageSizeAsync(ChangeEventArgs args)
-    {
-        if (int.TryParse(args.Value?.ToString(), out var pageSize))
-        {
-            await PageSizeChanged.InvokeAsync(pageSize);
-        }
-    }
 
     private static string GetLevelBadge(LogEventLevel level) => level switch
     {

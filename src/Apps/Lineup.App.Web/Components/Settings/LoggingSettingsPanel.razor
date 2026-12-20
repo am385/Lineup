@@ -13,7 +13,7 @@
             <div id="applicationLogFilterOverrides">
                 <div class="mb-3">
                     <label for="applicationLogLevel" class="form-label">@Text["Settings_DefaultLogLevelLabel"]</label>
-                    <select id="applicationLogLevel" class="form-select" value="@ApplicationLogLevel" @onchange="ChangeApplicationLogLevelAsync">
+                    <select id="applicationLogLevel" class="form-select" @bind:get="ApplicationLogLevel" @bind:set="ApplicationLogLevelChanged.InvokeAsync">
                         @foreach (var level in ApplicationLogLevels)
                         {
                             <option value="@level">@GetLogLevelLabel(level)</option>
@@ -98,7 +98,7 @@
                 <div class="row g-3">
                     <div class="col-md-4">
                         <label for="fileLogLevel" class="form-label">@Text["Settings_FileLogMinimumLevelLabel"]</label>
-                        <select id="fileLogLevel" class="form-select" value="@FileLogLevel" @onchange="ChangeFileLogLevelAsync">
+                        <select id="fileLogLevel" class="form-select" @bind:get="FileLogLevel" @bind:set="FileLogLevelChanged.InvokeAsync">
                             <option value="Debug">@Text["Settings_LogLevelDebug"]</option>
                             <option value="Information">@Text["Settings_LogLevelInformation"]</option>
                             <option value="Warning">@Text["Settings_LogLevelWarning"]</option>
@@ -275,11 +275,7 @@
 
     private Task ChangeOverrideLoggingDefaultsAsync(ChangeEventArgs args) => OverrideLoggingDefaultsChanged.InvokeAsync(args.Value is true);
 
-    private Task ChangeApplicationLogLevelAsync(ChangeEventArgs args) => ApplicationLogLevelChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
-
     private Task ChangeEnableFileLoggingAsync(ChangeEventArgs args) => EnableFileLoggingChanged.InvokeAsync(args.Value is true);
-
-    private Task ChangeFileLogLevelAsync(ChangeEventArgs args) => FileLogLevelChanged.InvokeAsync(args.Value?.ToString() ?? string.Empty);
 
     private Task ChangeFileLogRetentionDaysAsync(ChangeEventArgs args) =>
         FileLogRetentionDaysChanged.InvokeAsync(int.TryParse(args.Value?.ToString(), out var value) ? value : FileLogRetentionDays);

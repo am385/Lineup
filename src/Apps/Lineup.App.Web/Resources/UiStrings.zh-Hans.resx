@@ -327,6 +327,7 @@
   <data name="Guide_Today" xml:space="preserve"><value>今天</value></data>
   <data name="Guide_Tomorrow" xml:space="preserve"><value>明天</value></data>
   <data name="Logs_AllCategories" xml:space="preserve"><value>所有类别</value></data>
+  <data name="Logs_CaptureLevelNotice" xml:space="preserve"><value>当前日志设置不会在任何类别中记录新的 {0} 级别事件。已记录的事件和更高级别的事件仍可显示。</value></data>
   <data name="Logs_CategoryLabel" xml:space="preserve"><value>类别</value></data>
   <data name="Logs_CurrentProcessHeading" xml:space="preserve"><value>当前进程</value></data>
   <data name="Logs_Details" xml:space="preserve"><value>详细信息</value></data>
@@ -607,7 +608,7 @@
   <data name="Settings_DashboardRefreshIntervalLabel" xml:space="preserve"><value>活动流刷新间隔（秒）</value></data>
   <data name="Settings_DedicatedListenerHelp" xml:space="preserve"><value>专用监听器在隔离的输出工作进程中运行。更改这些设置只会重启此虚拟输出。</value></data>
   <data name="Settings_DefaultLogDirectory" xml:space="preserve"><value>Lineup 配置目录/logs</value></data>
-  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>适用于没有更具体规则的类别。</value></data>
+  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>适用于没有更具体规则的类别。保存后立即生效，无需重启。</value></data>
   <data name="Settings_DefaultLogLevelLabel" xml:space="preserve"><value>默认级别</value></data>
   <data name="Settings_DeleteFileLogPlural" xml:space="preserve"><value>已删除 {0} 个文件日志。</value></data>
   <data name="Settings_DeleteFileLogSingular" xml:space="preserve"><value>已删除 {0} 个文件日志。</value></data>

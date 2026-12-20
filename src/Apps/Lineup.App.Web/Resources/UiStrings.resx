@@ -327,6 +327,7 @@
   <data name="Guide_Today" xml:space="preserve"><value>Today</value></data>
   <data name="Guide_Tomorrow" xml:space="preserve"><value>Tomorrow</value></data>
   <data name="Logs_AllCategories" xml:space="preserve"><value>All categories</value></data>
+  <data name="Logs_CaptureLevelNotice" xml:space="preserve"><value>Current application logging settings do not capture new events at {0} level in any category. Previously captured events and higher levels can still appear.</value></data>
   <data name="Logs_CategoryLabel" xml:space="preserve"><value>Category</value></data>
   <data name="Logs_CurrentProcessHeading" xml:space="preserve"><value>Current Process</value></data>
   <data name="Logs_Details" xml:space="preserve"><value>Details</value></data>
@@ -607,7 +608,7 @@
   <data name="Settings_DashboardRefreshIntervalLabel" xml:space="preserve"><value>Active Stream Refresh Interval (seconds)</value></data>
   <data name="Settings_DedicatedListenerHelp" xml:space="preserve"><value>Dedicated listeners run in an isolated output worker. Changing these settings restarts only this virtual output.</value></data>
   <data name="Settings_DefaultLogDirectory" xml:space="preserve"><value>the Lineup configuration directory/logs</value></data>
-  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Applies to categories without a more specific rule.</value></data>
+  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Applies to categories without a more specific rule. Changes take effect when saved; no restart is required.</value></data>
   <data name="Settings_DefaultLogLevelLabel" xml:space="preserve"><value>Default Level</value></data>
   <data name="Settings_DeleteFileLogPlural" xml:space="preserve"><value>Deleted {0} file logs.</value></data>
   <data name="Settings_DeleteFileLogSingular" xml:space="preserve"><value>Deleted {0} file log.</value></data>

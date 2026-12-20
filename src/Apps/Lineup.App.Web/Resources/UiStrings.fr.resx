@@ -327,6 +327,7 @@
   <data name="Guide_Today" xml:space="preserve"><value>Aujourd’hui</value></data>
   <data name="Guide_Tomorrow" xml:space="preserve"><value>Demain</value></data>
   <data name="Logs_AllCategories" xml:space="preserve"><value>Toutes les catégories</value></data>
+  <data name="Logs_CaptureLevelNotice" xml:space="preserve"><value>Les paramètres de journalisation actuels n’enregistrent aucun nouvel événement de niveau {0}, quelle que soit la catégorie. Les événements déjà enregistrés et ceux de niveau supérieur peuvent toujours s’afficher.</value></data>
   <data name="Logs_CategoryLabel" xml:space="preserve"><value>Catégorie</value></data>
   <data name="Logs_CurrentProcessHeading" xml:space="preserve"><value>Processus actuel</value></data>
   <data name="Logs_Details" xml:space="preserve"><value>Détails</value></data>
@@ -607,7 +608,7 @@
   <data name="Settings_DashboardRefreshIntervalLabel" xml:space="preserve"><value>Intervalle d’actualisation des flux actifs (secondes)</value></data>
   <data name="Settings_DedicatedListenerHelp" xml:space="preserve"><value>Les points d’écoute dédiés s’exécutent dans un processus de sortie isolé. La modification de ces paramètres ne redémarre que cette sortie virtuelle.</value></data>
   <data name="Settings_DefaultLogDirectory" xml:space="preserve"><value>le répertoire de configuration de Lineup/logs</value></data>
-  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>S’applique aux catégories sans règle plus précise.</value></data>
+  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>S’applique aux catégories sans règle plus précise. Les modifications prennent effet à l’enregistrement, sans redémarrage.</value></data>
   <data name="Settings_DefaultLogLevelLabel" xml:space="preserve"><value>Niveau par défaut</value></data>
   <data name="Settings_DeleteFileLogPlural" xml:space="preserve"><value>{0} fichiers journaux supprimés.</value></data>
   <data name="Settings_DeleteFileLogSingular" xml:space="preserve"><value>{0} fichier journal supprimé.</value></data>

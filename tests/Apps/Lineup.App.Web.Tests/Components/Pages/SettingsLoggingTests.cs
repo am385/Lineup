@@ -1,3 +1,4 @@
+using AngleSharp.Html.Dom;
 using Bunit;
 using Lineup.App.Web.Components.Pages;
 using Lineup.App.Web.Services;
@@ -54,6 +55,29 @@ public class SettingsLoggingTests
 
         // Assert
         Assert.Equal("No rolling log files are available yet.", component.Find("#emptyRetainedLogFiles").TextContent);
+    }
+
+    /// <summary>
+    /// Verifies reopening Settings selects the persisted levels and explains when the override takes effect.
+    /// </summary>
+    [Fact]
+    public async Task Render_SavedLoggingLevels_SelectsPersistedValues()
+    {
+        // Arrange
+        await using var context = CreateContext(out var settings);
+        settings.OverrideLoggingDefaults = true;
+        settings.ApplicationLogLevel = "Debug";
+        settings.EnableFileLogging = true;
+        settings.FileLogLevel = "Warning";
+
+        // Act
+        var component = context.Render<Settings>();
+        await component.Find("#tab-logging").ClickAsync(new());
+
+        // Assert
+        Assert.Equal("Debug", Assert.IsAssignableFrom<IHtmlSelectElement>(component.Find("#applicationLogLevel")).Value);
+        Assert.Equal("Warning", Assert.IsAssignableFrom<IHtmlSelectElement>(component.Find("#fileLogLevel")).Value);
+        Assert.Contains("Changes take effect when saved; no restart is required.", component.Find("#applicationLogFilterOverrides").TextContent);
     }
 
     /// <summary>

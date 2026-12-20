@@ -327,6 +327,7 @@
   <data name="Guide_Today" xml:space="preserve"><value>Vandaag</value></data>
   <data name="Guide_Tomorrow" xml:space="preserve"><value>Morgen</value></data>
   <data name="Logs_AllCategories" xml:space="preserve"><value>Alle categorieën</value></data>
+  <data name="Logs_CaptureLevelNotice" xml:space="preserve"><value>De huidige loginstellingen leggen in geen enkele categorie nieuwe gebeurtenissen op niveau {0} vast. Eerder vastgelegde gebeurtenissen en gebeurtenissen op hogere niveaus kunnen nog worden weergegeven.</value></data>
   <data name="Logs_CategoryLabel" xml:space="preserve"><value>Categorie</value></data>
   <data name="Logs_CurrentProcessHeading" xml:space="preserve"><value>Huidig proces</value></data>
   <data name="Logs_Details" xml:space="preserve"><value>Details</value></data>
@@ -607,7 +608,7 @@
   <data name="Settings_DashboardRefreshIntervalLabel" xml:space="preserve"><value>Vernieuwingsinterval actieve streams (seconden)</value></data>
   <data name="Settings_DedicatedListenerHelp" xml:space="preserve"><value>Toegewezen listeners draaien in een geïsoleerd uitvoerwerkproces. Als u deze instellingen wijzigt, wordt alleen deze virtuele uitvoer opnieuw gestart.</value></data>
   <data name="Settings_DefaultLogDirectory" xml:space="preserve"><value>de Lineup-configuratiemap/logs</value></data>
-  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Van toepassing op categorieën zonder een specifiekere regel.</value></data>
+  <data name="Settings_DefaultLogLevelHelp" xml:space="preserve"><value>Van toepassing op categorieën zonder een specifiekere regel. Wijzigingen worden toegepast bij het opslaan; opnieuw opstarten is niet nodig.</value></data>
   <data name="Settings_DefaultLogLevelLabel" xml:space="preserve"><value>Standaardniveau</value></data>
   <data name="Settings_DeleteFileLogPlural" xml:space="preserve"><value>{0} bestandslogboeken verwijderd.</value></data>
   <data name="Settings_DeleteFileLogSingular" xml:space="preserve"><value>{0} bestandslogboek verwijderd.</value></data>
