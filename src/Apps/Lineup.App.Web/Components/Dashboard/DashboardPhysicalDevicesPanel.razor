@@ -1,3 +1,4 @@
+﻿@inherits CachedUiTextComponent
 @implements IAsyncDisposable
 @using System.Text.Json
 @inject IBrowserDataStore BrowserData
@@ -6,7 +7,7 @@
 <div class="card mb-4">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-            <h5 class="mb-0"><span class="bi bi-router me-1"></span>@Text["Dashboard_PhysicalDevicesHeading"]</h5>
+            <h5 class="mb-0"><span class="bi bi-router me-1"></span>@Labels["Dashboard_PhysicalDevicesHeading"]</h5>
             <small class="text-muted">@Summary</small>
         </div>
         <button id="toggleDeviceSection" type="button" class="btn btn-sm btn-outline-secondary ms-auto"
@@ -18,7 +19,7 @@
     <div id="deviceSection" class="card-body" hidden="@(!Expanded)">
         @if (Devices.Count == 0)
         {
-            <p class="text-muted mb-0">@Text["Dashboard_NoActivePhysicalDevices"]</p>
+            <p class="text-muted mb-0">@Labels["Dashboard_NoActivePhysicalDevices"]</p>
         }
         @foreach (var device in Devices)
         {
@@ -34,7 +35,7 @@
                             aria-expanded="@(expanded ? "true" : "false")" aria-controls="@bodyId"
                             @onclick="() => SetCardExpanded(deviceKey, !expanded)">
                         <span class="@(expanded ? "bi bi-chevron-up" : "bi bi-chevron-down")" aria-hidden="true"></span>
-                        <span class="visually-hidden">@Text["Dashboard_ToggleDeviceDetails"]: @device.Device.Name</span>
+                        <span class="visually-hidden">@Labels["Dashboard_ToggleDeviceDetails"]: @device.Device.Name</span>
                     </button>
                 </div>
                 <div class="card-body" id="@bodyId" hidden="@(!expanded)">
@@ -52,21 +53,21 @@
                     {
                         @if (status.ReceiversAreStreamSlots)
                         {
-                            <h6>@Text["Dashboard_LinkStreamSlots"]</h6>
+                            <h6>@Labels["Dashboard_LinkStreamSlots"]</h6>
                         }
                         <div class="table-responsive">
                             <table class="table table-sm mb-0">
-                                <thead><tr><th>@Text["Dashboard_ReceiverColumn"]</th><th>@Text["Common_Status"]</th><th>@Text["Common_Channel"]</th><th>@Text["Dashboard_SignalColumn"]</th><th>@Text["Dashboard_TargetColumn"]</th><th></th></tr></thead>
+                                <thead><tr><th>@Labels["Dashboard_ReceiverColumn"]</th><th>@Labels["Common_Status"]</th><th>@Labels["Common_Channel"]</th><th>@Labels["Dashboard_SignalColumn"]</th><th>@Labels["Dashboard_TargetColumn"]</th><th></th></tr></thead>
                                 <tbody>
                                     @foreach (var receiver in status.Receivers)
                                     {
                                         var receiverKey = (device.Device.Id, receiver.Index);
                                         <tr>
                                             <td>@receiver.Index</td>
-                                            <td>@Text[ReceiverState(receiver, status.ReceiversAreStreamSlots)]</td>
+                                            <td>@Labels[ReceiverState(receiver, status.ReceiversAreStreamSlots)]</td>
                                             <td>@(receiver.VirtualChannel ?? receiver.Channel ?? "-")</td>
                                             <td title="@receiver.SignalError">@(status.ReceiversAreStreamSlots && receiver.IsActive
-                                                ? receiver.HasLock && receiver.SignalStrength is { } signal ? $"{signal}%" : Text["Common_NotAvailable"].Value
+                                                ? receiver.HasLock && receiver.SignalStrength is { } signal ? $"{signal}%" : Labels["Common_NotAvailable"].Value
                                                 : receiver.HasLock ? $"{receiver.SignalStrength ?? 0}%" : "-")</td>
                                             <td><code>@(receiver.Target ?? "-")</code></td>
                                             <td>
@@ -74,7 +75,7 @@
                                                 {
                                                     <button class="btn btn-sm btn-outline-danger"
                                                             disabled="@StoppingReceivers.Contains(receiverKey)"
-                                                            @onclick="() => StopReceiverRequested.InvokeAsync(receiverKey)">@Text["Common_Stop"]</button>
+                                                            @onclick="() => StopReceiverRequested.InvokeAsync(receiverKey)">@Labels["Common_Stop"]</button>
                                                 }
                                             </td>
                                         </tr>
@@ -86,10 +87,10 @@
                     @if (status?.UpstreamDevices is not null)
                     {
                         <section class="mt-3" data-upstream-tuner-status>
-                            <h6>@Text["Dashboard_UpstreamStatusHeading"]</h6>
+                            <h6>@Labels["Dashboard_UpstreamStatusHeading"]</h6>
                             @if (status.UpstreamDevices.Count == 0)
                             {
-                                <p class="text-muted mb-0">@Text["Dashboard_UpstreamStatusEmpty"]</p>
+                                <p class="text-muted mb-0">@Labels["Dashboard_UpstreamStatusEmpty"]</p>
                             }
                             else
                             {
@@ -101,7 +102,7 @@
                                             <span class="badge text-bg-secondary">@upstream.Kind</span>
                                         </div>
                                         <p class="small text-muted my-2">
-                                            @Text["Dashboard_UpstreamStatusObserved", upstream.ObservedAtUtc?.UtcDateTime.ToString("u", System.Globalization.CultureInfo.InvariantCulture) ?? Text["Common_NotAvailable"].Value]
+                                            @Labels["Dashboard_UpstreamStatusObserved", upstream.ObservedAtUtc?.UtcDateTime.ToString("u", System.Globalization.CultureInfo.InvariantCulture) ?? Labels["Common_NotAvailable"].Value]
                                         </p>
                                         @if (upstream.Error is not null)
                                         {
@@ -109,13 +110,13 @@
                                                 @upstream.Error
                                                 @if (upstream.ObservedAtUtc is not null && upstream.Receivers.Count > 0)
                                                 {
-                                                    <div>@Text["Dashboard_UpstreamStatusCached"]</div>
+                                                    <div>@Labels["Dashboard_UpstreamStatusCached"]</div>
                                                 }
                                             </div>
                                         }
                                         @if (upstream.ReceiversAreStreamSlots)
                                         {
-                                            <h6>@Text["Dashboard_LinkStreamSlots"]</h6>
+                                            <h6>@Labels["Dashboard_LinkStreamSlots"]</h6>
                                         }
                                         @if (upstream.Receivers.Count > 0)
                                         {
@@ -123,10 +124,10 @@
                                                 <table class="table table-sm mb-0">
                                                     <thead>
                                                         <tr>
-                                                            <th>@Text["Dashboard_ReceiverColumn"]</th>
-                                                            <th>@Text["Common_Status"]</th>
-                                                            <th>@Text["Common_Channel"]</th>
-                                                            <th>@Text["Dashboard_SignalColumn"]</th>
+                                                            <th>@Labels["Dashboard_ReceiverColumn"]</th>
+                                                            <th>@Labels["Common_Status"]</th>
+                                                            <th>@Labels["Common_Channel"]</th>
+                                                            <th>@Labels["Dashboard_SignalColumn"]</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -134,9 +135,9 @@
                                                         {
                                                             <tr>
                                                                 <td>@receiver.Index</td>
-                                                                <td>@Text[ReceiverState(receiver, upstream.ReceiversAreStreamSlots)]</td>
+                                                                <td>@Labels[ReceiverState(receiver, upstream.ReceiversAreStreamSlots)]</td>
                                                                 <td>@(receiver.VirtualChannel ?? receiver.Channel ?? "-")</td>
-                                                                <td>@(receiver.HasLock ? receiver.SignalStrength is { } signal ? $"{signal}%" : Text["Common_NotAvailable"].Value : "-")</td>
+                                                                <td>@(receiver.HasLock ? receiver.SignalStrength is { } signal ? $"{signal}%" : Labels["Common_NotAvailable"].Value : "-")</td>
                                                             </tr>
                                                         }
                                                     </tbody>
@@ -151,7 +152,7 @@
                     @if (device.SupportsRestart)
                     {
                         <div class="d-flex justify-content-end mt-3">
-                            <button class="btn btn-sm btn-outline-danger" @onclick="() => RestartDeviceRequested.InvokeAsync(device.Device.Id)">@Text["Dashboard_RestartDevice"]</button>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => RestartDeviceRequested.InvokeAsync(device.Device.Id)">@Labels["Dashboard_RestartDevice"]</button>
                         </div>
                     }
                 </div>
@@ -163,7 +164,7 @@
                 {
                     <span class="spinner-border spinner-border-sm me-1"></span>
                 }
-                <span class="bi bi-arrow-clockwise me-1"></span>@Text["Common_Refresh"]
+                <span class="bi bi-arrow-clockwise me-1"></span>@Labels["Common_Refresh"]
             </button>
         </div>
     </div>

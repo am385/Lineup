@@ -63,6 +63,9 @@ public partial class Dashboard : IAsyncDisposable
     [Inject]
     private ILogger<Dashboard> Logger { get; set; } = default!;
 
+    [Inject]
+    private TimeProvider Clock { get; set; } = default!;
+
     private GuideStatistics? _stats;
     private DateTimeOffset? _safeFetchStart;
     private TimeSpan? _channelGap;
@@ -72,7 +75,7 @@ public partial class Dashboard : IAsyncDisposable
     private bool _xmltvFileExists;
     private IReadOnlyList<PhysicalChannelIdentity> _topologyChannels = [];
     private TimeSpan _countdown;
-    private Timer? _countdownTimer;
+    private ITimer? _countdownTimer;
     private readonly object _timerLock = new();
     private readonly List<Task> _updates = [];
     private volatile bool _disposed;
@@ -117,7 +120,9 @@ public partial class Dashboard : IAsyncDisposable
         DeviceStatuses.StateChanged += OnDeviceStateChanged;
 
         // Start countdown timer (updates every second)
-        _countdownTimer = new Timer(UpdateCountdown, null, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        RefreshCountdown();
+        var countdownInterval = TimeSpan.FromSeconds(1);
+        _countdownTimer = Clock.CreateTimer(UpdateCountdown, null, countdownInterval, countdownInterval);
         RefreshActiveStreams();
 
         await LoadStatsAsync();
@@ -225,10 +230,10 @@ public partial class Dashboard : IAsyncDisposable
     {
         if (_topologyChannels.Count == 0)
         {
-            return Text["Dashboard_ChannelsSummaryNever", 0, 0];
+            return Labels["Dashboard_ChannelsSummaryNever", 0, 0];
         }
 
-        return Text[
+        return Labels[
             "Dashboard_ChannelsSummary",
             _topologyChannels.Count(channel => channel.IsEnabled),
             _topologyChannels.Count(channel => !channel.IsEnabled),
@@ -237,15 +242,15 @@ public partial class Dashboard : IAsyncDisposable
 
     private string FormatGuideSummary()
     {
-        var remaining = _stats?.TotalTimeSpan?.ToString(Text["Dashboard_RemainingDurationFormat"].Value) ?? Text["Common_NotAvailable"].Value;
+        var remaining = _stats?.TotalTimeSpan?.ToString(Labels["Dashboard_RemainingDurationFormat"].Value) ?? Labels["Common_NotAvailable"].Value;
         var autoFetch = !AutoFetchState.IsEnabled
-            ? Text["Dashboard_AutoFetchDisabled"].Value
+            ? Labels["Dashboard_AutoFetchDisabled"].Value
             : AutoFetchState.IsRunning
-                ? Text["Dashboard_AutoFetchRunning"].Value
+                ? Labels["Dashboard_AutoFetchRunning"].Value
                 : AutoFetchState.NextFetchTime.HasValue
-                    ? Text["Dashboard_NextFetchIn", FormatCountdown(_countdown)].Value
-                    : Text["Dashboard_AutoFetchPending"].Value;
-        return Text["Dashboard_GuideSummary", _stats?.ChannelCount ?? 0, _stats?.ProgramCount ?? 0, remaining, autoFetch];
+                    ? Labels["Dashboard_NextFetchIn", FormatCountdown(_countdown)].Value
+                    : Labels["Dashboard_AutoFetchPending"].Value;
+        return Labels["Dashboard_GuideSummary", _stats?.ChannelCount ?? 0, _stats?.ProgramCount ?? 0, remaining, autoFetch];
     }
 
     private string FormatDeviceSummary()
@@ -253,18 +258,18 @@ public partial class Dashboard : IAsyncDisposable
         var devices = DeviceStatuses.Devices;
         var receivers = devices.SelectMany(device => device.Status?.Receivers ?? []).ToArray();
         var failures = devices.Count(device => device.Error is not null);
-        return Text["Dashboard_DeviceSummary", devices.Count, receivers.Count(receiver => receiver.IsStreaming), failures];
+        return Labels["Dashboard_DeviceSummary", devices.Count, receivers.Count(receiver => receiver.IsStreaming), failures];
     }
 
     private string FormatActiveStreamsSummary()
     {
         var refreshed = _activeStreamsLastRefreshUtc.HasValue
-            ? Text["Dashboard_RefreshedAt", Tz.ConvertFromUtc(_activeStreamsLastRefreshUtc.Value).ToString("HH:mm:ss")].Value
-            : Text["Dashboard_NotRefreshed"].Value;
+            ? Labels["Dashboard_RefreshedAt", Tz.ConvertFromUtc(_activeStreamsLastRefreshUtc.Value).ToString("HH:mm:ss")].Value
+            : Labels["Dashboard_NotRefreshed"].Value;
         var schedule = WebSettingsService.Settings.IsActiveStreamRefreshEnabled
-            ? Text["Dashboard_EverySeconds", WebSettingsService.Settings.ActiveStreamRefreshIntervalSeconds].Value
-            : Text["Dashboard_AutoRefreshDisabled"].Value;
-        return Text["Dashboard_ActiveStreamsSummary", _activeStreams.Count, refreshed, schedule];
+            ? Labels["Dashboard_EverySeconds", WebSettingsService.Settings.ActiveStreamRefreshIntervalSeconds].Value
+            : Labels["Dashboard_AutoRefreshDisabled"].Value;
+        return Labels["Dashboard_ActiveStreamsSummary", _activeStreams.Count, refreshed, schedule];
     }
 
     private void OnSettingsChanged()
@@ -272,7 +277,7 @@ public partial class Dashboard : IAsyncDisposable
         ScheduleUpdate(() =>
         {
             CheckXmltvFileExists();
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         });
     }
 
@@ -313,34 +318,32 @@ public partial class Dashboard : IAsyncDisposable
 
     private void OnDeviceStateChanged()
     {
-        ScheduleUpdate(() => Task.CompletedTask);
+        ScheduleUpdate(() => Task.FromResult(true));
     }
 
     private void UpdateCountdown(object? state)
     {
-        ScheduleUpdate(() =>
-        {
-            if (AutoFetchState.NextFetchTime.HasValue && !AutoFetchState.IsRunning)
-            {
-                _countdown = AutoFetchState.NextFetchTime.Value - DateTime.UtcNow;
-                if (_countdown < TimeSpan.Zero)
-                {
-                    _countdown = TimeSpan.Zero;
-                }
-            }
-            else
-            {
-                _countdown = TimeSpan.Zero;
-            }
-            return Task.CompletedTask;
-        });
+        ScheduleUpdate(() => Task.FromResult(RefreshCountdown()));
+    }
+
+    private bool RefreshCountdown()
+    {
+        var previous = _countdown;
+        var remaining = AutoFetchState.IsEnabled && !AutoFetchState.IsRunning && AutoFetchState.NextFetchTime is { } nextFetch
+            ? nextFetch - Clock.GetUtcNow().UtcDateTime
+            : TimeSpan.Zero;
+        _countdown = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+
+        // The guide shows whole seconds and uses a separate label once the countdown reaches zero.
+        return _stats is not null &&
+            ((previous == TimeSpan.Zero) != (_countdown == TimeSpan.Zero) || (long)previous.TotalSeconds != (long)_countdown.TotalSeconds);
     }
 
     private string FormatCountdown(TimeSpan countdown)
     {
         if (countdown <= TimeSpan.Zero)
         {
-            return Text["Dashboard_StartingSoon"];
+            return Labels["Dashboard_StartingSoon"];
         }
 
         if (countdown.TotalHours >= 1)
@@ -371,11 +374,13 @@ public partial class Dashboard : IAsyncDisposable
     {
         ScheduleUpdate(async () =>
         {
+            RefreshCountdown();
             // Reload stats when auto-fetch completes
             if (!AutoFetchState.IsRunning && AutoFetchState.LastFetchTime.HasValue)
             {
                 await LoadStatsAsync();
             }
+            return true;
         });
     }
 
@@ -401,7 +406,7 @@ public partial class Dashboard : IAsyncDisposable
         await Task.WhenAll(updates).ConfigureAwait(false);
     }
 
-    private void ScheduleUpdate(Func<Task> update)
+    private void ScheduleUpdate(Func<Task<bool>> update)
     {
         lock (_timerLock)
         {
@@ -414,7 +419,7 @@ public partial class Dashboard : IAsyncDisposable
         }
     }
 
-    private async Task ObserveUpdateAsync(Func<Task> update)
+    private async Task ObserveUpdateAsync(Func<Task<bool>> update)
     {
         try
         {
@@ -424,8 +429,7 @@ public partial class Dashboard : IAsyncDisposable
                 {
                     return;
                 }
-                await update();
-                if (!_disposed)
+                if (await update() && !_disposed)
                 {
                     StateHasChanged();
                 }

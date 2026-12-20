@@ -1,5 +1,6 @@
 using Lineup.App.Web.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.JSInterop;
 using Serilog.Events;
 using System.Text.Json;
@@ -12,9 +13,10 @@ namespace Lineup.App.Web.Components.Pages;
 public partial class Logs : IDisposable
 {
     private const string DisplayPreferencesStorageKey = "lineup-logs-display-v1";
+    private static readonly TimeSpan _refreshInterval = TimeSpan.FromSeconds(2);
     private static readonly LogEventLevel[] _displayLevels = [LogEventLevel.Verbose, LogEventLevel.Debug, LogEventLevel.Information, LogEventLevel.Warning, LogEventLevel.Error, LogEventLevel.Fatal];
     private static readonly int[] _pageSizes = [50, 100, 250, 500];
-    private readonly Timer _timer;
+    private ITimer? _timer;
     private LogEventLevel _minimumLevel = LogEventLevel.Information;
     private string _category = "";
     private string _search = "";
@@ -22,7 +24,10 @@ public partial class Logs : IDisposable
     private bool _autoRefresh = true;
     private bool _preferencesLoaded;
     private bool _disposed;
+    private bool _canCaptureMinimumLevel;
+    private bool _filesEnabled;
     private IReadOnlyList<LineupLogEvent> _events = [];
+    private IReadOnlyList<LineupLogEvent> _refreshEvents = [];
     private IReadOnlyList<LogFileInfo> _files = [];
 
     [Inject]
@@ -40,19 +45,14 @@ public partial class Logs : IDisposable
     [Inject]
     private ILogger<Logs> Logger { get; set; } = default!;
 
-    /// <summary>
-    /// Initializes the Logs page refresh timer.
-    /// </summary>
-    public Logs()
-    {
-        _timer = new Timer(OnTimer, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-    }
+    [Inject]
+    private TimeProvider Clock { get; set; } = default!;
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         Refresh();
-        _timer.Change(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        _timer = Clock.CreateTimer(OnTimer, null, _refreshInterval, _refreshInterval);
     }
 
     /// <inheritdoc />
@@ -98,14 +98,13 @@ public partial class Logs : IDisposable
 
     private void OnTimer(object? state)
     {
-        if (_autoRefresh)
+        _ = InvokeAsync(() =>
         {
-            _ = InvokeAsync(() =>
+            if (!_disposed && _autoRefresh && UpdateSnapshot(automatic: true))
             {
-                Refresh();
                 StateHasChanged();
-            });
-        }
+            }
+        });
     }
 
     private void ToggleAutoRefresh()
@@ -117,11 +116,33 @@ public partial class Logs : IDisposable
         }
     }
 
-    private void Refresh()
+    private void Refresh() => UpdateSnapshot(automatic: false);
+
+    private bool UpdateSnapshot(bool automatic)
     {
-        _events = EventStore.GetEvents(_minimumLevel, _category, _search, _pageSize);
-        _files = LogFiles.GetFiles();
+        var refreshEvents = EventStore.GetEvents(_minimumLevel, _category, _search, _pageSize, CanTriggerRefresh);
+        var canCaptureMinimumLevel = RuntimeState.ActiveApplicationFilter.CanCaptureLevel(_minimumLevel);
+        var filesEnabled = RuntimeState.FileSettings.Enabled;
+        var files = filesEnabled ? LogFiles.GetFiles() : [];
+        // A redraw can append diagnostics to both the event store and the current file.
+        if (automatic && _canCaptureMinimumLevel == canCaptureMinimumLevel && _filesEnabled == filesEnabled &&
+            _refreshEvents.SequenceEqual(refreshEvents) &&
+            _files.Select(file => file.Name).ToHashSet(StringComparer.Ordinal).SetEquals(files.Select(file => file.Name)))
+        {
+            return false;
+        }
+
+        _events = _minimumLevel > LogEventLevel.Debug ? refreshEvents : EventStore.GetEvents(_minimumLevel, _category, _search, _pageSize);
+        _refreshEvents = refreshEvents;
+        _files = files;
+        _canCaptureMinimumLevel = canCaptureMinimumLevel;
+        _filesEnabled = filesEnabled;
+        return true;
     }
+
+    private static bool CanTriggerRefresh(LineupLogEvent entry) =>
+        entry.Level > LogEventLevel.Debug ||
+        (entry.Category != typeof(Renderer).FullName && entry.Category != "Microsoft.AspNetCore.Components.Server.Circuits.RemoteRenderer");
 
     private void ClearLogs()
     {
@@ -175,7 +196,7 @@ public partial class Logs : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _timer.Dispose();
+        _timer?.Dispose();
     }
 
     private sealed record DisplayPreferences(LogEventLevel? MinimumLevel, int? PageSize);

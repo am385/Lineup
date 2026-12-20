@@ -1,20 +1,21 @@
+﻿@inherits CachedUiTextComponent
 @using Lineup.App.Web.Services
 
 <section class="mt-3" data-resource-stage="@Stage.Kind">
-    <h6>@Text["Resources_Heading"]</h6>
+    <h6>@Labels["Resources_Heading"]</h6>
     @if (!Snapshot.Collecting)
     {
-        <p>@Text["Resources_Paused"]</p>
+        <p>@Labels["Resources_Paused"]</p>
     }
     else if (Stage.ResourceIds.Count == 0)
     {
-        <p>@Text[Stage.Kind is StreamingFlowStageKind.Consumer
+        <p>@Labels[Stage.Kind is StreamingFlowStageKind.Consumer
             ? "Resources_External" : Stage.Kind is StreamingFlowStageKind.Multiplexer or StreamingFlowStageKind.VirtualOutput
                 ? "Resources_SharedHost" : "Resources_NoProcess"]</p>
     }
     else
     {
-        <p class="small text-body-secondary">@Text["Resources_SharedCost"]</p>
+        <p class="small text-body-secondary">@Labels["Resources_SharedCost"]</p>
         <div class="table-responsive">
             <table class="table table-sm" style="table-layout:fixed;min-width:42rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums">
                 <colgroup>
@@ -24,38 +25,38 @@
                     <col style="width:18%" />
                     <col style="width:30%" />
                 </colgroup>
-                <thead><tr><th>@Text["Resources_Role"]</th><th>PID</th><th>@Text["Resources_Cpu"]</th><th>@Text["Resources_Memory"]</th><th>@Text["Resources_Observed"]</th></tr></thead>
+                <thead><tr><th>@Labels["Resources_Role"]</th><th>PID</th><th>@Labels["Resources_Cpu"]</th><th>@Labels["Resources_Memory"]</th><th>@Labels["Resources_Observed"]</th></tr></thead>
                 <tbody>
                     @foreach (var id in Stage.ResourceIds.Distinct(StringComparer.Ordinal))
                     {
                         var process = Snapshot.Processes.FirstOrDefault(item => item.Id == id);
                         <tr data-resource-id="@id">
-                            <td>@(process is null ? Text["Common_NotAvailable"] : Text[$"Resources_Role_{process.Role}"])</td>
+                            <td>@(process is null ? Labels["Common_NotAvailable"] : Labels[$"Resources_Role_{process.Role}"])</td>
                             <td>@process?.ProcessId</td>
-                            <td>@(process?.CpuPercent is { } cpu ? $"{cpu:0.##}%" : Text["Common_NotAvailable"].Value)</td>
-                            <td>@(process?.ResidentBytes is { } bytes ? $"{bytes / (1024d * 1024d):0.##} MiB" : Text["Common_NotAvailable"].Value)</td>
-                            <td>@(process is null ? Text["Common_NotAvailable"].Value : process.UnavailableReason is { } reason
-                                ? Text[$"Resources_State_{reason}"].Value : FormatObservation(process.ObservedAtUtc))</td>
+                            <td>@(process?.CpuPercent is { } cpu ? $"{cpu:0.##}%" : Labels["Common_NotAvailable"].Value)</td>
+                            <td>@(process?.ResidentBytes is { } bytes ? $"{bytes / (1024d * 1024d):0.##} MiB" : Labels["Common_NotAvailable"].Value)</td>
+                            <td>@(process is null ? Labels["Common_NotAvailable"].Value : process.UnavailableReason is { } reason
+                                ? Labels[$"Resources_State_{reason}"].Value : FormatObservation(process.ObservedAtUtc))</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
-        <p class="small">@Text["Resources_ProcessScope"]</p>
+        <p class="small">@Labels["Resources_ProcessScope"]</p>
     }
     @if (Snapshot.Collecting && (Stage.Kind is StreamingFlowStageKind.SourceProcessing or StreamingFlowStageKind.OutputProcessing))
     {
         <section class="mt-3" data-resource-gpu>
-            <h6>@Text["Resources_Gpu"]</h6>
-            <p class="small text-body-secondary">@Text["Resources_GpuScope"]</p>
+            <h6>@Labels["Resources_Gpu"]</h6>
+            <p class="small text-body-secondary">@Labels["Resources_GpuScope"]</p>
             @if (Snapshot.Gpu?.Devices is { Count: > 0 } devices)
             {
                 @if (Snapshot.Gpu.UnavailableReason is { } reason)
                 {
-                    <p role="status">@Text[$"Resources_GpuState_{reason}"]</p>
+                    <p role="status">@Labels[$"Resources_GpuState_{reason}"]</p>
                 }
                 <div class="table-responsive">
-                    <table class="table table-sm" aria-label="@Text["Resources_Gpu"]"
+                    <table class="table table-sm" aria-label="@Labels["Resources_Gpu"]"
                            style="table-layout:fixed;min-width:42rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums" data-resource-gpu-table>
                         <colgroup>
                             <col style="width:32%" />
@@ -66,11 +67,11 @@
                         </colgroup>
                         <thead>
                             <tr>
-                                <th>@Text["Resources_Gpu"]</th>
-                                <th>@Text["Resources_GpuActivity"]</th>
-                                <th>@Text["Resources_GpuEncode"]</th>
-                                <th>@Text["Resources_GpuDecode"]</th>
-                                <th>@Text["Resources_GpuVideo"]</th>
+                                <th>@Labels["Resources_Gpu"]</th>
+                                <th>@Labels["Resources_GpuActivity"]</th>
+                                <th>@Labels["Resources_GpuEncode"]</th>
+                                <th>@Labels["Resources_GpuDecode"]</th>
+                                <th>@Labels["Resources_GpuVideo"]</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -81,7 +82,7 @@
                                         @device.Name
                                         @if (device.UnavailableReason is { } deviceReason)
                                         {
-                                            <div role="status">@Text[$"Resources_GpuState_{deviceReason}"]</div>
+                                            <div role="status">@Labels[$"Resources_GpuState_{deviceReason}"]</div>
                                         }
                                     </td>
                                     <td>@FormatGpuPercent(device, device.Utilization)</td>
@@ -91,7 +92,7 @@
                                         @FormatGpuPercent(device, device.Video)
                                         @if (device.SharedVideo)
                                         {
-                                            <div class="small">@Text["Resources_GpuVideoShared"]</div>
+                                            <div class="small">@Labels["Resources_GpuVideoShared"]</div>
                                         }
                                     </td>
                                 </tr>
@@ -102,7 +103,7 @@
             }
             else
             {
-                <p role="status">@Text["Common_NotAvailable"] · @Text[$"Resources_GpuState_{Snapshot.Gpu?.UnavailableReason ?? "warming_up"}"]</p>
+                <p role="status">@Labels["Common_NotAvailable"] · @Labels[$"Resources_GpuState_{Snapshot.Gpu?.UnavailableReason ?? "warming_up"}"]</p>
             }
         </section>
     }
@@ -118,7 +119,7 @@
     public DashboardResourceSnapshot Snapshot { get; set; } = new(false, [], []);
 
     private string FormatGpuPercent(GpuResourceSample device, double? value) =>
-        device.UnavailableReason is null && value is { } observed ? $"{observed:0.##}%" : Text["Common_NotAvailable"].Value;
+        device.UnavailableReason is null && value is { } observed ? $"{observed:0.##}%" : Labels["Common_NotAvailable"].Value;
 
     private static string FormatObservation(DateTimeOffset observed) =>
         $"{observed.UtcDateTime:HH:mm:ss} UTC ({Math.Max(0, (DateTimeOffset.UtcNow - observed).TotalSeconds):0.#} s)";

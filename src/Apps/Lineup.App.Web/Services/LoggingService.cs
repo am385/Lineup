@@ -35,8 +35,9 @@ public interface ILogEventStore
     /// <param name="category">Optional case-insensitive category text.</param>
     /// <param name="search">Optional case-insensitive message, category, exception, or property text.</param>
     /// <param name="limit">Maximum number of events.</param>
+    /// <param name="include">Optional additional filter applied before limiting the snapshot.</param>
     /// <returns>An immutable event snapshot.</returns>
-    IReadOnlyList<LineupLogEvent> GetEvents(LogEventLevel minimumLevel, string? category, string? search, int limit);
+    IReadOnlyList<LineupLogEvent> GetEvents(LogEventLevel minimumLevel, string? category, string? search, int limit, Func<LineupLogEvent, bool>? include = null);
 }
 
 /// <summary>
@@ -97,13 +98,8 @@ public sealed class InMemoryLogEventStore : ILogEventStore, ILogEventSink
         }
     }
 
-    /// <summary>Gets events.</summary>
-    /// <param name="minimumLevel">The minimum level value.</param>
-    /// <param name="category">The category value.</param>
-    /// <param name="search">The search value.</param>
-    /// <param name="limit">The limit value.</param>
-    /// <returns>The operation's result.</returns>
-    public IReadOnlyList<LineupLogEvent> GetEvents(LogEventLevel minimumLevel, string? category, string? search, int limit)
+    /// <inheritdoc />
+    public IReadOnlyList<LineupLogEvent> GetEvents(LogEventLevel minimumLevel, string? category, string? search, int limit, Func<LineupLogEvent, bool>? include = null)
     {
         LineupLogEvent[] snapshot;
         lock (_sync)
@@ -117,6 +113,7 @@ public sealed class InMemoryLogEventStore : ILogEventStore, ILogEventSink
             .Where(logEvent => logEvent.Level >= minimumLevel)
             .Where(logEvent => string.IsNullOrWhiteSpace(category) || logEvent.Category.Contains(category, StringComparison.OrdinalIgnoreCase))
             .Where(logEvent => MatchesSearch(logEvent, search))
+            .Where(logEvent => include is null || include(logEvent))
             .Take(boundedLimit)
             .ToArray();
     }

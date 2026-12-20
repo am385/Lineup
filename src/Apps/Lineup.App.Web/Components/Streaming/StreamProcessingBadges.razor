@@ -1,14 +1,15 @@
+﻿@inherits CachedUiTextComponent
 @foreach (var key in GetLabelKeys(Outcomes, ShowVideo))
 {
     <span class="badge @(key.EndsWith("Transcode", StringComparison.Ordinal) || key == "Streaming_OperationRemux" ? "text-bg-info" : "text-bg-secondary")"
-          data-processing-operation="@key">@Text[key]</span>
+          data-processing-operation="@key">@Labels[key]</span>
 }
 @if (ShowTracks)
 {
     @foreach (var track in Outcomes.SelectMany(outcome => outcome.Tracks).Where(IsMapped).Distinct())
     {
         <div class="w-100 small" data-processing-track="@track.SourceIndex">
-            <span class="badge text-bg-secondary">@Text[GetTrackKey(track)]</span>
+            <span class="badge text-bg-secondary">@Labels[GetTrackKey(track)]</span>
             @($"#{track.SourceIndex}")
             @string.Join(" · ", new[] { track.Language, track.Title, track.OutputTitle }.Where(value => !string.IsNullOrWhiteSpace(value)))
             <span>@track.SourceCodec &rarr; @(track.OutputCodec == "copy" ? track.SourceCodec : track.OutputCodec)</span>

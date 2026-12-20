@@ -1,12 +1,18 @@
 using AngleSharp.Html.Dom;
 using Bunit;
+using Lineup.App.Web.Components.Logging;
 using Lineup.App.Web.Components.Pages;
 using Lineup.App.Web.Services;
+using Lineup.TestSupport;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using Serilog;
 using Serilog.Events;
+using System.Globalization;
 using Xunit;
 
 namespace Lineup.App.Web.Tests.Components.Pages;
@@ -221,6 +227,161 @@ public class LogsTests
         Assert.Contains("[REDACTED]", component.Markup);
         Assert.DoesNotContain("hidden", component.Markup);
         Assert.Contains("File logging is disabled", component.Markup);
+    }
+
+    /// <summary>Verifies Debug refreshes settle without logging new lookups and still show new Debug events and missing keys.</summary>
+    [Fact]
+    public async Task AutoRefresh_DebugWithDetails_RendersOnlyWhenVisibleEventsChange()
+    {
+        // Arrange
+        var clock = new ControlledTimeProvider();
+        var store = new InMemoryLogEventStore();
+        var localizerCategory = typeof(ResourceManagerStringLocalizer).FullName;
+        var configuration = new ConfigurationManager
+        {
+            ["Logging:LogLevel:Default"] = "Debug",
+            ["Logging:LogLevel:Microsoft.AspNetCore"] = "Warning"
+        };
+        var filter = ApplicationLogFilter.FromConfiguration(configuration);
+        using var logger = new LoggerConfiguration().MinimumLevel.Debug().Filter.ByIncludingOnly(filter.IsEnabled).WriteTo.Sink(store).CreateLogger();
+        await using var context = CreateContext("""{"MinimumLevel":1}""");
+        context.Services.AddSingleton<TimeProvider>(clock);
+        context.Services.AddLogging(logging => logging.AddSerilog(logger));
+        context.Services.AddSingleton<ILogEventStore>(store);
+        var root = Path.Combine(Path.GetTempPath(), $"lineup-logs-page-{Guid.NewGuid():N}");
+        var runtime = new LoggingRuntimeState(root, new FileLoggingSettings(false, LogEventLevel.Information, 7, 50), [], applicationFilter: filter);
+        context.Services.AddSingleton(runtime);
+        context.Services.AddSingleton(new LogFileService(runtime));
+        var applicationLogger = logger.ForContext("SourceContext", "Lineup.Tests");
+        applicationLogger.Information("Initial event {Index}", 1);
+        var component = context.Render<Logs>();
+        var interval = TimeSpan.FromSeconds(2);
+        await clock.WaitForTimerAsync(interval, Xunit.TestContext.Current.CancellationToken);
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var settledRenders = component.RenderCount;
+        var initialEvents = store.GetEvents(LogEventLevel.Debug, null, null, 500);
+        var initialLookups = initialEvents.Where(entry => entry.Category == localizerCategory).ToArray();
+
+        // Act
+        await component.InvokeAsync(() => clock.Advance(interval * 3));
+        var idleRenders = component.RenderCount;
+        var idleEvents = store.GetEvents(LogEventLevel.Debug, null, null, 500);
+        applicationLogger.Debug("New viewer event {Index}", 2);
+        const string missing = "Logs_RegressionMissingResource";
+        var missingResource = context.Services.GetRequiredService<IStringLocalizer<UiStrings>>()[missing];
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var updatedRenders = component.RenderCount;
+        await component.InvokeAsync(() => clock.Advance(interval));
+
+        // Assert
+        Assert.Equal("Debug", Assert.IsAssignableFrom<IHtmlSelectElement>(component.Find("#minimumLogLevel")).Value);
+        Assert.Single(initialLookups, entry => entry.Message.Contains("Logs_Details", StringComparison.Ordinal));
+        Assert.Empty(idleEvents.Except(initialEvents).Select(entry => $"{entry.Category}: {entry.Message}"));
+        Assert.Equal(settledRenders, idleRenders);
+        Assert.True(updatedRenders > settledRenders);
+        Assert.Equal(updatedRenders, component.RenderCount);
+        Assert.Contains("New viewer event 2", component.Markup, StringComparison.Ordinal);
+        Assert.True(missingResource.ResourceNotFound);
+        Assert.Contains(missing, component.Markup, StringComparison.Ordinal);
+        Assert.Equal(initialLookups.Length + 1, store.GetEvents(LogEventLevel.Debug, localizerCategory, null, 500).Count);
+    }
+
+    /// <summary>Verifies renderer events and their rolling-file writes cannot keep the viewer refreshing itself.</summary>
+    [Fact]
+    public async Task AutoRefresh_RendererDebugAndFileLogging_SettlesWithoutHidingDiagnostics()
+    {
+        // Arrange
+        var root = Directory.CreateTempSubdirectory("lineup-logs-renderer-");
+        try
+        {
+            var clock = new ControlledTimeProvider();
+            var store = new InMemoryLogEventStore();
+            var rendererCategory = typeof(Renderer).FullName!;
+            var filter = ApplicationLogFilter.FromConfiguration(new ConfigurationManager());
+            filter.ApplySettings(new WebSettings
+            {
+                OverrideLoggingDefaults = true,
+                ApplicationLogLevel = "Debug",
+                LogCategoryOverrides = [new() { Category = "Microsoft.AspNetCore", Level = "Warning" }, new() { Category = rendererCategory, Level = "Debug" }]
+            });
+            var data = new AppDataStore(root.FullName);
+            var fileSettings = new FileLoggingSettings(true, LogEventLevel.Debug, 7, 50);
+            using var fileSink = new FileLogManager(data.LogDirectoryPath, fileSettings, "{Message:lj}{NewLine}");
+            using var logger = new LoggerConfiguration().MinimumLevel.Debug().Filter.ByIncludingOnly(filter.IsEnabled).WriteTo.Sink(store).WriteTo.Sink(fileSink).CreateLogger();
+            await using var context = CreateContext("""{"MinimumLevel":1}""");
+            context.Services.AddSingleton<TimeProvider>(clock);
+            context.Services.AddLogging(logging => logging.AddSerilog(logger));
+            context.Services.AddSingleton<ILogEventStore>(store);
+            var runtime = new LoggingRuntimeState(data, fileSettings, [], fileSink, filter);
+            var files = new LogFileService(runtime);
+            context.Services.AddSingleton(runtime);
+            context.Services.AddSingleton(files);
+            var component = context.Render<Logs>();
+            var interval = TimeSpan.FromSeconds(2);
+            await clock.WaitForTimerAsync(interval, Xunit.TestContext.Current.CancellationToken);
+            await component.InvokeAsync(() => clock.Advance(interval));
+            var initialRenders = component.RenderCount;
+            var initialFile = Assert.Single(files.GetFiles());
+            Assert.Contains(store.GetEvents(LogEventLevel.Debug, rendererCategory, null, 500), entry => entry.Level == LogEventLevel.Debug);
+            var renderer = logger.ForContext("SourceContext", rendererCategory);
+
+            // Act
+            renderer.Debug("Renderer-only diagnostic");
+            await component.InvokeAsync(() => clock.Advance(interval * 3));
+            var idleRenders = component.RenderCount;
+            var updatedFile = Assert.Single(files.GetFiles());
+            var automaticallyShown = component.Markup.Contains("Renderer-only diagnostic", StringComparison.Ordinal);
+            await component.Find("#refreshLogs").ClickAsync(new());
+            var manuallyShown = component.Markup.Contains("Renderer-only diagnostic", StringComparison.Ordinal);
+            renderer.Warning("Renderer warning stays live");
+            logger.ForContext("SourceContext", "Lineup.Tests").Debug("Application debug stays live");
+            await component.InvokeAsync(() => clock.Advance(interval));
+            var updatedRenders = component.RenderCount;
+            await component.InvokeAsync(() => clock.Advance(interval * 3));
+
+            // Assert
+            Assert.Equal(initialRenders, idleRenders);
+            Assert.True(updatedFile.Size > initialFile.Size);
+            Assert.False(automaticallyShown);
+            Assert.True(manuallyShown);
+            Assert.Contains("Renderer warning stays live", component.Markup, StringComparison.Ordinal);
+            Assert.Contains("Application debug stays live", component.Markup, StringComparison.Ordinal);
+            Assert.Equal(updatedRenders, component.RenderCount);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies the same component resolves labels again when its UI culture changes.</summary>
+    [Fact]
+    public async Task RollingFilesPanel_CultureChanges_UsesNewTranslations()
+    {
+        // Arrange
+        await using var context = CreateContext();
+        var originalCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        try
+        {
+            var component = context.Render<RollingLogFilesPanel>();
+            var english = component.Find(".card-body p").TextContent;
+
+            // Act
+            await component.InvokeAsync(() =>
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es");
+                component.Render();
+            });
+
+            // Assert
+            Assert.StartsWith("File logging is disabled.", english);
+            Assert.StartsWith("El registro de archivos est\u00e1 deshabilitado.", component.Find(".card-body p").TextContent);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = originalCulture;
+        }
     }
 
     /// <summary>

@@ -335,6 +335,7 @@ public partial class WatchTests
 
     private sealed class ReconnectClock : TimeProvider
     {
+        private readonly Lineup.TestSupport.ControlledTimeProvider _pollClock = new();
         private readonly List<OneShotTimer> _timers = [];
         private long _timestamp;
         /// <inheritdoc />
@@ -347,7 +348,11 @@ public partial class WatchTests
         /// <inheritdoc />
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            Assert.Equal(Timeout.InfiniteTimeSpan, period);
+            if (period != Timeout.InfiniteTimeSpan)
+            {
+                // Advances in this fixture drive recovery deadlines, not playback polling.
+                return _pollClock.CreateTimer(callback, state, dueTime, period);
+            }
             var timer = new OneShotTimer(this, callback, state);
             timer.Change(dueTime, period);
             return timer;

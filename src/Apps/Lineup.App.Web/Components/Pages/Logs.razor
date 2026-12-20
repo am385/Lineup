@@ -1,17 +1,18 @@
-@page "/logs"
-<PageTitle>@Text["Logs_PageTitle"]</PageTitle>
+﻿@page "/logs"
+@inherits CachedUiTextComponent
+<PageTitle>@Labels["Logs_PageTitle"]</PageTitle>
 
-<h1><span class="bi bi-journal-text me-2"></span>@Text["Logs_Heading"]</h1>
+<h1><span class="bi bi-journal-text me-2"></span>@Labels["Logs_Heading"]</h1>
 
 <div class="alert alert-info">
-    @Text["Logs_LiveViewNotice"]
+    @Labels["Logs_LiveViewNotice"]
 </div>
 
 <CurrentProcessLogsPanel DisplayLevels="_displayLevels"
                          MinimumLevel="_minimumLevel"
                          MinimumLevelChanged="ChangeMinimumLevelAsync"
                          DisplayPreferencesLoaded="_preferencesLoaded"
-                         CanCaptureMinimumLevel="RuntimeState.ActiveApplicationFilter.CanCaptureLevel(_minimumLevel)"
+                         CanCaptureMinimumLevel="_canCaptureMinimumLevel"
                          Category="@_category"
                          CategoryChanged="ChangeCategory"
                          Search="@_search"
@@ -25,4 +26,4 @@
                          RefreshRequested="Refresh"
                          ClearRequested="ClearLogs" />
 
-<RollingLogFilesPanel Enabled="RuntimeState.FileSettings.Enabled" Files="_files" />
+<RollingLogFilesPanel Enabled="_filesEnabled" Files="_files" />

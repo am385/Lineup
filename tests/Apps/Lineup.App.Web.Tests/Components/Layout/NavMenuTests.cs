@@ -3,6 +3,7 @@ using Bunit;
 using Lineup.App.Web.Components.Layout;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using System.Globalization;
 using Xunit;
 
 namespace Lineup.App.Web.Tests.Components.Layout;
@@ -12,6 +13,38 @@ namespace Lineup.App.Web.Tests.Components.Layout;
 /// </summary>
 public sealed class NavMenuTests
 {
+    /// <summary>Verifies translated navigation labels render in a wrapping element separate from the decorative icon.</summary>
+    [Fact]
+    public async Task Render_SpanishPlaybackTest_KeepsTheFullLinkLabel()
+    {
+        // Arrange
+        var previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("es");
+        try
+        {
+            await using var context = new BunitContext();
+            var settingsService = Substitute.For<ILineupSettingsService>();
+            settingsService.Settings.Returns(new LineupSettings
+            {
+                IsSetupComplete = true,
+                Streaming = new StreamingConfiguration { VirtualDevices = [WebPlayerVirtualTunerDriver.CreateBuiltIn()] }
+            });
+            context.Services.AddSingleton(settingsService);
+
+            // Act
+            var component = context.Render<NavMenu>();
+
+            // Assert
+            var link = component.Find("a[href='watch-test']");
+            Assert.Equal("Prueba de reproducci\u00f3n", link.QuerySelector(".nav-label")?.TextContent);
+            Assert.Equal("true", link.QuerySelector(".bi")?.GetAttribute("aria-hidden"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
     /// <summary>
     /// Verifies component disposal does not resolve services after the host service provider has shut down.
     /// </summary>

@@ -5,6 +5,7 @@ using Bunit;
 using Lineup.App.Web.Components.Dashboard;
 using Lineup.App.Web.Components.Pages;
 using Lineup.App.Web.Services;
+using Lineup.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -22,6 +23,40 @@ public class DashboardComponentTests
 {
     private const string StorageKey = "lineup-dashboard-sections-v1";
     private const string DeviceStorageKey = "lineup-dashboard-physical-device-sections-v1";
+
+    /// <summary>Verifies countdown ticks render changed seconds but stop once the displayed countdown is due.</summary>
+    [Fact]
+    public async Task Countdown_ActiveThenDue_RendersOnlyWhenDisplayedTimeChanges()
+    {
+        // Arrange
+        await using var context = CreateContext();
+        var clock = new ControlledTimeProvider();
+        context.Services.AddSingleton<TimeProvider>(clock);
+        var autoFetch = context.Services.GetRequiredService<IAutoFetchStateService>();
+        autoFetch.IsEnabled.Returns(true);
+        autoFetch.NextFetchTime.Returns(clock.GetUtcNow().UtcDateTime.AddSeconds(2));
+        context.JSInterop.Setup<string?>("localStorage.getItem", StorageKey).SetResult(null);
+        var component = context.Render<Dashboard>();
+        var interval = TimeSpan.FromSeconds(1);
+        await clock.WaitForTimerAsync(interval, Xunit.TestContext.Current.CancellationToken);
+        var initial = component.RenderCount;
+
+        // Act
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var running = component.Find("#guideSection").TextContent;
+        var afterFirstTick = component.RenderCount;
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var due = component.Find("#guideSection").TextContent;
+        var afterDue = component.RenderCount;
+        await component.InvokeAsync(() => clock.Advance(interval * 3));
+
+        // Assert
+        Assert.Contains("0m 1s", running, StringComparison.Ordinal);
+        Assert.Contains("Due now", due, StringComparison.OrdinalIgnoreCase);
+        Assert.True(afterFirstTick > initial);
+        Assert.True(afterDue > afterFirstTick);
+        Assert.Equal(afterDue, component.RenderCount);
+    }
 
     /// <summary>Verifies refresh actions follow all content at the bottom of their collapsible card bodies, not the primary headers.</summary>
     [Theory]

@@ -1,6 +1,8 @@
 using Bunit;
 using Lineup.App.Web.Components.Pages;
 using Lineup.App.Web.Components.Streaming;
+using Lineup.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Xunit;
 
@@ -9,6 +11,58 @@ namespace Lineup.App.Web.Tests.Components.Pages;
 /// <summary>Verifies bitrate measurements and their provenance on playback and shared dashboard media surfaces.</summary>
 public partial class WatchTests
 {
+    /// <summary>Verifies playback polls skip equal snapshots but render changed measured rates and guide listings.</summary>
+    [Fact]
+    public async Task StreamInformation_EqualSnapshots_SkipsPollsWithoutRateOrProgramChanges()
+    {
+        // Arrange
+        var clock = new ControlledTimeProvider();
+        var registry = new ActiveStreamRegistry();
+        var guide = Substitute.For<ILineupGuideReader>();
+        guide.GetChannelDirectoryAsync(Arg.Any<CancellationToken>()).Returns([new GuideChannelSegment { GuideNumber = "42.1", GuideName = "Test Channel" }]);
+        var now = clock.GetUtcNow().ToUnixTimeSeconds();
+        guide.GetProgramsAsync(Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(
+        [
+            new GuideCacheProgram { GuideNumber = "42.1", Title = "First Program", StartTime = now - 60, EndTime = now + 4 },
+            new GuideCacheProgram { GuideNumber = "42.1", Title = "Next Program", StartTime = now + 4, EndTime = now + 60 }
+        ]);
+        await using var context = CreateContext(repository: guide, registry: registry);
+        context.Services.AddSingleton<TimeProvider>(clock);
+        ConfigureSuccessfulSession(context);
+        var component = context.Render<Watch>(parameters => parameters.Add(page => page.ChannelNumber, "42.1"));
+        var interval = TimeSpan.FromSeconds(1);
+        await clock.WaitForTimerAsync(interval, Xunit.TestContext.Current.CancellationToken);
+        component.WaitForAssertion(() => Assert.NotNull(component.Find("#cmafVideoPlayer")), timeout: LineupWebBunitContext.WaitTimeout);
+        var stream = new ActiveStreamSnapshot("viewer", "42.1", HostedStreamFormat.Cmaf, clock.GetUtcNow().UtcDateTime, null,
+            [new(MediaTrackType.Video, "h264", "copy", null, null, 1920, 1080, null, null, null)])
+        {
+            WorkerMediaSessionId = "session-1",
+            VirtualOutput = new(null, []) { MeasuredRate = new(1_000_000, null, new Dictionary<int, long>()) }
+        };
+        registry.Register(stream);
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var stableRenders = component.RenderCount;
+        var initialRate = component.Find("[data-output-total-bitrate]").TextContent;
+        var initialProgram = component.Find(".cmaf-now-playing").TextContent;
+
+        // Act
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var unchangedRenders = component.RenderCount;
+        registry.Register(stream with { VirtualOutput = new(null, []) { MeasuredRate = new(2_000_000, null, new Dictionary<int, long>()) } });
+        await component.InvokeAsync(() => clock.Advance(interval));
+        var rateRenders = component.RenderCount;
+        await component.InvokeAsync(() => clock.Advance(interval));
+
+        // Assert
+        Assert.Contains("1 Mbps (measured)", initialRate, StringComparison.Ordinal);
+        Assert.Equal("First Program", initialProgram);
+        Assert.Equal(stableRenders, unchangedRenders);
+        Assert.True(rateRenders > stableRenders);
+        Assert.True(component.RenderCount > rateRenders);
+        Assert.Contains("2 Mbps (measured)", component.Find("[data-output-total-bitrate]").TextContent, StringComparison.Ordinal);
+        Assert.Equal("Next Program", component.Find(".cmaf-now-playing").TextContent);
+    }
+
     /// <summary>Verifies Watch uses live stage rates and does not render a packet-rate unit without a value.</summary>
     [Theory]
     [InlineData(false, false)]

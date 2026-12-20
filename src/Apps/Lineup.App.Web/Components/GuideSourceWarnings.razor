@@ -1,7 +1,8 @@
+﻿@inherits CachedUiTextComponent
 @if (Diagnostics.Count > 0)
 {
     <div class="alert alert-warning m-3" role="status" data-guide-source-warnings>
-        <strong>@Text["Guide_PartialResults"]</strong>
+        <strong>@Labels["Guide_PartialResults"]</strong>
         <ul class="mb-0">
             @foreach (var diagnostic in Diagnostics)
             {

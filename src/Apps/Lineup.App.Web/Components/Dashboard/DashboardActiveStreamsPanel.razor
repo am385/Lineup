@@ -1,3 +1,4 @@
+﻿@inherits CachedUiTextComponent
 @using Lineup.App.Web.Components.Streaming
 @implements IAsyncDisposable
 @inject IJSRuntime JS
@@ -6,14 +7,14 @@
 <div class="card mb-4">
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
-            <h5 class="mb-0"><span class="bi bi-broadcast-pin me-1"></span>@Text["Dashboard_ActiveStreamsHeading"]</h5>
+            <h5 class="mb-0"><span class="bi bi-broadcast-pin me-1"></span>@Labels["Dashboard_ActiveStreamsHeading"]</h5>
             <small class="text-muted">@Summary</small>
         </div>
         <button id="toggleActiveStreamsSection" type="button" class="btn btn-sm btn-outline-secondary ms-auto"
                 aria-expanded="@(Expanded ? "true" : "false")" aria-controls="activeStreamsSection"
                 @onclick="() => ToggleRequested.InvokeAsync()">
             <span class="@(Expanded ? "bi bi-chevron-up" : "bi bi-chevron-down")"></span>
-            <span class="visually-hidden">@Text[Expanded ? "Dashboard_CollapseActiveStreamsSection" : "Dashboard_ExpandActiveStreamsSection"]</span>
+            <span class="visually-hidden">@Labels[Expanded ? "Dashboard_CollapseActiveStreamsSection" : "Dashboard_ExpandActiveStreamsSection"]</span>
         </button>
     </div>
     <div id="activeStreamsSection" class="card-body" hidden="@(!Expanded)" @ref="_body">
@@ -23,7 +24,7 @@
                               StopRequested="StopRequested" />
         <div class="d-flex justify-content-end mt-3">
             <button id="refreshActiveStreams" class="btn btn-sm btn-outline-primary" @onclick="() => RefreshRequested.InvokeAsync()">
-                <span class="bi bi-arrow-clockwise me-1"></span>@Text["Common_Refresh"]
+                <span class="bi bi-arrow-clockwise me-1"></span>@Labels["Common_Refresh"]
             </button>
         </div>
     </div>

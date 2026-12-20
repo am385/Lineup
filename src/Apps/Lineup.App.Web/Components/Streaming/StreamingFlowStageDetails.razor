@@ -1,3 +1,4 @@
+﻿@inherits CachedUiTextComponent
 <section class="mt-3" data-flow-stage="@Stage.Kind">
     @if (Stage.Kind is StreamingFlowStageKind.SourceProcessing or StreamingFlowStageKind.OutputProcessing)
     {
@@ -11,7 +12,7 @@
         @if (Stage.Kind is StreamingFlowStageKind.SourceProcessing or StreamingFlowStageKind.OutputProcessing)
         {
             <div>
-                <h6>@Text[Stage.Kind == StreamingFlowStageKind.SourceProcessing ? "Streaming_RawPhysicalInput" : "Streaming_SourceStreamComponents"]</h6>
+                <h6>@Labels[Stage.Kind == StreamingFlowStageKind.SourceProcessing ? "Streaming_RawPhysicalInput" : "Streaming_SourceStreamComponents"]</h6>
                 <StreamMediaDetails Media="Stage.InputMedia" />
             </div>
         }
@@ -29,11 +30,11 @@
 
     private string GetOutputMediaTitle() => Stage.Kind switch
     {
-        StreamingFlowStageKind.PhysicalSource => Text["Streaming_RawPhysicalStreamComponents"],
-        StreamingFlowStageKind.SourceProcessing => Text["Streaming_EffectiveSourceComponents"],
-        StreamingFlowStageKind.VirtualOutput => Text["Streaming_SubscribedStreamComponents"],
-        StreamingFlowStageKind.OutputProcessing => Text["Streaming_OutputStreamComponents"],
-        StreamingFlowStageKind.Consumer => Text["Streaming_DeliveredStreamComponents"],
-        _ => Text["Streaming_StreamComponents"]
+        StreamingFlowStageKind.PhysicalSource => Labels["Streaming_RawPhysicalStreamComponents"],
+        StreamingFlowStageKind.SourceProcessing => Labels["Streaming_EffectiveSourceComponents"],
+        StreamingFlowStageKind.VirtualOutput => Labels["Streaming_SubscribedStreamComponents"],
+        StreamingFlowStageKind.OutputProcessing => Labels["Streaming_OutputStreamComponents"],
+        StreamingFlowStageKind.Consumer => Labels["Streaming_DeliveredStreamComponents"],
+        _ => Labels["Streaming_StreamComponents"]
     };
 }

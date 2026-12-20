@@ -1,3 +1,4 @@
+﻿@inherits CachedUiTextComponent
 @implements IAsyncDisposable
 @using System.Text.Json
 @inject IServiceProvider Services
@@ -10,54 +11,54 @@
     <section class="card mb-4" id="dashboardResources">
         <header class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div style="min-width:0;overflow-wrap:anywhere">
-                <h5 class="mb-0"><span class="bi bi-speedometer2 me-1" aria-hidden="true"></span>@Text["Resources_Heading"]</h5>
-                <small class="text-muted">@Text["Resources_Cpu"]: @CpuSummary · @Text["Resources_Memory"]: @MemorySummary · @Text["Resources_Gpu"]: @GpuSummary</small>
+                <h5 class="mb-0"><span class="bi bi-speedometer2 me-1" aria-hidden="true"></span>@Labels["Resources_Heading"]</h5>
+                <small class="text-muted">@Labels["Resources_Cpu"]: @CpuSummary · @Labels["Resources_Memory"]: @MemorySummary · @Labels["Resources_Gpu"]: @GpuSummary</small>
             </div>
             <button id="toggleResourcesSection" type="button" class="btn btn-sm btn-outline-secondary ms-auto" aria-expanded="@Expanded.ToString().ToLowerInvariant()"
                     aria-controls="resourceCharts" @onclick="@(() => SetCardExpanded("resources", !Expanded))">
                 <span class="@(Expanded ? "bi bi-chevron-up" : "bi bi-chevron-down")" aria-hidden="true"></span>
-                <span class="visually-hidden">@Text["Resources_Toggle"]</span>
+                <span class="visually-hidden">@Labels["Resources_Toggle"]</span>
             </button>
         </header>
         @if (Expanded)
         {
             <div class="card-body" id="resourceCharts">
-                <p class="small text-body-secondary">@Text["Resources_Scope"]</p>
+                <p class="small text-body-secondary">@Labels["Resources_Scope"]</p>
                 @if (!_snapshot.Collecting)
                 {
-                    <p role="status">@Text["Resources_Paused"]</p>
+                    <p role="status">@Labels["Resources_Paused"]</p>
                 }
                 else if (_snapshot.History.LastOrDefault() is { Complete: false })
                 {
-                    <p role="status" class="text-warning">@Text["Resources_Partial"]</p>
+                    <p role="status" class="text-warning">@Labels["Resources_Partial"]</p>
                 }
                 <ResourceHistoryChart History="_snapshot.History" HistoryMinutes="HistoryMinutes"
-                                      Summary="@($"{Text["Resources_Total"]}: {CpuSummary}")"
+                                      Summary="@($"{Labels["Resources_Total"]}: {CpuSummary}")"
                                       Expanded="@IsCardExpanded("cpu")" ExpandedChanged="@(expanded => SetCardExpanded("cpu", expanded))" />
                 <ResourceHistoryChart History="_snapshot.History" HistoryMinutes="HistoryMinutes" Memory="true"
-                                      Summary="@($"{Text["Resources_Total"]}: {MemorySummary}")"
+                                      Summary="@($"{Labels["Resources_Total"]}: {MemorySummary}")"
                                       Expanded="@IsCardExpanded("ram")" ExpandedChanged="@(expanded => SetCardExpanded("ram", expanded))" />
-                <p class="small text-body-secondary">@Text["Resources_GpuScope"]</p>
+                <p class="small text-body-secondary">@Labels["Resources_GpuScope"]</p>
                 @if (GpuDevices.Count > 0 && _snapshot.Gpu?.UnavailableReason is { } gpuReason)
                 {
-                    <p role="status">@Text[$"Resources_GpuState_{gpuReason}"]</p>
+                    <p role="status">@Labels[$"Resources_GpuState_{gpuReason}"]</p>
                 }
                 @if (GpuDevices.Count == 0)
                 {
-                    <section class="card mb-3" aria-label="@Text["Resources_Gpu"]">
+                    <section class="card mb-3" aria-label="@Labels["Resources_Gpu"]">
                         <header class="card-header d-flex justify-content-between align-items-center gap-2">
                             <div style="min-width:0;overflow-wrap:anywhere">
-                                <h6 class="mb-0">@Text["Resources_Gpu"]</h6>
-                                <small class="text-muted">@Text["Common_NotAvailable"]</small>
+                                <h6 class="mb-0">@Labels["Resources_Gpu"]</h6>
+                                <small class="text-muted">@Labels["Common_NotAvailable"]</small>
                             </div>
                             <button type="button" class="btn btn-sm btn-outline-secondary ms-auto flex-shrink-0" aria-expanded="@IsCardExpanded("gpu-unavailable").ToString().ToLowerInvariant()"
                                     aria-controls="@_gpuPlaceholderBodyId" @onclick="@(() => SetCardExpanded("gpu-unavailable", !IsCardExpanded("gpu-unavailable")))">
                                 <span class="@(IsCardExpanded("gpu-unavailable") ? "bi bi-chevron-up" : "bi bi-chevron-down")" aria-hidden="true"></span>
-                                <span class="visually-hidden">@Text["Resources_Toggle"]: @Text["Resources_Gpu"]</span>
+                                <span class="visually-hidden">@Labels["Resources_Toggle"]: @Labels["Resources_Gpu"]</span>
                             </button>
                         </header>
                         <div class="card-body" id="@_gpuPlaceholderBodyId" hidden="@(!IsCardExpanded("gpu-unavailable"))">
-                            <p role="status" class="mb-0">@Text["Common_NotAvailable"] · @Text[$"Resources_GpuState_{_snapshot.Gpu?.UnavailableReason ?? "warming_up"}"]</p>
+                            <p role="status" class="mb-0">@Labels["Common_NotAvailable"] · @Labels[$"Resources_GpuState_{_snapshot.Gpu?.UnavailableReason ?? "warming_up"}"]</p>
                         </div>
                     </section>
                 }
@@ -65,7 +66,7 @@
                 {
                     <ResourceHistoryChart @key="device.Id" History="_snapshot.History" HistoryMinutes="HistoryMinutes"
                                           GpuId="@device.Id" GpuName="@device.Name"
-                                          Summary="@($"{Text["Resources_GpuActivity"]}: {GpuActivity(device.Id)}")"
+                                          Summary="@($"{Labels["Resources_GpuActivity"]}: {GpuActivity(device.Id)}")"
                                           Expanded="@IsCardExpanded($"gpu:{device.Id}")" ExpandedChanged="@(expanded => SetCardExpanded($"gpu:{device.Id}", expanded))"
                                           UnavailableReason="@(!_snapshot.Collecting ? "paused" : device.UnavailableReason ??
                                               (_snapshot.Gpu?.Devices.Count > 0 ? null : _snapshot.Gpu?.UnavailableReason))" />
@@ -90,16 +91,16 @@
 
     private bool Expanded => IsCardExpanded("resources");
     private ResourceUsage? CurrentUsage => _snapshot.Collecting ? _snapshot.History.LastOrDefault()?.Total : null;
-    private string CpuSummary => CurrentUsage?.CpuPercent is { } cpu ? $"{cpu:0.##}%" : Text["Common_NotAvailable"].Value;
-    private string MemorySummary => CurrentUsage?.ResidentBytes is { } bytes ? $"{bytes / (1024d * 1024d):0.##} MiB" : Text["Common_NotAvailable"].Value;
-    private string GpuSummary => GpuDevices.Count == 0 ? Text["Common_NotAvailable"].Value
+    private string CpuSummary => CurrentUsage?.CpuPercent is { } cpu ? $"{cpu:0.##}%" : Labels["Common_NotAvailable"].Value;
+    private string MemorySummary => CurrentUsage?.ResidentBytes is { } bytes ? $"{bytes / (1024d * 1024d):0.##} MiB" : Labels["Common_NotAvailable"].Value;
+    private string GpuSummary => GpuDevices.Count == 0 ? Labels["Common_NotAvailable"].Value
         : string.Join(" · ", GpuDevices.Select(device => $"{device.Name}: {GpuActivity(device.Id)}"));
     private IReadOnlyList<GpuResourceSample> GpuDevices => _snapshot.Gpu?.Devices is { Count: > 0 } devices
         ? devices : _snapshot.History.LastOrDefault(point => point.Gpus.Count > 0)?.Gpus ?? [];
 
     private string GpuActivity(string id) => _snapshot.Collecting &&
         _snapshot.Gpu?.Devices.FirstOrDefault(device => device.Id == id) is { Utilization: { } activity, UnavailableReason: null }
-            ? $"{activity:0.##}%" : Text["Common_NotAvailable"].Value;
+            ? $"{activity:0.##}%" : Labels["Common_NotAvailable"].Value;
 
     /// <summary>Gets or sets the callback publishing cached resource observations to the active-stream details.</summary>
     [Parameter]
@@ -215,9 +216,13 @@
         _monitor.SetVisible(_dashboardId, visible);
         if (visible)
         {
-            _snapshot = _monitor.GetSnapshot();
-            await SnapshotChanged.InvokeAsync(_snapshot);
-            StateHasChanged();
+            var snapshot = _monitor.GetSnapshot();
+            if (snapshot != _snapshot)
+            {
+                _snapshot = snapshot;
+                await SnapshotChanged.InvokeAsync(snapshot);
+                if (!_disposed) StateHasChanged();
+            }
         }
     }
 

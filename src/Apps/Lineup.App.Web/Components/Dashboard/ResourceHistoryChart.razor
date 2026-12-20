@@ -1,3 +1,4 @@
+﻿@inherits CachedUiTextComponent
 @using System.Globalization
 @using System.Runtime.CompilerServices
 @using System.Collections.Concurrent
@@ -14,18 +15,18 @@
         <button type="button" class="btn btn-sm btn-outline-secondary ms-auto flex-shrink-0" aria-expanded="@Expanded.ToString().ToLowerInvariant()"
                 aria-controls="@_bodyId" @onclick="ToggleExpanded">
             <span class="@(Expanded ? "bi bi-chevron-up" : "bi bi-chevron-down")" aria-hidden="true"></span>
-            <span class="visually-hidden">@Text["Resources_Toggle"]: @Title</span>
+            <span class="visually-hidden">@Labels["Resources_Toggle"]: @Title</span>
         </button>
     </header>
     <div class="card-body" id="@_bodyId" hidden="@(!Expanded)">
-        <p class="small text-body-secondary">@Text[IsGpu ? "Resources_GpuHelp" : Memory ? "Resources_MemoryHelp" : "Resources_CpuHelp"]</p>
+        <p class="small text-body-secondary">@Labels[IsGpu ? "Resources_GpuHelp" : Memory ? "Resources_MemoryHelp" : "Resources_CpuHelp"]</p>
         @if (_gpuMetadata?.SharedVideo == true)
         {
-            <p class="small text-body-secondary">@Text["Resources_GpuSharedHelp"]</p>
+            <p class="small text-body-secondary">@Labels["Resources_GpuSharedHelp"]</p>
         }
         @if (IsGpu && UnavailableReason is { } reason)
         {
-            <p role="status">@Text[$"Resources_GpuState_{reason}"]</p>
+            <p role="status">@Labels[$"Resources_GpuState_{reason}"]</p>
         }
         <div class="d-flex pt-2">
             <div class="position-relative flex-shrink-0 text-body-secondary small me-2" style="width:5.5rem;height:150px">
@@ -68,19 +69,19 @@
                         </span>
                     }
                 </div>
-                <div class="small text-body-secondary text-center">@Text["Resources_TimeAxis"]</div>
+                <div class="small text-body-secondary text-center">@Labels["Resources_TimeAxis"]</div>
             </div>
         </div>
         <dl class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 small mt-0 mb-0">
             @foreach (var line in _lines)
             {
                 <div class="col">
-                    <dt><span style="@($"color:{line.Color}")" aria-hidden="true">&#9679;</span> @Text[line.Label]</dt>
+                    <dt><span style="@($"color:{line.Color}")" aria-hidden="true">&#9679;</span> @Labels[line.Label]</dt>
                     <dd>
                         @FormatValue(line.Current)
                         @if (!Memory && !IsGpu && line.Current is { } cpu)
                         {
-                            <span>(@Text["Resources_CoreCount", cpu / 100])</span>
+                            <span>(@Labels["Resources_CoreCount", cpu / 100])</span>
                         }
                     </dd>
                 </div>
@@ -88,7 +89,7 @@
         </dl>
         @if (_gpuMetadata is { Engines.Count: > 0 } gpu)
         {
-            <h6 class="mt-3">@Text["Resources_GpuEngines"]</h6>
+            <h6 class="mt-3">@Labels["Resources_GpuEngines"]</h6>
             <dl class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 small mt-0 mb-0" data-gpu-engines>
                 @foreach (var engine in gpu.Engines)
                 {
@@ -112,7 +113,7 @@
     private GpuResourceSample? _gpuMetadata;
     private double _maximum = 100;
     private bool IsGpu => GpuId is not null;
-    private string Title => IsGpu ? Text["Resources_GpuDevice", GpuName ?? GpuId!] : Text[Memory ? "Resources_Memory" : "Resources_Cpu"];
+    private string Title => IsGpu ? Labels["Resources_GpuDevice", GpuName ?? GpuId!] : Labels[Memory ? "Resources_Memory" : "Resources_Cpu"];
 
     /// <summary>Gets or sets the bounded aggregate observations.</summary>
     [Parameter]
@@ -156,7 +157,7 @@
         await ExpandedChanged.InvokeAsync(Expanded);
     }
 
-    private string FormatValue(double? value) => value is { } observed ? $"{observed:0.##} {(Memory ? "MiB" : "%")}" : Text["Common_NotAvailable"].Value;
+    private string FormatValue(double? value) => value is { } observed ? $"{observed:0.##} {(Memory ? "MiB" : "%")}" : Labels["Common_NotAvailable"].Value;
 
     /// <inheritdoc />
     protected override void OnParametersSet()
@@ -177,10 +178,10 @@
     {
         var seconds = HistoryMinutes * 60 * (4 - index) / 4;
         return seconds < 60
-            ? Text["Common_SecondsAbbreviation", seconds]
+            ? Labels["Common_SecondsAbbreviation", seconds]
             : seconds % 60 == 0
-                ? Text["Common_MinutesAbbreviation", seconds / 60]
-                : Text["Dashboard_CountdownMinutes", seconds / 60, seconds % 60];
+                ? Labels["Common_MinutesAbbreviation", seconds / 60]
+                : Labels["Dashboard_CountdownMinutes", seconds / 60, seconds % 60];
     }
 
     private static ChartPlot BuildPlot(IReadOnlyList<ResourceHistoryPoint> history, bool memory, string? gpuId = null)
