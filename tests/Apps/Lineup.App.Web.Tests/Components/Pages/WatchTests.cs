@@ -197,7 +197,7 @@ public partial class WatchTests
     {
         // Arrange
         var repository = Substitute.For<ILineupGuideReader>();
-        repository.GetChannelDirectoryAsync(Arg.Any<CancellationToken>()).Returns(
+        repository.GetVirtualChannelsAsync(Arg.Any<StreamingConfiguration>(), Arg.Any<VirtualDeviceId>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(
         [
             new GuideChannelSegment { GuideNumber = "100.1", GuideName = "Hundred" },
             new GuideChannelSegment { GuideNumber = "10.1", GuideName = "Ten" },
@@ -206,7 +206,6 @@ public partial class WatchTests
             new GuideChannelSegment { GuideNumber = "7.10", GuideName = "Seven Ten" },
             new GuideChannelSegment { GuideNumber = "2", GuideName = "Two" }
         ]);
-        repository.GetProgramsAsync(Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns([]);
         await using var context = CreateContext(repository: repository);
 
         // Act
@@ -217,6 +216,39 @@ public partial class WatchTests
             Assert.Equal(
                 ["2", "2.2", "7.10", "7.2", "10.1", "100.1"],
                 component.FindAll(".cmaf-channel-number").Select(element => element.TextContent.Trim())), timeout: LineupWebBunitContext.WaitTimeout);
+    }
+
+    /// <summary>Verifies Watch refreshes the same component using the Web Player's current scoped projection.</summary>
+    [Fact]
+    public async Task ChannelList_StreamingSettingsChanged_HidesAndRestoresWithoutRemounting()
+    {
+        // Arrange
+        var settings = Substitute.For<ILineupSettingsService>();
+        settings.Settings.Returns(CreateHostedWebPlayerSettings());
+        var available = settings.Settings.Streaming;
+        var deviceId = Assert.Single(available.VirtualDevices).Id;
+        var unavailable = available with { VirtualDevices = [available.VirtualDevices[0] with { Subscription = new PhysicalDeviceSubscription { Mode = PhysicalDeviceSubscriptionMode.Selected } }] };
+        var reader = Substitute.For<ILineupGuideReader>();
+        reader.GetVirtualChannelsAsync(available, deviceId, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns([new GuideChannelSegment { GuideNumber = "2.1", GuideName = "Local News" }]);
+        reader.GetVirtualChannelsAsync(unavailable, deviceId, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns([]);
+        await using var context = CreateContext(repository: reader, settingsService: settings);
+        var component = context.Render<Watch>();
+        await component.WaitForAssertionAsync(() => Assert.Single(component.FindAll(".cmaf-channel-item")), LineupWebBunitContext.WaitTimeout);
+
+        // Act
+        settings.Settings.Streaming = unavailable;
+        settings.OnSettingsChanged += Raise.Event<Action>();
+
+        // Assert
+        await component.WaitForAssertionAsync(() => Assert.Empty(component.FindAll(".cmaf-channel-item")), LineupWebBunitContext.WaitTimeout);
+
+        // Act
+        settings.Settings.Streaming = available;
+        settings.OnSettingsChanged += Raise.Event<Action>();
+
+        // Assert
+        await component.WaitForAssertionAsync(() => Assert.Contains("Local News", component.Find(".cmaf-channel-item").TextContent), LineupWebBunitContext.WaitTimeout);
     }
 
     /// <summary>
@@ -664,12 +696,11 @@ public partial class WatchTests
     {
         // Arrange
         var repository = Substitute.For<ILineupGuideReader>();
-        repository.GetChannelDirectoryAsync(Arg.Any<CancellationToken>()).Returns(
+        repository.GetVirtualChannelsAsync(Arg.Any<StreamingConfiguration>(), Arg.Any<VirtualDeviceId>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(
         [
             new GuideChannelSegment { GuideNumber = "2.1", GuideName = "First" },
             new GuideChannelSegment { GuideNumber = "2.2", GuideName = "Second" }
         ]);
-        repository.GetProgramsAsync(Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns([]);
         await using var context = CreateContext(repository: repository);
         context.JSInterop.SetupVoid("stopCmafSession", "session-2").SetVoidResult();
         context.JSInterop
@@ -1776,19 +1807,22 @@ public partial class WatchTests
         // Arrange
         var now = DateTimeOffset.UtcNow;
         var repository = Substitute.For<ILineupGuideReader>();
-        repository.GetChannelDirectoryAsync(Arg.Any<CancellationToken>()).Returns(
+        repository.GetVirtualChannelsAsync(Arg.Any<StreamingConfiguration>(), Arg.Any<VirtualDeviceId>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(
         [
-            new GuideChannelSegment { GuideNumber = "2.1", GuideName = "Test Channel", Favorite = true, DRM = true }
-        ]);
-        repository.GetProgramsAsync(Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(
-        [
-            new GuideCacheProgram
+            new GuideChannelSegment
             {
-                GuideNumber = "2.1",
-                Title = "Current Show",
-                EpisodeTitle = "Current Episode",
-                StartTime = now.AddMinutes(-5).ToUnixTimeSeconds(),
-                EndTime = now.AddMinutes(55).ToUnixTimeSeconds()
+                GuideNumber = "2.1", GuideName = "Test Channel", Favorite = true, DRM = true,
+                Guide =
+                [
+                    new GuideCacheProgram
+                    {
+                        GuideNumber = "2.1",
+                        Title = "Current Show",
+                        EpisodeTitle = "Current Episode",
+                        StartTime = now.AddMinutes(-5).ToUnixTimeSeconds(),
+                        EndTime = now.AddMinutes(55).ToUnixTimeSeconds()
+                    }
+                ]
             }
         ]);
         var deviceState = Substitute.For<IPhysicalDeviceStatusService>();
@@ -1912,8 +1946,7 @@ public partial class WatchTests
         if (repository is null)
         {
             repository = Substitute.For<ILineupGuideReader>();
-            repository.GetChannelDirectoryAsync(Arg.Any<CancellationToken>()).Returns([]);
-            repository.GetProgramsAsync(Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns([]);
+            repository.GetVirtualChannelsAsync(Arg.Any<StreamingConfiguration>(), Arg.Any<VirtualDeviceId>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns([]);
         }
         if (deviceState is null)
         {

@@ -19,12 +19,18 @@ public partial class WatchTests
         var clock = new ControlledTimeProvider();
         var registry = new ActiveStreamRegistry();
         var guide = Substitute.For<ILineupGuideReader>();
-        guide.GetChannelDirectoryAsync(Arg.Any<CancellationToken>()).Returns([new GuideChannelSegment { GuideNumber = "42.1", GuideName = "Test Channel" }]);
         var now = clock.GetUtcNow().ToUnixTimeSeconds();
-        guide.GetProgramsAsync(Arg.Any<DateTimeOffset?>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(
+        guide.GetVirtualChannelsAsync(Arg.Any<StreamingConfiguration>(), Arg.Any<VirtualDeviceId>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(
         [
-            new GuideCacheProgram { GuideNumber = "42.1", Title = "First Program", StartTime = now - 60, EndTime = now + 4 },
-            new GuideCacheProgram { GuideNumber = "42.1", Title = "Next Program", StartTime = now + 4, EndTime = now + 60 }
+            new GuideChannelSegment
+            {
+                GuideNumber = "42.1", GuideName = "Test Channel",
+                Guide =
+                [
+                    new GuideCacheProgram { GuideNumber = "42.1", Title = "First Program", StartTime = now - 60, EndTime = now + 4 },
+                    new GuideCacheProgram { GuideNumber = "42.1", Title = "Next Program", StartTime = now + 4, EndTime = now + 60 }
+                ]
+            }
         ]);
         await using var context = CreateContext(repository: guide, registry: registry);
         context.Services.AddSingleton<TimeProvider>(clock);

@@ -16,6 +16,15 @@ public interface ILineupGuideReader
     /// <summary>Gets active guide channels and their programs in an optional UTC window.</summary>
     Task<IReadOnlyList<GuideChannelSegment>> GetChannelsAsync(DateTimeOffset? startUtc = null, DateTimeOffset? endUtc = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Gets the channels available to one enabled virtual device and their programs in the UTC window.</summary>
+    Task<IReadOnlyList<GuideChannelSegment>> GetVirtualChannelsAsync(
+        StreamingConfiguration configuration,
+        VirtualDeviceId virtualDeviceId,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc,
+        CancellationToken cancellationToken = default
+    );
+
     /// <summary>Gets active programs in an optional UTC window.</summary>
     Task<IReadOnlyList<GuideCacheProgram>> GetProgramsAsync(DateTimeOffset? startUtc = null, DateTimeOffset? endUtc = null, CancellationToken cancellationToken = default);
 
@@ -59,6 +68,19 @@ public sealed class LineupGuideReader : ILineupGuideReader
     public async Task<IReadOnlyList<GuideChannelSegment>> GetChannelsAsync(DateTimeOffset? startUtc = null, DateTimeOffset? endUtc = null, CancellationToken cancellationToken = default)
     {
         var snapshot = await _guides.BuildUnionSnapshotAsync(_settings.Settings.Streaming, startUtc, endUtc, cancellationToken);
+        return snapshot.Channels.Select(MapChannel).ToArray();
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<GuideChannelSegment>> GetVirtualChannelsAsync(
+        StreamingConfiguration configuration,
+        VirtualDeviceId virtualDeviceId,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var snapshot = await _guides.BuildVirtualSnapshotAsync(configuration, virtualDeviceId, startUtc, endUtc, cancellationToken);
         return snapshot.Channels.Select(MapChannel).ToArray();
     }
 

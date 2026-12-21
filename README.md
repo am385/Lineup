@@ -230,8 +230,11 @@ After installing and starting Lineup:
 6. Open **Guide** to browse listings, or **Watch** to select a channel and play live TV.
 
 You can add more physical devices and guide sources later. Use **Channels** to review the lineup, enable or disable
-channels, and adjust guide bindings. Guide sources have automatic refresh schedules, so you do not need to fetch manually
-every time you watch.
+channels, and adjust guide bindings. **Channels** shows saved entries for enabled physical devices, including individually
+disabled entries so you can turn them back on. **Guide**, **Watch**, and published lineups list a channel only if at least
+one eligible source is enabled. **Watch** follows the Web Player's physical-device subscription. Disabling a device preserves
+channel settings and manual guide bindings for when you re-enable it. Guide sources have automatic refresh schedules, so you
+do not need to fetch manually every time you watch.
 
 ### Watching and managing live TV
 

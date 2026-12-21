@@ -104,6 +104,8 @@ public partial class Watch : IAsyncDisposable
     private bool _isStopping;
     private bool _isPlayerLoading;
     private bool _disposed;
+    private long _channelLoadGeneration;
+    private StreamingConfiguration? _requestedChannelConfiguration;
     private long _playbackGeneration;
     private DateTime _lastTunerRefreshRequestUtc = DateTime.MinValue;
     private PhysicalReceiverStatus? SelectedReceiver
@@ -136,6 +138,7 @@ public partial class Watch : IAsyncDisposable
         _effectiveProtocol = Text["Watch_Waiting"];
         _locationChangingRegistration = NavigationManager.RegisterLocationChangingHandler(OnLocationChangingAsync);
         ActiveStreamRegistry.StopRequested += OnActiveStreamStopRequested;
+        SettingsService.OnSettingsChanged += OnSettingsChanged;
         await LoadChannelsAsync();
     }
 
@@ -381,19 +384,63 @@ public partial class Watch : IAsyncDisposable
 
     private async Task LoadChannelsAsync()
     {
+        var generation = ++_channelLoadGeneration;
+        var configuration = SettingsService.Settings.Streaming;
+        _requestedChannelConfiguration = configuration;
         try
         {
-            var guideChannels = await GuideReader.GetChannelDirectoryAsync();
+            var now = Clock.GetUtcNow();
+            var guideChannels = GetWebPlayer(configuration) is { } player
+                ? await GuideReader.GetVirtualChannelsAsync(configuration, player.Id, now, now.AddHours(1))
+                : [];
+            if (_disposed || generation != _channelLoadGeneration)
+            {
+                return;
+            }
             _channels = guideChannels
                 .OrderBy(channel => GetChannelSortValue(channel.GuideNumber))
                 .ThenBy(channel => channel.GuideNumber, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            var now = Clock.GetUtcNow();
-            _programs = (await GuideReader.GetProgramsAsync(now, now.AddHours(1))).ToList();
+            _programs = guideChannels.SelectMany(channel => channel.Guide).ToList();
+            _currentProgram = GetCurrentProgram(_selectedChannelNumber);
         }
         finally
         {
-            _isLoadingChannels = false;
+            if (generation == _channelLoadGeneration)
+            {
+                _isLoadingChannels = false;
+            }
+        }
+    }
+
+    private void OnSettingsChanged() => _ = ReloadChannelsForSettingsAsync();
+
+    private async Task ReloadChannelsForSettingsAsync()
+    {
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed || ReferenceEquals(_requestedChannelConfiguration, SettingsService.Settings.Streaming))
+                {
+                    return;
+                }
+                try
+                {
+                    await LoadChannelsAsync();
+                }
+                finally
+                {
+                    if (!_disposed)
+                    {
+                        StateHasChanged();
+                    }
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Unable to refresh the Watch channel list after streaming settings changed");
         }
     }
 
@@ -899,8 +946,10 @@ public partial class Watch : IAsyncDisposable
         }
     }
 
-    private VirtualDeviceDefinition? GetWebPlayer() =>
-        SettingsService.Settings.Streaming.VirtualDevices.SingleOrDefault(device =>
+    private VirtualDeviceDefinition? GetWebPlayer() => GetWebPlayer(SettingsService.Settings.Streaming);
+
+    private static VirtualDeviceDefinition? GetWebPlayer(StreamingConfiguration configuration) =>
+        configuration.VirtualDevices.SingleOrDefault(device =>
             device.Enabled &&
             string.Equals(device.Adapter.Kind, WebPlayerVirtualTunerDriver.AdapterKind, StringComparison.OrdinalIgnoreCase));
 
@@ -1306,6 +1355,7 @@ public partial class Watch : IAsyncDisposable
         _disposed = true;
         _locationChangingRegistration?.Dispose();
         ActiveStreamRegistry.StopRequested -= OnActiveStreamStopRequested;
+        SettingsService.OnSettingsChanged -= OnSettingsChanged;
         try
         {
             await StopStreamAsync();

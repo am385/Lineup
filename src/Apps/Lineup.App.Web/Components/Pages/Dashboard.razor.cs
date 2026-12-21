@@ -274,10 +274,11 @@ public partial class Dashboard : IAsyncDisposable
 
     private void OnSettingsChanged()
     {
-        ScheduleUpdate(() =>
+        ScheduleUpdate(async () =>
         {
             CheckXmltvFileExists();
-            return Task.FromResult(true);
+            await LoadChannelLineupAsync();
+            return true;
         });
     }
 
@@ -482,7 +483,7 @@ public partial class Dashboard : IAsyncDisposable
     {
         try
         {
-            _topologyChannels = await TopologyStore.ReadActiveAsync();
+            _topologyChannels = await TopologyStore.ReadEnabledDeviceChannelsAsync(SettingsService.Settings.Streaming);
         }
         catch (Exception ex)
         {
