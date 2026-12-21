@@ -30,6 +30,16 @@ public sealed class StreamingTopologyStore
         return await ReadActiveAsync(context, cancellationToken);
     }
 
+    /// <summary>Reads active physical source channels on enabled devices, including individually disabled rows for editing.</summary>
+    public async Task<IReadOnlyList<PhysicalChannelIdentity>> ReadEnabledDeviceChannelsAsync(StreamingConfiguration configuration, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var enabledDeviceIds = configuration.PhysicalDevices.Where(device => device.Enabled).Select(device => device.Id).ToArray();
+        await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        await EpgDatabaseSchema.EnsureAsync(context, cancellationToken);
+        return await ReadActiveAsync(context, cancellationToken, enabledDeviceIds);
+    }
+
     /// <summary>Reads topology through the caller's guide read transaction.</summary>
     internal static async Task<IReadOnlyList<PhysicalChannelIdentity>> ReadActiveAsync(EpgDbContext context, CancellationToken cancellationToken, IReadOnlyCollection<PhysicalDeviceId>? physicalDeviceIds = null)
     {

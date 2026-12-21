@@ -98,6 +98,15 @@ public interface IGuideQueryService
     /// <summary>Builds the union guide for every enabled physical device.</summary>
     Task<VirtualGuideSnapshot> BuildUnionSnapshotAsync(StreamingConfiguration configuration, DateTimeOffset? startUtc = null, DateTimeOffset? endUtc = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Builds a time-windowed guide for the channels available to one enabled virtual device.</summary>
+    Task<VirtualGuideSnapshot> BuildVirtualSnapshotAsync(
+        StreamingConfiguration configuration,
+        VirtualDeviceId virtualDeviceId,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc,
+        CancellationToken cancellationToken = default
+    );
+
     /// <summary>Builds the scoped projection for one configured guide output.</summary>
     Task<VirtualGuideSnapshot> BuildOutputSnapshotAsync(
         StreamingConfiguration configuration,

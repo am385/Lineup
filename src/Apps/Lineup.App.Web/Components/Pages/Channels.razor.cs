@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Components;
 namespace Lineup.App.Web.Components.Pages;
 
 /// <summary>
-/// Displays and refreshes the persisted physical HDHomeRun channel lineup.
+/// Displays and refreshes the persisted channel inventory for enabled physical devices.
 /// </summary>
-public partial class Channels
+public partial class Channels : IDisposable
 {
     [Inject]
     private StreamingTopologyStore TopologyStore { get; set; } = default!;
@@ -54,6 +54,9 @@ public partial class Channels
     private ChannelSortDirection _sortDirection = ChannelSortDirection.Ascending;
     private bool _isLoading = true;
     private bool _isRefreshing;
+    private bool _disposed;
+    private long _topologyLoadGeneration;
+    private StreamingConfiguration? _requestedConfiguration;
     private readonly HashSet<SourceChannelId> _updatingChannels = [];
     private PhysicalChannelIdentity? _equivalenceAnchor;
     private IReadOnlyList<PhysicalChannelIdentity> _equivalenceSnapshot = [];
@@ -72,6 +75,7 @@ public partial class Channels
             return;
         }
 
+        SettingsService.OnSettingsChanged += OnSettingsChanged;
         try
         {
             await LoadTopologyAsync();
@@ -87,18 +91,65 @@ public partial class Channels
         }
     }
 
-    private async Task LoadTopologyAsync()
+    private async Task LoadTopologyAsync(bool preserveEdits = false)
     {
-        var channels = await TopologyStore.ReadActiveAsync();
-        var guideBindings = (await GuideStore.ReadBindingStatesAsync(activeGuideScopes: GetActiveGuideScopes())).ToDictionary(binding => binding.SourceChannelId);
-        var edits = channels.ToDictionary(channel => channel.Source.Id, channel => new ChannelIdentityEdit
+        var generation = ++_topologyLoadGeneration;
+        var configuration = SettingsService.Settings.Streaming;
+        _requestedConfiguration = configuration;
+        var channels = await TopologyStore.ReadEnabledDeviceChannelsAsync(configuration);
+        var guideBindings = (await GuideStore.ReadBindingStatesAsync(activeGuideScopes: GetActiveGuideScopes(configuration))).ToDictionary(binding => binding.SourceChannelId);
+        if (_disposed || generation != _topologyLoadGeneration)
         {
-            NumberOverride = channel.NumberOverride ?? string.Empty,
-            NameOverride = channel.NameOverride ?? string.Empty
-        });
+            return;
+        }
+        var edits = channels.ToDictionary(channel => channel.Source.Id, channel =>
+            preserveEdits && _channelEdits.TryGetValue(channel.Source.Id, out var edit) ? edit : new ChannelIdentityEdit
+            {
+                NumberOverride = channel.NumberOverride ?? string.Empty,
+                NameOverride = channel.NameOverride ?? string.Empty
+            });
         _topologyChannels = channels;
         _guideBindings = guideBindings;
         _channelEdits = edits;
+        if (!string.IsNullOrEmpty(_deviceFilter) && !channels.Any(channel => channel.Source.Id.PhysicalDeviceId.ToString() == _deviceFilter))
+        {
+            _deviceFilter = string.Empty;
+        }
+    }
+
+    private void OnSettingsChanged() => _ = ReloadForSettingsAsync();
+
+    private async Task ReloadForSettingsAsync()
+    {
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (_disposed || ReferenceEquals(_requestedConfiguration, SettingsService.Settings.Streaming))
+                {
+                    return;
+                }
+                await LoadTopologyAsync(preserveEdits: true);
+                if (!_disposed)
+                {
+                    StateHasChanged();
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+            {
+                Notifications.ShowError(Text["Channels_ErrorLoadingSavedLineup", ex.Message]);
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        _disposed = true;
+        SettingsService.OnSettingsChanged -= OnSettingsChanged;
     }
 
     private async Task SaveIdentity(PhysicalChannelIdentity channel)
@@ -409,12 +460,14 @@ public partial class Channels
     private static string GetGuideIdentity(GuideChannelId channelId) =>
         $"{channelId.GuideSourceId.Value:D}|{channelId.ProviderKey}";
 
-    private IReadOnlyList<GuideSourceScope> GetActiveGuideScopes() =>
-        SettingsService.Settings.Streaming.GuideSources
+    private IReadOnlyList<GuideSourceScope> GetActiveGuideScopes() => GetActiveGuideScopes(SettingsService.Settings.Streaming);
+
+    private IReadOnlyList<GuideSourceScope> GetActiveGuideScopes(StreamingConfiguration configuration) =>
+        configuration.GuideSources
             .Where(source => source.Enabled)
             .Select(source => GuideSourceSubscriptionResolver.Resolve(
                 source,
-                SettingsService.Settings.Streaming.PhysicalDevices,
+                configuration.PhysicalDevices,
                 Adapters.GetGuide(source.Adapter.Kind)))
             .Where(scope => scope.PhysicalDeviceIds.Count > 0)
             .ToArray();

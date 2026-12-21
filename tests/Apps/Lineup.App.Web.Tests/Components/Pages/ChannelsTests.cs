@@ -12,6 +12,85 @@ namespace Lineup.App.Web.Tests.Components.Pages;
 /// <summary>Verifies channel searching, filtering, and sorting.</summary>
 public sealed class ChannelsTests
 {
+    /// <summary>Verifies disabled devices hide their channels without losing identity, grouping, or manual guide bindings.</summary>
+    [Fact]
+    public async Task PhysicalDeviceEnablement_HidesUnavailableChannelsAndRestoresSavedState()
+    {
+        // Arrange
+        await using var fixture = await ChannelFixture.CreateAsync();
+        var (topology, news, movies) = await PrepareGrouping(fixture);
+        var token = Xunit.TestContext.Current.CancellationToken;
+        var group = Guid.NewGuid();
+        await topology.SetIdentityAsync(news, "2.1", "Local News", group, token);
+        await topology.SetIdentityAsync(movies, "2.1", null, group, token);
+        await fixture.GuideStore.SetBindingAsync(news, fixture.FirstGuideId, token);
+        var settings = fixture.Context.Services.GetRequiredService<ILineupSettingsService>();
+        var configuration = settings.Settings.Streaming;
+        var adapters = fixture.Context.Services.GetRequiredService<IStreamingAdapterRegistry>();
+        var routes = new StreamingRouteResolver(settings, Substitute.For<IPhysicalDeviceCatalog>(), Substitute.For<IPhysicalLineupService>(), topology, adapters);
+        var guides = new GuideQueryService(topology, fixture.GuideStore, adapters);
+        var guideReader = new LineupGuideReader(guides, settings);
+        var virtualDevice = configuration.VirtualDevices.Single(device => device.Name == "All devices");
+        var guideOutput = new GuideOutputDefinition { Id = GuideOutputId.New(), Name = "Guide", Adapter = virtualDevice.Adapter };
+
+        var backupOnly = fixture.Context.Render<Channels>();
+        await backupOnly.WaitForAssertionAsync(() => Assert.Equal(3, ChannelRows(backupOnly).Count), LineupWebBunitContext.WaitTimeout);
+        await backupOnly.Find("#channelDeviceFilter").ChangeAsync(news.PhysicalDeviceId.ToString());
+        var alphaOnly = configuration.VirtualDevices.Single(device => device.Name == "Alpha only");
+        var now = DateTimeOffset.UtcNow;
+
+        // Act
+        EnableOnly(movies.PhysicalDeviceId);
+
+        // Assert
+        backupOnly.WaitForAssertion(() => Assert.Equal(["movies"], ProviderKeys(backupOnly)), timeout: LineupWebBunitContext.WaitTimeout);
+        Assert.DoesNotContain(backupOnly.FindAll("#channelDeviceFilter option"), option => option.GetAttribute("value") == news.PhysicalDeviceId.ToString());
+        var backup = Assert.Single(await routes.GetVirtualLineupAsync(virtualDevice.Id, token));
+        Assert.Equal("2.1", backup.Number);
+        Assert.Equal(movies, Assert.Single(backup.Sources));
+        Assert.Equal("2.1", Assert.Single(await guideReader.GetChannelDirectoryAsync(token)).GuideNumber);
+        Assert.Empty(await guideReader.GetVirtualChannelsAsync(settings.Settings.Streaming, alphaOnly.Id, now, now.AddHours(1), token));
+        Assert.Equal("2.1", Assert.Single((await guides.BuildOutputSnapshotAsync(settings.Settings.Streaming, guideOutput, cancellationToken: token)).Channels).Number);
+
+        // Act
+        EnableOnly(null);
+
+        // Assert
+        backupOnly.WaitForAssertion(() =>
+        {
+            Assert.Contains("No saved tuner lineup", backupOnly.Markup, StringComparison.Ordinal);
+            Assert.Empty(ChannelRows(backupOnly));
+            Assert.Empty(backupOnly.FindAll("#channelDeviceFilter"));
+        }, timeout: LineupWebBunitContext.WaitTimeout);
+        Assert.Empty(await routes.GetVirtualLineupAsync(virtualDevice.Id, token));
+        Assert.Empty(await guideReader.GetChannelDirectoryAsync(token));
+        Assert.Empty((await guides.BuildOutputSnapshotAsync(settings.Settings.Streaming, guideOutput, cancellationToken: token)).Channels);
+
+        // Act
+        EnableOnly(news.PhysicalDeviceId);
+
+        // Assert
+        backupOnly.WaitForAssertion(() => Assert.Equal(["news", "sports"], ProviderKeys(backupOnly)), timeout: LineupWebBunitContext.WaitTimeout);
+        var restoredGuide = (await guideReader.GetChannelDirectoryAsync(token)).Single(channel => channel.GuideNumber == "2.1");
+        Assert.Equal("Local News", restoredGuide.GuideName);
+        var scopedChannels = await guideReader.GetVirtualChannelsAsync(settings.Settings.Streaming, alphaOnly.Id, now, now.AddHours(1), token);
+        Assert.Equal("Local News", scopedChannels.Single(channel => channel.GuideNumber == "2.1").GuideName);
+        var channel = (await topology.ReadActiveAsync(token)).Single(identity => identity.Source.Id == news);
+        Assert.Equal(group, channel.EquivalenceGroupId);
+        var binding = (await fixture.GuideStore.ReadBindingStatesAsync(token)).Single(state => state.SourceChannelId == news);
+        Assert.Equal(GuideBindingState.Manual, binding.State);
+        Assert.Equal(fixture.FirstGuideId, binding.SelectedGuideChannelId);
+
+        void EnableOnly(PhysicalDeviceId? id)
+        {
+            settings.Settings.Streaming = configuration with
+            {
+                PhysicalDevices = configuration.PhysicalDevices.Select(device => device with { Enabled = device.Id == id }).ToArray()
+            };
+            settings.OnSettingsChanged += Raise.Event<Action>();
+        }
+    }
+
     /// <summary>Verifies search and channel filters narrow the displayed physical sources.</summary>
     [Fact]
     public async Task Filters_SearchDeviceStateAndFlags_NarrowRows()

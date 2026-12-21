@@ -45,18 +45,46 @@ public sealed class GuideQueryService : IGuideQueryService
     public Task<VirtualGuideSnapshot> BuildUnionDirectoryAsync(StreamingConfiguration configuration, CancellationToken cancellationToken = default) =>
         BuildUnionAsync(configuration, null, null, false, cancellationToken);
 
-    private async Task<VirtualGuideSnapshot> BuildUnionAsync(StreamingConfiguration configuration, DateTimeOffset? startUtc, DateTimeOffset? endUtc, bool includePrograms, CancellationToken cancellationToken)
+    private Task<VirtualGuideSnapshot> BuildUnionAsync(StreamingConfiguration configuration, DateTimeOffset? startUtc, DateTimeOffset? endUtc, bool includePrograms, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var unionDevice = CreateUnionDevice();
+        return BuildDeviceSnapshotAsync(configuration, CreateUnionDevice(), configuration.PhysicalDevices, startUtc, endUtc, includePrograms, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public Task<VirtualGuideSnapshot> BuildVirtualSnapshotAsync(
+        StreamingConfiguration configuration,
+        VirtualDeviceId virtualDeviceId,
+        DateTimeOffset startUtc,
+        DateTimeOffset endUtc,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var device = configuration.VirtualDevices.SingleOrDefault(device => device.Enabled && device.Id == virtualDeviceId)
+            ?? throw new KeyNotFoundException("The requested configured virtual device was not found.");
+        var physicalDevices = VirtualDeviceSubscriptionResolver.Resolve(device, configuration.PhysicalDevices, _adapters.GetVirtual(device.Adapter.Kind));
+        return BuildDeviceSnapshotAsync(configuration, device, physicalDevices, startUtc, endUtc, true, cancellationToken);
+    }
+
+    private async Task<VirtualGuideSnapshot> BuildDeviceSnapshotAsync(
+        StreamingConfiguration configuration,
+        VirtualDeviceDefinition device,
+        IReadOnlyList<PhysicalDeviceDefinition> physicalDevices,
+        DateTimeOffset? startUtc,
+        DateTimeOffset? endUtc,
+        bool includePrograms,
+        CancellationToken cancellationToken
+    )
+    {
         var eligibility = GuideSourceSubscriptionResolver.ResolveEligibleSources(configuration.GuideSources, configuration.PhysicalDevices, _adapters, cancellationToken);
         var snapshot = await _guides.BuildResolvedSnapshotAsync(
-            _unionVirtualDeviceId,
-            identities => ChannelTopologyResolver.Resolve(unionDevice, configuration.PhysicalDevices, identities).Channels,
+            device.Id,
+            identities => ChannelTopologyResolver.Resolve(device, physicalDevices, identities).Channels,
             eligibility.Sources.Select(source => source.Scope).ToArray(),
             startUtc,
             endUtc,
-            configuration.PhysicalDevices.Where(device => device.Enabled).Select(device => device.Id).ToArray(),
+            physicalDevices.Where(physical => physical.Enabled).Select(physical => physical.Id).ToArray(),
             includePrograms,
             cancellationToken: cancellationToken);
         return snapshot with
