@@ -1,15 +1,16 @@
+﻿@inherits CachedUiTextComponent
 <div class="card">
     <div class="card-header">
-        <h5 class="mb-0">@Text["Logs_RollingFilesHeading"]</h5>
+        <h5 class="mb-0">@Labels["Logs_RollingFilesHeading"]</h5>
     </div>
     <div class="card-body">
         @if (!Enabled)
         {
-            <p class="mb-0">@Text["Logs_FileLoggingDisabledPrefix"] <a href="/settings#logging">@Text["Logs_SettingsLoggingLink"]</a> @Text["Logs_FileLoggingDisabledSuffix"]</p>
+            <p class="mb-0">@Labels["Logs_FileLoggingDisabledPrefix"] <a href="/settings#logging">@Labels["Logs_SettingsLoggingLink"]</a> @Labels["Logs_FileLoggingDisabledSuffix"]</p>
         }
         else if (Files.Count == 0)
         {
-            <p class="text-body-secondary mb-0">@Text["Logs_NoRollingFiles"]</p>
+            <p class="text-body-secondary mb-0">@Labels["Logs_NoRollingFiles"]</p>
         }
         else
         {

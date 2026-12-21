@@ -1,24 +1,25 @@
+﻿@inherits CachedUiTextComponent
 @using Serilog.Events
 
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
-        <h5 class="mb-0">@Text["Logs_CurrentProcessHeading"]</h5>
+        <h5 class="mb-0">@Labels["Logs_CurrentProcessHeading"]</h5>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <button id="toggleLogRefresh" type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" @onclick="() => ToggleRefreshRequested.InvokeAsync()">
-                <span class="bi @(AutoRefresh ? "bi-pause-fill" : "bi-play-fill") me-1"></span>@Text[AutoRefresh ? "Common_Pause" : "Common_Resume"]
+                <span class="bi @(AutoRefresh ? "bi-pause-fill" : "bi-play-fill") me-1"></span>@Labels[AutoRefresh ? "Common_Pause" : "Common_Resume"]
             </button>
             <button id="refreshLogs" type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" @onclick="() => RefreshRequested.InvokeAsync()">
-                <span class="bi bi-arrow-clockwise me-1"></span>@Text["Common_Refresh"]
+                <span class="bi bi-arrow-clockwise me-1"></span>@Labels["Common_Refresh"]
             </button>
             <button id="clearLogs" type="button" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center" @onclick="() => ClearRequested.InvokeAsync()">
-                <span class="bi bi-trash me-1"></span>@Text["Common_Clear"]
+                <span class="bi bi-trash me-1"></span>@Labels["Common_Clear"]
             </button>
         </div>
     </div>
     <div class="card-body">
         <div class="row g-3 mb-3">
             <div class="col-md-3">
-                <label for="minimumLogLevel" class="form-label">@Text["Logs_MinimumLevelLabel"]</label>
+                <label for="minimumLogLevel" class="form-label">@Labels["Logs_MinimumLevelLabel"]</label>
                 <select id="minimumLogLevel" class="form-select" disabled="@(!DisplayPreferencesLoaded)" @bind:get="MinimumLevel" @bind:set="MinimumLevelChanged.InvokeAsync">
                     @foreach (var level in DisplayLevels)
                     {
@@ -27,15 +28,15 @@
                 </select>
             </div>
             <div class="col-md-3">
-                <label for="logCategory" class="form-label">@Text["Logs_CategoryLabel"]</label>
-                <input id="logCategory" class="form-control" value="@Category" @oninput="ChangeCategoryAsync" placeholder="@Text["Logs_AllCategories"]" />
+                <label for="logCategory" class="form-label">@Labels["Logs_CategoryLabel"]</label>
+                <input id="logCategory" class="form-control" value="@Category" @oninput="ChangeCategoryAsync" placeholder="@Labels["Logs_AllCategories"]" />
             </div>
             <div class="col-md-4">
-                <label for="logSearch" class="form-label">@Text["Common_Search"]</label>
-                <input id="logSearch" class="form-control" value="@Search" @oninput="ChangeSearchAsync" placeholder="@Text["Logs_SearchPlaceholder"]" />
+                <label for="logSearch" class="form-label">@Labels["Common_Search"]</label>
+                <input id="logSearch" class="form-control" value="@Search" @oninput="ChangeSearchAsync" placeholder="@Labels["Logs_SearchPlaceholder"]" />
             </div>
             <div class="col-md-2">
-                <label for="logPageSize" class="form-label">@Text["Logs_EventsLabel"]</label>
+                <label for="logPageSize" class="form-label">@Labels["Logs_EventsLabel"]</label>
                 <select id="logPageSize" class="form-select" disabled="@(!DisplayPreferencesLoaded)" @bind:get="PageSize" @bind:set="PageSizeChanged.InvokeAsync">
                     @foreach (var size in PageSizes)
                     {
@@ -47,23 +48,24 @@
 
         @if (!CanCaptureMinimumLevel)
         {
-            <p id="logCaptureNotice" class="alert alert-warning" role="status">@Text["Logs_CaptureLevelNotice", GetLevelLabel(MinimumLevel)]</p>
+            <p id="logCaptureNotice" class="alert alert-warning" role="status">@Labels["Logs_CaptureLevelNotice", GetLevelLabel(MinimumLevel)]</p>
         }
 
         @if (Events.Count == 0)
         {
-            <p id="emptyLogs" class="text-body-secondary mb-0">@Text["Logs_NoMatchingEvents"]</p>
+            <p id="emptyLogs" class="text-body-secondary mb-0">@Labels["Logs_NoMatchingEvents"]</p>
         }
         else
         {
+            var detailsLabel = Labels["Logs_Details"];
             <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>@Text["Logs_TimeColumn"]</th>
-                            <th>@Text["Logs_LevelColumn"]</th>
-                            <th>@Text["Logs_CategoryLabel"]</th>
-                            <th>@Text["Logs_MessageColumn"]</th>
+                            <th>@Labels["Logs_TimeColumn"]</th>
+                            <th>@Labels["Logs_LevelColumn"]</th>
+                            <th>@Labels["Logs_CategoryLabel"]</th>
+                            <th>@Labels["Logs_MessageColumn"]</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -78,7 +80,7 @@
                                     @if (logEvent.Exception != null || logEvent.Properties.Count > 0)
                                     {
                                         <details class="mt-1">
-                                            <summary class="small text-body-secondary">@Text["Logs_Details"]</summary>
+                                            <summary class="small text-body-secondary">@detailsLabel</summary>
                                             @if (logEvent.Exception != null)
                                             {
                                                 <pre class="small text-danger text-wrap mt-2 mb-2">@logEvent.Exception</pre>
@@ -184,5 +186,5 @@
         _ => "text-bg-secondary"
     };
 
-    private string GetLevelLabel(LogEventLevel level) => Text[$"Logs_Level{(level == LogEventLevel.Verbose ? "Trace" : level)}"];
+    private string GetLevelLabel(LogEventLevel level) => Labels[$"Logs_Level{(level == LogEventLevel.Verbose ? "Trace" : level)}"];
 }

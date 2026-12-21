@@ -1,15 +1,16 @@
+﻿@inherits CachedUiTextComponent
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ILogger<StreamingFlowDiagram> Logger
 
 <div id="streamingFlowDiagram" class="streaming-flow">
-    <div class="streaming-flow-summary d-flex flex-wrap gap-2 mb-3" aria-label="@Text["Streaming_FlowSummaryAriaLabel"]">
-        <span class="badge text-bg-primary">@Text[Snapshot.ActiveConsumerCount == 1 ? "Streaming_ConsumerCountOne" : "Streaming_ConsumerCountMany", Snapshot.ActiveConsumerCount]</span>
-        <span class="badge text-bg-success">@Text[Snapshot.ActiveProducerCount == 1 ? "Streaming_ActiveProducerCountOne" : "Streaming_ActiveProducerCountMany", Snapshot.ActiveProducerCount]</span>
-        <span class="badge text-bg-warning">@Text[Snapshot.WarmProducerCount == 1 ? "Streaming_WarmProducerCountOne" : "Streaming_WarmProducerCountMany", Snapshot.WarmProducerCount]</span>
+    <div class="streaming-flow-summary d-flex flex-wrap gap-2 mb-3" aria-label="@Labels["Streaming_FlowSummaryAriaLabel"]">
+        <span class="badge text-bg-primary">@Labels[Snapshot.ActiveConsumerCount == 1 ? "Streaming_ConsumerCountOne" : "Streaming_ConsumerCountMany", Snapshot.ActiveConsumerCount]</span>
+        <span class="badge text-bg-success">@Labels[Snapshot.ActiveProducerCount == 1 ? "Streaming_ActiveProducerCountOne" : "Streaming_ActiveProducerCountMany", Snapshot.ActiveProducerCount]</span>
+        <span class="badge text-bg-warning">@Labels[Snapshot.WarmProducerCount == 1 ? "Streaming_WarmProducerCountOne" : "Streaming_WarmProducerCountMany", Snapshot.WarmProducerCount]</span>
     </div>
 
-    <div class="streaming-flow-legend d-flex flex-wrap gap-3 mb-3 small" aria-label="@Text["Streaming_StateLegendAriaLabel"]">
+    <div class="streaming-flow-legend d-flex flex-wrap gap-3 mb-3 small" aria-label="@Labels["Streaming_StateLegendAriaLabel"]">
         @foreach (var state in Enum.GetValues<StreamingFlowState>())
         {
             <span><span class="streaming-flow-state-dot @GetStateClass(state)"></span>@FormatState(state)</span>
@@ -17,14 +18,14 @@
     </div>
 
     <div class="mb-3">
-        <span class="small text-body-secondary">@Text["Streaming_GraphConnectionsHelp"]</span>
+        <span class="small text-body-secondary">@Labels["Streaming_GraphConnectionsHelp"]</span>
     </div>
     @if (_graphUnavailable)
     {
-        <p class="alert alert-warning" role="alert">@Text["Streaming_GraphUnavailable"]</p>
+        <p class="alert alert-warning" role="alert">@Labels["Streaming_GraphUnavailable"]</p>
     }
     <div class="streaming-flow-scroll">
-        <div class="streaming-flow-lanes" @ref="_container" role="group" aria-label="@Text["Streaming_ConfiguredTopologyAriaLabel"]">
+        <div class="streaming-flow-lanes" @ref="_container" role="group" aria-label="@Labels["Streaming_ConfiguredTopologyAriaLabel"]">
             <svg class="streaming-flow-edges" data-flow-edges aria-hidden="true"></svg>
             @foreach (var lane in LaneOrder)
             {
@@ -37,7 +38,7 @@
                         }
                         @if (BaseNodes.All(node => node.Lane != lane))
                         {
-                            <div class="streaming-flow-lane-empty">@Text["Streaming_None"]</div>
+                            <div class="streaming-flow-lane-empty">@Labels["Streaming_None"]</div>
                         }
                     </div>
                 </section>
@@ -48,7 +49,7 @@
     {
         <div class="text-center text-body-secondary py-4">
             <span class="bi bi-diagram-3 display-6" aria-hidden="true"></span>
-            <p class="mb-0 mt-2">@Text[Snapshot.Nodes.Count == 0 ? "Streaming_ConfigureDevicesPrompt" : "Streaming_NoConsumersAttached"]</p>
+            <p class="mb-0 mt-2">@Labels[Snapshot.Nodes.Count == 0 ? "Streaming_ConfigureDevicesPrompt" : "Streaming_NoConsumersAttached"]</p>
         </div>
     }
     @if (SelectedNode is { } selected)
@@ -80,9 +81,9 @@
                     {
                         <button type="button" class="btn btn-sm btn-outline-danger"
                                 disabled="@paths.All(path => IsSessionStopping(path.SessionId))"
-                                aria-label="@Text["Streaming_StopAllStreamsAriaLabel", selected.Label]"
+                                aria-label="@Labels["Streaming_StopAllStreamsAriaLabel", selected.Label]"
                                 @onclick="() => StopAllSessions(paths)">
-                            <span class="bi bi-stop-fill me-1" aria-hidden="true"></span>@Text["Streaming_StopAll"]
+                            <span class="bi bi-stop-fill me-1" aria-hidden="true"></span>@Labels["Streaming_StopAll"]
                         </button>
                     }
                 </div>
@@ -101,7 +102,7 @@
                 var boundary = IsProcessingBoundary(selected, path);
                 var sessionDetails = pathDetails[path.Id].Where(detail => boundary || !details.Contains(detail)).ToArray();
                 <section class="streaming-flow-session @(paths.Length > 1 ? "mt-3 border-top pt-3" : null)" data-flow-session-id="@path.SessionId" @key="path.Id"
-                         aria-label="@Text["Streaming_StagesAriaLabel", path.SessionId]">
+                         aria-label="@Labels["Streaming_StagesAriaLabel", path.SessionId]">
                     @if (paths.Length > 1)
                     {
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -111,7 +112,7 @@
                     }
                     @if (boundary)
                     {
-                        <p class="small text-body-secondary mt-2" data-flow-stage-boundary>@Text["Streaming_StageBoundaryHelp"]</p>
+                        <p class="small text-body-secondary mt-2" data-flow-stage-boundary>@Labels["Streaming_StageBoundaryHelp"]</p>
                     }
                     @RenderMetadata(sessionDetails)
                     @if (GetDiagnosticStage(selected, path) is { } stage)
@@ -210,11 +211,11 @@
         var result = details.Distinct().ToList();
         if (node.ActiveChannels.Count > 0 && (paths.Count != 1 || node.ActiveChannels.Any(channel => channel != paths[0].Channel)))
         {
-            result.Add(new(Text["Streaming_ActiveChannels"], string.Join(", ", node.ActiveChannels)));
+            result.Add(new(Labels["Streaming_ActiveChannels"], string.Join(", ", node.ActiveChannels)));
         }
         if (node.Lane != StreamingFlowLane.Consumer)
         {
-            result.Add(new(Text["Streaming_ActiveSessions"], node.ActiveSessionCount.ToString()));
+            result.Add(new(Labels["Streaming_ActiveSessions"], node.ActiveSessionCount.ToString()));
         }
         return result;
     }
@@ -231,7 +232,7 @@
             <dl class="row mb-0">
                 @foreach (var detail in details)
                 {
-                    <dt class="col-sm-4">@(detail.Label is "Session" or "Active" ? Text[$"Streaming_{detail.Label}"].Value : detail.Label)</dt>
+                    <dt class="col-sm-4">@(detail.Label is "Session" or "Active" ? Labels[$"Streaming_{detail.Label}"].Value : detail.Label)</dt>
                     <dd class="col-sm-8">
                         @if (detail.Label == "Session")
                         {
@@ -253,18 +254,18 @@
             <strong>@path.Endpoint</strong>
         }
         <span class="badge text-bg-info">@FormatHostedStreamFormat(path.Format)</span>
-        <span class="badge text-bg-dark">@Text["Streaming_Channel", path.Channel]</span>
+        <span class="badge text-bg-dark">@Labels["Streaming_Channel", path.Channel]</span>
         @if (path.IsShared)
         {
-            <span class="badge text-bg-success">@Text["Streaming_SharedSessions", path.SharedReceiverCount]</span>
+            <span class="badge text-bg-success">@Labels["Streaming_SharedSessions", path.SharedReceiverCount]</span>
         }
     </div>;
 
     private RenderFragment RenderStopButton(StreamingFlowPath path) => @<button type="button" class="btn btn-sm btn-outline-danger"
         disabled="@IsSessionStopping(path.SessionId)"
-        aria-label="@Text["Streaming_StopStreamAriaLabel", path.SessionId]"
+        aria-label="@Labels["Streaming_StopStreamAriaLabel", path.SessionId]"
         @onclick="() => StopRequested.InvokeAsync(path.SessionId)">
-        <span class="bi bi-stop-fill me-1"></span>@Text["Streaming_Stop"]
+        <span class="bi bi-stop-fill me-1"></span>@Labels["Streaming_Stop"]
     </button>;
 
     private bool IsSessionStopping(string sessionId) => StoppingSessionIds.Contains(sessionId) || _batchStoppingSessionIds.Contains(sessionId);
@@ -408,17 +409,17 @@
 
     private string GetNodeAriaLabel(StreamingFlowNode node)
     {
-        var label = Text["Streaming_NodeAriaLabel", node.Label, FormatState(node.State), node.ActiveSessionCount].Value;
+        var label = Labels["Streaming_NodeAriaLabel", node.Label, FormatState(node.State), node.ActiveSessionCount].Value;
         if (!node.IsLogicalStage && node.Lane is StreamingFlowLane.PhysicalProcessing or StreamingFlowLane.VirtualProcessing &&
             (node.ActiveSessionCount > 0 || node.State == StreamingFlowState.Warm || node.ProcessingOutcomes.Count > 0))
         {
-            label = $"{label}, {string.Join(", ", StreamProcessingBadges.GetLabelKeys(node.ProcessingOutcomes, node.ProcessingOutcomes.Count > 0).Select(key => Text[key].Value))}";
+            label = $"{label}, {string.Join(", ", StreamProcessingBadges.GetLabelKeys(node.ProcessingOutcomes, node.ProcessingOutcomes.Count > 0).Select(key => Labels[key].Value))}";
         }
         return node.VideoEncodings.Count > 0 && !node.IsLogicalStage
             ? $"{label}, {string.Join(", ", node.VideoEncodings.Select(encoding => encoding.Encoder))}"
             : node.ProcessingOutcomes.Count == 0 && node.ActiveSessionCount > 0 && !node.IsLogicalStage &&
                 node.Lane is StreamingFlowLane.PhysicalProcessing or StreamingFlowLane.VirtualProcessing or StreamingFlowLane.Multiplexer
-                ? $"{label}, {Text["Streaming_EncoderUnknown"]}"
+                ? $"{label}, {Labels["Streaming_EncoderUnknown"]}"
                 : label;
     }
 
@@ -442,24 +443,24 @@
 
     private string GetLaneTitle(StreamingFlowLane lane) => lane switch
     {
-        StreamingFlowLane.PhysicalSource => Text["Streaming_LanePhysicalSources"],
-        StreamingFlowLane.PhysicalProcessing => Text["Streaming_LaneSourceProcessingMultiplexer"],
-        StreamingFlowLane.Multiplexer => Text["Streaming_LaneMultiplexer"],
-        StreamingFlowLane.VirtualOutput => Text["Streaming_LaneVirtualOutputs"],
-        StreamingFlowLane.VirtualProcessing => Text["Streaming_LaneOutputProcessingMultiplexer"],
-        StreamingFlowLane.Consumer => Text["Streaming_LaneConsumers"],
+        StreamingFlowLane.PhysicalSource => Labels["Streaming_LanePhysicalSources"],
+        StreamingFlowLane.PhysicalProcessing => Labels["Streaming_LaneSourceProcessingMultiplexer"],
+        StreamingFlowLane.Multiplexer => Labels["Streaming_LaneMultiplexer"],
+        StreamingFlowLane.VirtualOutput => Labels["Streaming_LaneVirtualOutputs"],
+        StreamingFlowLane.VirtualProcessing => Labels["Streaming_LaneOutputProcessingMultiplexer"],
+        StreamingFlowLane.Consumer => Labels["Streaming_LaneConsumers"],
         _ => lane.ToString()
     };
 
     private string FormatState(StreamingFlowState state) => state switch
     {
-        StreamingFlowState.Disabled => Text["Streaming_StateDisabled"],
-        StreamingFlowState.Idle => Text["Streaming_StateIdle"],
-        StreamingFlowState.Active => Text["Streaming_StateActive"],
-        StreamingFlowState.Transcoding => Text["Streaming_StateTranscoding"],
-        StreamingFlowState.Shared => Text["Streaming_StateShared"],
-        StreamingFlowState.Warm => Text["Streaming_StateWarm"],
-        StreamingFlowState.Unavailable => Text["Streaming_Unavailable"],
+        StreamingFlowState.Disabled => Labels["Streaming_StateDisabled"],
+        StreamingFlowState.Idle => Labels["Streaming_StateIdle"],
+        StreamingFlowState.Active => Labels["Streaming_StateActive"],
+        StreamingFlowState.Transcoding => Labels["Streaming_StateTranscoding"],
+        StreamingFlowState.Shared => Labels["Streaming_StateShared"],
+        StreamingFlowState.Warm => Labels["Streaming_StateWarm"],
+        StreamingFlowState.Unavailable => Labels["Streaming_Unavailable"],
         _ => state.ToString()
     };
 

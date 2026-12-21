@@ -1,3 +1,4 @@
+﻿@inherits CachedUiTextComponent
 <div id="@Id" class="card mb-4 @(IsAutoFetch ? "border-info" : null)">
     <div class="card-header @(IsAutoFetch ? "bg-info text-white" : null)">
         <h5 class="mb-0">
@@ -6,10 +7,10 @@
     </div>
     <div class="card-body">
         <div class="row mb-2">
-            <div class="col-md-3"><strong>@Text["Common_Status"]:</strong> <span class="badge @GetStatusBadgeClass(Progress.Status)">@GetStatusLabel(Progress.Status)</span></div>
-            <div class="col-md-3"><strong>@Text["Dashboard_FetchNumber"]:</strong> @Progress.FetchCount</div>
-            <div class="col-md-3"><strong>@Text["Dashboard_ProgramsLabel"]:</strong> @Progress.TotalProgramsFetched.ToString("N0")</div>
-            <div class="col-md-3"><strong>@Text["Dashboard_ChannelsLabel"]:</strong> @Progress.TotalChannelsFetched</div>
+            <div class="col-md-3"><strong>@Labels["Common_Status"]:</strong> <span class="badge @GetStatusBadgeClass(Progress.Status)">@GetStatusLabel(Progress.Status)</span></div>
+            <div class="col-md-3"><strong>@Labels["Dashboard_FetchNumber"]:</strong> @Progress.FetchCount</div>
+            <div class="col-md-3"><strong>@Labels["Dashboard_ProgramsLabel"]:</strong> @Progress.TotalProgramsFetched.ToString("N0")</div>
+            <div class="col-md-3"><strong>@Labels["Dashboard_ChannelsLabel"]:</strong> @Progress.TotalChannelsFetched</div>
         </div>
         <div class="progress mb-2" style="height: 25px;">
             <div class="progress-bar progress-bar-striped progress-bar-animated @(IsAutoFetch ? "bg-info" : null)"
@@ -52,5 +53,5 @@
         _ => "bg-secondary"
     };
 
-    private string GetStatusLabel(FetchStatus status) => Text[$"Dashboard_FetchStatus{status}"];
+    private string GetStatusLabel(FetchStatus status) => Labels[$"Dashboard_FetchStatus{status}"];
 }

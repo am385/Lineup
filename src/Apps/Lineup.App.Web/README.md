@@ -317,6 +317,7 @@ Lineup uses the standard .NET `Logging:LogLevel` configuration for its startup d
 Logging overrides take effect when saved; no restart is required. The **Logs** minimum level only filters retained events and does not change capture. If the selected level is not currently captured by any category, the viewer explains this without hiding previously captured events or events at higher levels.
 
 The **Minimum Level** and **Events** selections are saved in the current browser and restored when you revisit **Logs**.
+While automatic refresh is enabled, the viewer checks every two seconds. Blazor renderer Debug and Trace events and changes to an existing rolling file's size or timestamp do not trigger a redraw on their own. They remain visible after a manual refresh or a redraw triggered by other matching events, capture settings, or a change in which rolling files are listed.
 
 Periodic FFmpeg transform progress (frame count, output time, and processing speed) is logged at **Trace**. To see it, enable Trace for the source category and select **Trace** as the Logs page minimum level.
 
@@ -351,6 +352,8 @@ docker compose up -d
 
 ## Localization conventions
 
+- Sidebar navigation links let long translated labels wrap without shrinking the icons or clipping the link text.
+- Timer-driven Logs, Dashboard, and Watch components cache resource lookups for their current UI culture. Format arguments still use the current formatting culture, and initial lookups, including missing translations, still use the normal framework localizer and logging configuration.
 - The Web UI's `Dashboard_RemainingDurationFormat` and `Dashboard_ChannelGapDurationFormat` resources are executable .NET `TimeSpan` formats, not ordinary translated text. Preserve `d`, `h`, and `m` numeric tokens and quote literal units, for example `h' hrs 'm' min'`. `UiLocalizationTests` exercises both formats with zero, hourly, and multi-day durations in every supported culture.
 
 ## Related documentation

@@ -65,7 +65,9 @@ public partial class Watch : IAsyncDisposable
     private CmafStartResponse? _session;
     private DotNetObjectReference<Watch>? _dotNetReference;
     private IDisposable? _locationChangingRegistration;
-    private Timer? _streamInfoTimer;
+    private ITimer? _streamInfoTimer;
+    private PhysicalReceiverStatus? _observedReceiver;
+    private long _programsObservedAt;
     private string? _selectedChannelNumber;
     private string? _errorMessage;
     private string? _lastRouteChannelNumber;
@@ -386,7 +388,7 @@ public partial class Watch : IAsyncDisposable
                 .OrderBy(channel => GetChannelSortValue(channel.GuideNumber))
                 .ThenBy(channel => channel.GuideNumber, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            var now = DateTime.UtcNow;
+            var now = Clock.GetUtcNow();
             _programs = (await GuideReader.GetProgramsAsync(now, now.AddHours(1))).ToList();
         }
         finally
@@ -924,9 +926,13 @@ public partial class Watch : IAsyncDisposable
     private void StartStreamInfoRefresh()
     {
         _streamInfoTimer?.Dispose();
+        _programsObservedAt = Clock.GetUtcNow().ToUnixTimeSeconds();
         RefreshStreamInfo();
-        _streamInfoTimer = new Timer(_ => _ = InvokeAsync(RefreshStreamInfoAsync), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        var interval = TimeSpan.FromSeconds(1);
+        _streamInfoTimer = Clock.CreateTimer(OnStreamInfoTimer, null, interval, interval);
     }
+
+    private void OnStreamInfoTimer(object? state) => _ = InvokeAsync(RefreshStreamInfoAsync);
 
     private async Task RefreshStreamInfoAsync()
     {
@@ -935,18 +941,28 @@ public partial class Watch : IAsyncDisposable
             return;
         }
 
-        RefreshStreamInfo();
-        StateHasChanged();
-        await CheckPlaybackAsync();
-        if (_isPlaying && DateTime.UtcNow - _lastTunerRefreshRequestUtc >= TimeSpan.FromSeconds(5))
+        var now = Clock.GetUtcNow();
+        var streamChanged = RefreshStreamInfo();
+        var programsChanged = RefreshCurrentPrograms(now.ToUnixTimeSeconds());
+        if (streamChanged || programsChanged)
         {
-            _lastTunerRefreshRequestUtc = DateTime.UtcNow;
+            StateHasChanged();
+        }
+        await CheckPlaybackAsync();
+        if (_isPlaying && now.UtcDateTime - _lastTunerRefreshRequestUtc >= TimeSpan.FromSeconds(5))
+        {
+            _lastTunerRefreshRequestUtc = now.UtcDateTime;
             await DeviceStatuses.RefreshAsync(SettingsService.Settings.Streaming);
         }
     }
 
-    private void RefreshStreamInfo()
+    private bool RefreshStreamInfo()
     {
+        var previousStream = _activeStream;
+        var previousReceiver = _observedReceiver;
+        var previousSourceEncoding = _sourceVideoEncoding;
+        var previousOutputEncoding = _outputVideoEncoding;
+        var previousSubtitlePresentation = _subtitlePresentation;
         _activeStream = ActiveStreamRegistry.GetActiveStreams()
             .Where(MatchesActiveStream)
             .OrderByDescending(stream => stream.StartedAtUtc)
@@ -954,6 +970,7 @@ public partial class Watch : IAsyncDisposable
         var path = _activeStream is null ? null : StreamingFlow.GetSnapshot().ActivePaths.SingleOrDefault(path => path.SessionId == _activeStream.SessionId);
         _sourceVideoEncoding = path?.Stages.Single(stage => stage.Kind == StreamingFlowStageKind.SourceProcessing).VideoEncoding;
         _outputVideoEncoding = path?.Stages.Single(stage => stage.Kind == StreamingFlowStageKind.OutputProcessing).VideoEncoding;
+        _observedReceiver = SelectedReceiver;
         var selectedAudio = _activeStream?.Tracks.FirstOrDefault(track => track.Type == MediaTrackType.Audio && track.IsSelected);
         _audioTrack ??= selectedAudio?.SourceIndex;
         if (_subtitleTrack.HasValue && !_subtitlePresentation.HasValue)
@@ -965,6 +982,41 @@ public partial class Watch : IAsyncDisposable
                 .FirstOrDefault(track => track.Type == MediaTrackType.Subtitle && track.SourceIndex == _subtitleTrack)
                 ?.IsEmbeddedClosedCaptions == true;
         }
+
+        return previousReceiver != _observedReceiver || previousSourceEncoding != _sourceVideoEncoding || previousOutputEncoding != _outputVideoEncoding ||
+            previousSubtitlePresentation != _subtitlePresentation || !HasSameStreamInfo(previousStream, _activeStream);
+    }
+
+    private static bool HasSameStreamInfo(ActiveStreamSnapshot? previous, ActiveStreamSnapshot? current)
+    {
+        // The registry copies its snapshot collections; compare the values the stream information displays.
+        return ReferenceEquals(previous, current) ||
+            previous is not null && current is not null &&
+            previous.SessionId == current.SessionId && previous.SourceBitRate == current.SourceBitRate &&
+            previous.Tracks.SequenceEqual(current.Tracks) &&
+            previous.PhysicalInput?.MeasuredRate?.BitsPerSecond == current.PhysicalInput?.MeasuredRate?.BitsPerSecond &&
+            previous.PhysicalInput?.MeasuredRate?.PacketsPerSecond == current.PhysicalInput?.MeasuredRate?.PacketsPerSecond &&
+            HasSameMediaInfo(previous.PhysicalOutput, current.PhysicalOutput) && HasSameMediaInfo(previous.VirtualOutput, current.VirtualOutput);
+    }
+
+    private static bool HasSameMediaInfo(ActiveStreamMediaSnapshot? previous, ActiveStreamMediaSnapshot? current) =>
+        ReferenceEquals(previous, current) ||
+        previous is not null && current is not null &&
+        previous.BitRate == current.BitRate && previous.MeasuredRate?.BitsPerSecond == current.MeasuredRate?.BitsPerSecond &&
+        previous.Tracks.SequenceEqual(current.Tracks);
+
+    private bool RefreshCurrentPrograms(long now)
+    {
+        var first = Math.Min(_programsObservedAt, now);
+        var last = Math.Max(_programsObservedAt, now);
+        _programsObservedAt = now;
+        if (first == last || !_programs.Any(program => program.StartTime > first && program.StartTime <= last || program.EndTime > first && program.EndTime <= last))
+        {
+            return false;
+        }
+
+        _currentProgram = GetCurrentProgram(_selectedChannelNumber, now);
+        return true;
     }
 
     private bool MatchesActiveStream(ActiveStreamSnapshot stream) =>
@@ -1060,21 +1112,22 @@ public partial class Watch : IAsyncDisposable
         }
     }
 
-    private GuideCacheProgram? GetCurrentProgram(string? guideNumber)
+    private GuideCacheProgram? GetCurrentProgram(string? guideNumber) => GetCurrentProgram(guideNumber, Clock.GetUtcNow().ToUnixTimeSeconds());
+
+    private GuideCacheProgram? GetCurrentProgram(string? guideNumber, long now)
     {
         if (string.IsNullOrWhiteSpace(guideNumber))
         {
             return null;
         }
 
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         return _programs.FirstOrDefault(program => program.GuideNumber == guideNumber && program.StartTime <= now && program.EndTime > now);
     }
 
     private string FormatReceiverRate(PhysicalReceiverStatus tuner)
     {
         var measured = _activeStream?.PhysicalInput?.MeasuredRate;
-        var rate = StreamBitRateFormatting.Format(Text, tuner.BitsPerSecond, measured?.BitsPerSecond);
+        var rate = StreamBitRateFormatting.Format(Labels, tuner.BitsPerSecond, measured?.BitsPerSecond);
         var packets = measured?.PacketsPerSecond ?? tuner.PacketsPerSecond;
         return packets.HasValue ? $"{rate} · {packets.Value} pps" : rate;
     }
@@ -1082,7 +1135,7 @@ public partial class Watch : IAsyncDisposable
     private string FormatSourceTrack(ActiveStreamTrack track)
     {
         var observed = _activeStream?.PhysicalOutput?.Tracks.FirstOrDefault(source => source.Index == track.SourceIndex);
-        var rate = StreamBitRateFormatting.Format(Text, track.SourceBitRate, observed?.MeasuredBitRate, observed?.BitRateIsTarget ?? false);
+        var rate = StreamBitRateFormatting.Format(Labels, track.SourceBitRate, observed?.MeasuredBitRate, observed?.BitRateIsTarget ?? false);
         var details = track.Type == MediaTrackType.Video && track.SourceWidth.HasValue && track.SourceHeight.HasValue
             ? $"{track.SourceWidth}x{track.SourceHeight}"
             : track.Type == MediaTrackType.Audio && track.SourceChannels.HasValue
@@ -1098,18 +1151,18 @@ public partial class Watch : IAsyncDisposable
     {
         if (string.Equals(track.OutputCodec, "not-mapped", StringComparison.OrdinalIgnoreCase))
         {
-            return Text["Watch_TrackNotIncluded"];
+            return Labels["Watch_TrackNotIncluded"];
         }
         if (IsWebVttSidecar(track))
         {
-            return Text["Watch_WebVttSidecar"];
+            return Labels["Watch_WebVttSidecar"];
         }
 
         var codec = track.OutputCodec == "copy" ? $"{track.SourceCodec} (copy)" : track.OutputCodec;
         var details = track.Type == MediaTrackType.Audio && track.OutputChannels.HasValue ? $"{track.OutputChannels} ch" : null;
         var observed = _activeStream?.VirtualOutput?.Tracks.FirstOrDefault(output => output.Index == track.SourceIndex &&
             (track.OutputBitRateStreamId is { } id ? output.BitRateStreamId == id : output.RenditionTitle == track.OutputTitle));
-        var rate = StreamBitRateFormatting.Format(Text, track.OutputBitRate, observed?.MeasuredBitRate, observed?.BitRateIsTarget ?? track.OutputCodec != "copy");
+        var rate = StreamBitRateFormatting.Format(Labels, track.OutputBitRate, observed?.MeasuredBitRate, observed?.BitRateIsTarget ?? track.OutputCodec != "copy");
         return string.Join(
             " · ",
             new[] { track.OutputTitle, codec, details, rate }
