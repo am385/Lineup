@@ -99,7 +99,10 @@ Represents a channel from `lineup.json`:
 - `Favorite` - Favorite channel flag
 - `SignalStrength` - Reception strength (0-100)
 - `SignalQuality` - Reception quality (0-100)
-- `URL` - Streaming URL
+- `URL` - Streaming URL, when provided by the device
+
+Some firmware omits the streaming URL for individual entries. Lineup keeps those entries and their protection metadata
+without attempting to tune them. Other channels continue to refresh and tune normally.
 
 ## Requirements
 
