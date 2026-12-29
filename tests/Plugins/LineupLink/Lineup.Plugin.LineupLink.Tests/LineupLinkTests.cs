@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -73,6 +74,7 @@ public sealed class LineupLinkTests
     public async Task PhysicalProbe_Manifest_ReturnsIdentityAndSuggestedName()
     {
         // Arrange
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         var virtualDeviceId = Guid.NewGuid();
         var instanceId = Guid.NewGuid();
         using var listener = LoopbackHttpListener.Start(out var port);

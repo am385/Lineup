@@ -30,8 +30,8 @@ public sealed class JsonGuideOutputDriver : IGuideOutputDriver, IAdapterSettings
     /// <summary>Gets the publisher kind.</summary>
     public string PublisherKind => AdapterKind;
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = AdapterKind,
         Fields =
@@ -39,8 +39,8 @@ public sealed class JsonGuideOutputDriver : IGuideOutputDriver, IAdapterSettings
             new AdapterSettingDescriptor
             {
                 Key = "outputDirectoryPath",
-                Label = "Output directory",
-                Description = "Directory where Lineup publishes this JSON guide using its output key.",
+                Label = PluginText.Get("OutputDirectory"),
+                Description = PluginText.Get("OutputDirectoryHelp"),
                 Kind = AdapterSettingKind.DirectoryPath,
                 IsRequired = true,
                 CanClear = false

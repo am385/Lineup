@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -58,6 +59,7 @@ public sealed class ProtectTests
     public async Task Probe_ReadsConsoleName_AndFallsBackWhenUnset(string? name, string expectedName)
     {
         // Arrange
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         using var directory = new TestDirectory();
         var paths = new List<string>();
         var driver = new UniFiProtectDriver(new ProtectChannelNumbers(directory.Path), new NetworkStreamAcquisition(new RejectMedia()), configuration =>

@@ -1368,6 +1368,77 @@ public sealed class VirtualOutputSupervisorTests
         Assert.Contains("exceeded its restart budget", snapshot.LastFailure, StringComparison.Ordinal);
     }
 
+    /// <summary>Verifies idle liveness intervals elapse without throwing cancellation exceptions on every iteration.</summary>
+    [Fact]
+    public async Task ExecuteAsync_IdleLivenessIntervals_DoNotThrowCancellation()
+    {
+        // Arrange
+        var time = new ManualTimeProvider();
+        var settings = Substitute.For<ILineupSettingsService>();
+        settings.Settings.Returns(new LineupSettings());
+        var polls = 0;
+        var status = Substitute.For<IVirtualOutputRuntimeStatus>();
+        status.GetSnapshots().Returns(_ =>
+        {
+            Interlocked.Increment(ref polls);
+            return Array.Empty<VirtualOutputRuntimeSnapshot>();
+        });
+        using var authority = new VirtualOutputSessionAuthority();
+        var supervisor = new VirtualOutputSupervisor(
+            settings,
+            new VirtualOutputRuntimeOptions
+            {
+                WorkerPackageRoot = "unused",
+                IpcEndpoint = new VirtualOutputIpcEndpoint
+                {
+                    Transport = VirtualOutputIpcTransport.NamedPipe,
+                    Address = "lineup-idle-test"
+                }
+            },
+            Substitute.For<IVirtualOutputWorkerCatalog>(),
+            Substitute.For<IVirtualOutputWorkerLauncher>(),
+            Substitute.For<IVirtualOutputCertificateResolver>(),
+            authority,
+            status,
+            new VirtualOutputExternalEnrollmentStore(),
+            NullLogger<VirtualOutputSupervisor>.Instance,
+            time);
+        var supervisorFlow = new AsyncLocal<bool>();
+        var cancellations = 0;
+        void OnFirstChance(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs args)
+        {
+            if (supervisorFlow.Value && args.Exception is OperationCanceledException)
+            {
+                Interlocked.Increment(ref cancellations);
+            }
+        }
+
+        AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+        try
+        {
+            supervisorFlow.Value = true;
+            await supervisor.StartAsync(TestContext.Current.CancellationToken);
+            supervisorFlow.Value = false;
+            await WaitUntilAsync(() => Volatile.Read(ref polls) > 0, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            // Act
+            for (var interval = 0; interval < 3; interval++)
+            {
+                var before = Volatile.Read(ref polls);
+                time.Advance(TimeSpan.FromSeconds(1));
+                await WaitUntilAsync(() => Volatile.Read(ref polls) > before, TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            }
+
+            // Assert
+            Assert.Equal(0, Volatile.Read(ref cancellations));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+            await supervisor.StopAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
     private sealed class OwnershipFixture : IAsyncDisposable
     {
         private readonly VirtualOutputSupervisor _supervisor;

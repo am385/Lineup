@@ -1,4 +1,5 @@
 @using System.Text.Json
+@using Lineup.Core.Common.Configuration
 @using Lineup.Plugin.GuideOutputs.Xmltv.Plugin
 @using Lineup.Plugin.M3U
 @inject NavigationManager Navigation
@@ -13,14 +14,14 @@
 @if (!Device.UseDedicatedListener)
 {
     <div class="col-md-6">
-        <label class="form-label" for="@FieldId("advertisedBaseUrl")">@Text["Settings_AdvertisedBaseUrlLabel"]</label>
+        <label class="form-label" for="@FieldId("advertisedBaseUrl")">@Field.Label("advertisedBaseUrl")</label>
         <input id="@FieldId("advertisedBaseUrl")" class="form-control m3u-output-advertised-url" placeholder="https://lineup.example:8443/"
                value="@Configuration.AdvertisedBaseUrl" aria-describedby="@FieldId("advertisedBaseUrlHelp")" @onchange="UpdateAdvertisedBaseUrlAsync" />
-        <div id="@FieldId("advertisedBaseUrlHelp")" class="form-text">@Text["Settings_M3uOutputAdvertisedBaseUrlHelp"]</div>
+        <div id="@FieldId("advertisedBaseUrlHelp")" class="form-text">@Field.Help("advertisedBaseUrl")</div>
     </div>
 }
 <div class="col-md-6">
-    <label class="form-label" for="@FieldId("guideUrl")">@Text["Settings_M3uOutputGuideUrl"]</label>
+    <label class="form-label" for="@FieldId("guideUrl")">@Field.Label("guideUrl")</label>
     <input id="@FieldId("guideUrl")" class="form-control m3u-output-guide-url" type="url" value="@Configuration.GuideUrl"
            aria-describedby="@FieldId("guideUrlHelp")" @onchange="UpdateGuideUrlAsync" />
     @if (GuideOutputEndpoints.Count != 0)
@@ -34,7 +35,7 @@
             }
         </select>
     }
-    <div id="@FieldId("guideUrlHelp")" class="form-text">@Text["Settings_M3uOutputGuideUrlHelp"]</div>
+    <div id="@FieldId("guideUrlHelp")" class="form-text">@Field.Help("guideUrl")</div>
 </div>
 
 @code {
@@ -49,6 +50,12 @@
     /// <summary>Gets or sets the notification raised after an edit.</summary>
     [Parameter]
     public EventCallback Changed { get; set; }
+
+    /// <summary>Gets or sets the plugin-localized settings descriptor that supplies field labels and help.</summary>
+    [Parameter]
+    public AdapterSettingsDescriptor? SettingsDescriptor { get; set; }
+
+    private AdapterSettingText Field => new(SettingsDescriptor);
 
     private M3uOutputConfiguration? StoredConfiguration => AdapterConfigurationReader.TryRead(Device.AdapterConfiguration, M3uOutputConfiguration.Read);
 

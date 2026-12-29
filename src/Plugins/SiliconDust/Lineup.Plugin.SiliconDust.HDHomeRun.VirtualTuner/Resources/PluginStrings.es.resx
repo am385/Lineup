@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AdvertisedBaseUrl" xml:space="preserve"><value>URL base anunciada</value></data>
+  <data name="AdvertisedBaseUrlHelp" xml:space="preserve"><value>URL del host de administración accesible externamente que se utiliza en las respuestas de descubrimiento y de lista de canales.</value></data>
+  <data name="DeviceId" xml:space="preserve"><value>ID del dispositivo</value></data>
+  <data name="DeviceIdHelp" xml:space="preserve"><value>DeviceID de HDHomeRun de ocho caracteres con suma de comprobación válida.</value></data>
+  <data name="DeviceUrl" xml:space="preserve"><value>URL del dispositivo</value></data>
+  <data name="DeviceUrlHelp" xml:space="preserve"><value>Agréguelo como sintonizador de red en Plex, Jellyfin o Emby</value></data>
+  <data name="Discovery" xml:space="preserve"><value>Detección</value></data>
+  <data name="LineupJson" xml:space="preserve"><value>Lista de canales JSON</value></data>
+  <data name="LineupM3u" xml:space="preserve"><value>Lista de canales M3U</value></data>
+  <data name="NetworkAdvertisement" xml:space="preserve"><value>Anunciar en la red local</value></data>
+  <data name="NetworkAdvertisementHelp" xml:space="preserve"><value>Publica este dispositivo a través del descubrimiento SiliconDust UDP y SSDP cuando el descubrimiento del sintonizador virtual está habilitado.</value></data>
+  <data name="TunerCountCap" xml:space="preserve"><value>Límite de recuento de sintonizadores</value></data>
+  <data name="TunerCountCapHelp" xml:space="preserve"><value>Sintonizadores máximos anunciados a los consumidores. Déjelo vacío para derivar capacidad de los dispositivos físicos suscritos.</value></data>
+</root>

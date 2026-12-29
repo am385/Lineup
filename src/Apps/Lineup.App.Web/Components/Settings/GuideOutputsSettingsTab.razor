@@ -131,9 +131,8 @@
                         {
                             var field = setting.Descriptor;
                             var fieldId = $"guideOutputSetting-{outputIndex}-{field.Key}";
-                            var isUnavailableProgramsSetting = Settings.IsXmltvGuideOutput(output) && field.Key == "includeUnavailablePrograms";
-                            var label = isUnavailableProgramsSetting ? Text["Settings_GuideOutputIncludeUnavailableProgramsLabel"].Value : field.Label;
-                            var description = isUnavailableProgramsSetting ? Text["Settings_GuideOutputIncludeUnavailableProgramsHelp"].Value : field.Description;
+                            var label = field.Label;
+                            var description = field.Description;
                             <div class="mb-3 guide-output-adapter-setting" data-setting-key="@field.Key">
                                 @if (field.Kind == AdapterSettingKind.Boolean)
                                 {

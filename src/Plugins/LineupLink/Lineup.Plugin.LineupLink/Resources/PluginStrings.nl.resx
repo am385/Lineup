@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="LineupLinkApi" xml:space="preserve"><value>Lineup Link-API</value></data>
+  <data name="LineupLinkApiHelp" xml:space="preserve"><value>Vereist een toegangsverlening; clients maken verbinding met een verbindingsbundel</value></data>
+  <data name="PhysicalAccessToken" xml:space="preserve"><value>Toegangstoken</value></data>
+  <data name="PhysicalAccessTokenHelp" xml:space="preserve"><value>****** uitgegeven door het externe virtuele apparaat. Behandel dit als een wachtwoord.</value></data>
+  <data name="PhysicalBaseUrl" xml:space="preserve"><value>URL van externe Lineup</value></data>
+  <data name="PhysicalBaseUrlHelp" xml:space="preserve"><value>Basis-URL die wordt gebruikt om apparaatmetadata, kanalen, tunerstatus en streams bij de externe Lineup-host op te vragen.</value></data>
+  <data name="PhysicalCertificateSha256" xml:space="preserve"><value>SHA-256-vingerafdruk van certificaat (optioneel)</value></data>
+  <data name="PhysicalCertificateSha256Help" xml:space="preserve"><value>Normaal certificaatvertrouwen van het besturingssysteem is altijd vereist; vastzetten voegt een exacte controle van de vingerafdruk toe.</value></data>
+  <data name="PhysicalTransportSecurity" xml:space="preserve"><value>Transportbeveiliging</value></data>
+  <data name="PhysicalTransportSecurityHelp" xml:space="preserve"><value>HTTPS versleutelt aanmeldgegevens en streamverkeer. HTTP mag alleen op een vertrouwd privénetwerk worden gebruikt.</value></data>
+  <data name="PhysicalVirtualDeviceId" xml:space="preserve"><value>ID van extern virtueel apparaat</value></data>
+  <data name="PhysicalVirtualDeviceIdHelp" xml:space="preserve"><value>Stabiele ID van de virtuele Lineup Link-uitvoer die door de externe host is geëxporteerd.</value></data>
+  <data name="Probe_GuideAvailable" xml:space="preserve"><value>Gids beschikbaar</value></data>
+  <data name="Probe_InstanceId" xml:space="preserve"><value>Lineup-instantie-ID</value></data>
+  <data name="Probe_No" xml:space="preserve"><value>Nee</value></data>
+  <data name="Probe_ProtocolVersion" xml:space="preserve"><value>Protocolversie</value></data>
+  <data name="Probe_RemoteOutput" xml:space="preserve"><value>Externe uitvoer</value></data>
+  <data name="Probe_Tuners" xml:space="preserve"><value>Tuners</value></data>
+  <data name="Probe_Unlimited" xml:space="preserve"><value>Onbeperkt</value></data>
+  <data name="Probe_VirtualDeviceId" xml:space="preserve"><value>ID van virtueel apparaat</value></data>
+  <data name="Probe_Yes" xml:space="preserve"><value>Ja</value></data>
+  <data name="VirtualCertificateSha256" xml:space="preserve"><value>Vastgezet certificaat voor verbindingsbundel (optioneel)</value></data>
+  <data name="VirtualCertificateSha256Help" xml:space="preserve"><value>Exacte SHA-256-certificaatvingerafdruk die in geëxporteerde bundels wordt opgenomen. Dit staat los van de certificaatverwijzing die door een toegewezen HTTPS-listener wordt gebruikt.</value></data>
+  <data name="VirtualExposeUpstreamStatus" xml:space="preserve"><value>Upstreamtunerstatus beschikbaar stellen</value></data>
+  <data name="VirtualExposeUpstreamStatusHelp" xml:space="preserve"><value>Standaard uit. Deel activiteit en signaal van alle geabonneerde upstreamtuners met gekoppelde clients. Het signaal van hun eigen actieve streams blijft altijd beschikbaar.</value></data>
+  <data name="VirtualInstanceId" xml:space="preserve"><value>Instantie-ID</value></data>
+  <data name="VirtualPublicBaseUrl" xml:space="preserve"><value>Openbare Lineup-URL (optioneel)</value></data>
+  <data name="VirtualPublicBaseUrlHelp" xml:space="preserve"><value>Extern bereikbare URL van de beheerhost die in geëxporteerde verbindingsbundels wordt geschreven. Bundels gebruiken een null-adres wanneer dit leeg blijft.</value></data>
+  <data name="VirtualRequireEncryption" xml:space="preserve"><value>HTTPS vereisen</value></data>
+  <data name="VirtualRequireEncryptionHelp" xml:space="preserve"><value>Weigert niet-versleutelde Lineup Link-aanvragen en publiceert een HTTPS-eindpunt in geëxporteerde bundels.</value></data>
+</root>

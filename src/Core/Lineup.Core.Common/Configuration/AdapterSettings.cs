@@ -72,7 +72,7 @@ public sealed record AdapterSettingChoice
     /// <summary>Gets the serialized value submitted to the plugin.</summary>
     public required string Value { get; init; }
 
-    /// <summary>Gets the user-facing choice label.</summary>
+    /// <summary>Gets the user-facing choice label, localized by the plugin. Do not use it as an identifier.</summary>
     public required string Label { get; init; }
 }
 
@@ -95,10 +95,10 @@ public sealed record AdapterSettingDescriptor
     /// <summary>Gets the stable field key.</summary>
     public required string Key { get; init; }
 
-    /// <summary>Gets the user-facing label.</summary>
+    /// <summary>Gets the user-facing label, localized by the plugin. Do not use it as an identifier.</summary>
     public required string Label { get; init; }
 
-    /// <summary>Gets optional explanatory text.</summary>
+    /// <summary>Gets optional explanatory text, localized by the plugin.</summary>
     public string? Description { get; init; }
 
     /// <summary>Gets the frontend-neutral editor kind.</summary>

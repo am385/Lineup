@@ -31,9 +31,6 @@ public sealed record VirtualOutputCapabilities
 
     /// <summary>Gets whether the adapter requires a separately supervised shared discovery broker.</summary>
     public bool RequiresSharedDiscoveryBroker { get; init; }
-
-    /// <summary>Gets protocol-relative paths used for safe setup previews.</summary>
-    public IReadOnlyList<string> ProtocolPaths { get; init; } = [];
 }
 
 /// <summary>Controls client-certificate requirements for one output security policy.</summary>

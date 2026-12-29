@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="LineupLinkApi" xml:space="preserve"><value>Lineup Link API</value></data>
+  <data name="LineupLinkApiHelp" xml:space="preserve"><value>アクセス許可が必要です。クライアントは接続バンドルで接続します</value></data>
+  <data name="PhysicalAccessToken" xml:space="preserve"><value>アクセストークン</value></data>
+  <data name="PhysicalAccessTokenHelp" xml:space="preserve"><value>****** リモート仮想デバイスによって発行されます。パスワードとして取り扱ってください。</value></data>
+  <data name="PhysicalBaseUrl" xml:space="preserve"><value>リモート Lineup URL</value></data>
+  <data name="PhysicalBaseUrlHelp" xml:space="preserve"><value>リモート Lineup ホストからデバイスメタデータ、チャンネル、チューナー状態、ストリームを要求するためのベース URL です。</value></data>
+  <data name="PhysicalCertificateSha256" xml:space="preserve"><value>証明書の SHA-256 フィンガープリント（省略可）</value></data>
+  <data name="PhysicalCertificateSha256Help" xml:space="preserve"><value>通常のオペレーティングシステムによる証明書の信頼は常に必要です。ピン留めでは、さらにフィンガープリントの完全一致を確認します。</value></data>
+  <data name="PhysicalTransportSecurity" xml:space="preserve"><value>転送セキュリティ</value></data>
+  <data name="PhysicalTransportSecurityHelp" xml:space="preserve"><value>HTTPS は資格情報とストリームトラフィックを暗号化します。HTTP は信頼できるプライベートネットワークでのみ使用してください。</value></data>
+  <data name="PhysicalVirtualDeviceId" xml:space="preserve"><value>リモート仮想デバイス ID</value></data>
+  <data name="PhysicalVirtualDeviceIdHelp" xml:space="preserve"><value>リモートホストがエクスポートした仮想 Lineup Link 出力の安定 ID です。</value></data>
+  <data name="Probe_GuideAvailable" xml:space="preserve"><value>ガイドあり</value></data>
+  <data name="Probe_InstanceId" xml:space="preserve"><value>Lineup インスタンス ID</value></data>
+  <data name="Probe_No" xml:space="preserve"><value>いいえ</value></data>
+  <data name="Probe_ProtocolVersion" xml:space="preserve"><value>プロトコル バージョン</value></data>
+  <data name="Probe_RemoteOutput" xml:space="preserve"><value>リモート出力</value></data>
+  <data name="Probe_Tuners" xml:space="preserve"><value>チューナー</value></data>
+  <data name="Probe_Unlimited" xml:space="preserve"><value>無制限</value></data>
+  <data name="Probe_VirtualDeviceId" xml:space="preserve"><value>仮想デバイス ID</value></data>
+  <data name="Probe_Yes" xml:space="preserve"><value>はい</value></data>
+  <data name="VirtualCertificateSha256" xml:space="preserve"><value>接続バンドルの証明書ピン（省略可）</value></data>
+  <data name="VirtualCertificateSha256Help" xml:space="preserve"><value>エクスポートするバンドルに含める、完全一致の SHA-256 証明書フィンガープリントです。HTTPS 専用リスナーで使用する証明書参照とは別の設定です。</value></data>
+  <data name="VirtualExposeUpstreamStatus" xml:space="preserve"><value>上流チューナーの状態を公開</value></data>
+  <data name="VirtualExposeUpstreamStatusHelp" xml:space="preserve"><value>既定ではオフです。登録されたすべての上流チューナーの動作と信号を接続クライアントに共有します。クライアント自身のアクティブなストリームの信号は常に利用できます。</value></data>
+  <data name="VirtualInstanceId" xml:space="preserve"><value>インスタンス ID</value></data>
+  <data name="VirtualPublicBaseUrl" xml:space="preserve"><value>公開 Lineup URL（省略可）</value></data>
+  <data name="VirtualPublicBaseUrlHelp" xml:space="preserve"><value>エクスポートする接続バンドルに書き込む、外部から到達可能な管理ホスト URL です。空の場合、バンドルでは null アドレスを使用します。</value></data>
+  <data name="VirtualRequireEncryption" xml:space="preserve"><value>HTTPS を必須にする</value></data>
+  <data name="VirtualRequireEncryptionHelp" xml:space="preserve"><value>暗号化されていない Lineup Link リクエストを拒否し、エクスポートするバンドルで HTTPS エンドポイントを公開します。</value></data>
+</root>

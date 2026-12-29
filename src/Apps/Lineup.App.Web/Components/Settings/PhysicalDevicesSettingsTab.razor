@@ -122,6 +122,8 @@
                     if (index >= 0)
                     {
                         var device = Host.Topology.PhysicalDevices[index];
+                        var settingsDescriptor = Host.GetSettingsDescriptor(device);
+                        var adapterText = new AdapterSettingText(settingsDescriptor);
                         <div class="physical-device d-grid gap-4" data-device-id="@device.Id" data-device-kind="@device.Kind">
                             <section class="card physical-device-settings">
                                 <div class="card-header d-flex justify-content-between align-items-center">
@@ -153,54 +155,56 @@
                                             @if (device.IsHdHomeRun)
                                             {
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"physicalAddress-{index}")">@Text["Settings_AddressLabel"]</label>
+                                                    <label class="form-label" for="@($"physicalAddress-{index}")">@adapterText.Label("address")</label>
                                                     <input id="@($"physicalAddress-{index}")" class="form-control physical-address" @bind="device.Address" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)" />
-                                                    <div class="form-text">@Text["Settings_PhysicalAddressHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("address")</div>
                                                 </div>
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"physicalTranscodeProfile-{index}")">@Text["Settings_ExtendProfile"]</label>
+                                                    <label class="form-label" for="@($"physicalTranscodeProfile-{index}")">@adapterText.Label("transcodeProfile")</label>
                                                     <select id="@($"physicalTranscodeProfile-{index}")" class="form-select physical-transcode-profile"
                                                             @bind="device.TranscodeProfile" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)">
-                                                        <option value="default">@Text["Settings_ExtendDefault"]</option>
-                                                        @foreach (var profile in new[] { "heavy", "mobile", "internet540", "internet480", "internet360", "internet240" })
+                                                        @{
+                                                            var profiles = adapterText.ChoiceValues("transcodeProfile");
+                                                        }
+                                                        @foreach (var profile in profiles.Count > 0 ? profiles : [device.TranscodeProfile])
                                                         {
-                                                            <option value="@profile">@profile</option>
+                                                            <option value="@profile">@adapterText.Choice("transcodeProfile", profile)</option>
                                                         }
                                                     </select>
-                                                    <div class="form-text">@Text["Settings_ExtendProfileHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("transcodeProfile")</div>
                                                 </div>
                                             }
                                             else if (device.IsLineupLink)
                                             {
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"linkBaseUrl-{index}")">@Text["Settings_RemoteLineupUrlLabel"]</label>
+                                                    <label class="form-label" for="@($"linkBaseUrl-{index}")">@adapterText.Label("baseUrl")</label>
                                                     <input id="@($"linkBaseUrl-{index}")" class="form-control" placeholder="https://lineup.example:8443" @bind="device.LinkBaseUrl" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)" />
-                                                    <div class="form-text">@Text["Settings_RemoteLineupUrlHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("baseUrl")</div>
                                                 </div>
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"linkVirtualDevice-{index}")">@Text["Settings_RemoteVirtualDeviceIdLabel"]</label>
+                                                    <label class="form-label" for="@($"linkVirtualDevice-{index}")">@adapterText.Label("virtualDeviceId")</label>
                                                     <input id="@($"linkVirtualDevice-{index}")" class="form-control" @bind="device.LinkVirtualDeviceId" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)" />
-                                                    <div class="form-text">@Text["Settings_RemoteVirtualDeviceIdHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("virtualDeviceId")</div>
                                                 </div>
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"linkTransport-{index}")">@Text["Settings_TransportSecurityLabel"]</label>
+                                                    <label class="form-label" for="@($"linkTransport-{index}")">@adapterText.Label("transportSecurity")</label>
                                                     <select id="@($"linkTransport-{index}")" class="form-select" @bind="device.LinkTransportSecurity" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)">
                                                         <option value="@LineupLinkTransportSecurity.Https">@Text["Settings_Https"]</option>
                                                         <option value="@LineupLinkTransportSecurity.Http">@Text["Settings_Http"]</option>
                                                     </select>
-                                                    <div class="form-text">@Text["Settings_TransportSecurityHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("transportSecurity")</div>
                                                 </div>
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"linkAccessToken-{index}")">@Text["Settings_AccessTokenLabel"]</label>
+                                                    <label class="form-label" for="@($"linkAccessToken-{index}")">@adapterText.Label("accessToken")</label>
                                                     <input id="@($"linkAccessToken-{index}")" class="form-control" type="password" autocomplete="off" @bind="device.LinkAccessToken" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)" />
-                                                    <div class="form-text">@Text["Settings_AccessTokenHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("accessToken")</div>
                                                 </div>
                                                 @if (device.LinkTransportSecurity == LineupLinkTransportSecurity.Https)
                                                 {
                                                     <div class="col-12">
-                                                        <label class="form-label" for="@($"linkCertificate-{index}")">@Text["Settings_CertificateFingerprintLabel"]</label>
+                                                        <label class="form-label" for="@($"linkCertificate-{index}")">@adapterText.Label("certificateSha256")</label>
                                                         <input id="@($"linkCertificate-{index}")" class="form-control" @bind="device.LinkCertificateSha256" @bind:after="() => Host.ClearPhysicalDeviceProbeState(device)" />
-                                                        <div class="form-text">@Text["Settings_CertificateFingerprintHelp"]</div>
+                                                        <div class="form-text">@adapterText.Help("certificateSha256")</div>
                                                     </div>
                                                 }
                                                 else
@@ -218,11 +222,11 @@
                                             }
                                             @if (device.Kind == Lineup.Plugin.UniFiProtect.UniFiProtectDriver.DriverKind)
                                             {
-                                                <UniFiProtectSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" />
+                                                <UniFiProtectSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" SettingsDescriptor="settingsDescriptor" />
                                             }
                                             @if (device.Kind == Lineup.Plugin.M3U.M3uPhysicalTunerDriver.DriverKind)
                                             {
-                                                <M3uSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" />
+                                                <M3uSettingsPanel Device="device" Changed="() => Host.ClearPhysicalDeviceProbeState(device)" SettingsDescriptor="settingsDescriptor" />
                                             }
                                             <div class="col-12">
                                                 @{

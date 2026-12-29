@@ -77,8 +77,11 @@ public static class HdHomeRunProxyProfileResolver
     public static Uri GetProfileBaseUri(Uri root, uint deviceId, bool isPrimary)
     {
         ArgumentNullException.ThrowIfNull(root);
-        return isPrimary ? root : new Uri(root, $"hdhomerun/{deviceId.ToString("X8", CultureInfo.InvariantCulture)}/");
+        return isPrimary ? root : new Uri(root, GetManagementRootPath(deviceId));
     }
+
+    /// <summary>Gets the device-scoped path relative to the management host base.</summary>
+    internal static string GetManagementRootPath(uint deviceId) => $"hdhomerun/{deviceId.ToString("X8", CultureInfo.InvariantCulture)}/";
 
     /// <summary>Tries to normalize an explicitly configured HTTP root.</summary>
     public static bool TryGetHttpRoot(string? value, out Uri? root)

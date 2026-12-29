@@ -99,10 +99,11 @@ public sealed class UniFiProtectSettingsTests
         var model = CreateModel(JsonSerializer.SerializeToElement(new UniFiProtectConfiguration()));
         var device = Assert.Single(model.PhysicalDevices);
         var text = context.Services.GetRequiredService<IStringLocalizer<UiStrings>>();
+        var descriptor = CreateDriver().SettingsDescriptor;
         string FieldId(string key) => $"protect-{device.Id}-{key}";
 
         // Act
-        var component = context.Render<UniFiProtectSettingsPanel>(parameters => parameters.Add(panel => panel.Device, device));
+        var component = context.Render<UniFiProtectSettingsPanel>(parameters => parameters.Add(panel => panel.Device, device).Add(panel => panel.SettingsDescriptor, descriptor));
         var sections = component.FindAll("section");
 
         // Assert
@@ -118,7 +119,8 @@ public sealed class UniFiProtectSettingsTests
             sections[3].QuerySelectorAll("input, select").Select(field => field.Id));
         Assert.Single(sections[3].QuerySelectorAll(".protect-clear-telemetry"));
         Assert.All(sections, section => Assert.Equal(section.QuerySelector("h6")!.Id, section.GetAttribute("aria-labelledby")));
-        Assert.Equal(text["Settings_ProtectCaFileHelp"].Value, component.Find($"#{FieldId("caFileHelp")}").TextContent);
+        Assert.Equal(descriptor.Fields.Single(field => field.Key == "certificateAuthorityFile").Description, component.Find($"#{FieldId("caFileHelp")}").TextContent);
+        Assert.Equal(descriptor.Fields.Single(field => field.Key == "baseUrl").Label, component.Find($"label[for='{FieldId("baseUrl")}']").TextContent);
         Assert.Equal(FieldId("caFileHelp"), component.Find(".protect-ca-file").GetAttribute("aria-describedby"));
     }
 
@@ -264,7 +266,7 @@ public sealed class UniFiProtectSettingsTests
             ApiKey = "api-key",
             LiveViewMajorChannelNumber = major
         }));
-        var driver = new UniFiProtectDriver(Path.GetFullPath(Path.Combine("out", "protect-ui-tests")), Substitute.For<IMediaProcessFactory>());
+        var driver = CreateDriver();
         var component = context.Render<UniFiProtectSettingsPanel>(parameters => parameters.Add(panel => panel.Device, Assert.Single(model.PhysicalDevices)));
 
         // Act
@@ -283,6 +285,8 @@ public sealed class UniFiProtectSettingsTests
             Assert.Contains(errors, error => error.Contains("Live Views require", StringComparison.Ordinal));
         }
     }
+
+    private static UniFiProtectDriver CreateDriver() => new(Path.GetFullPath(Path.Combine("out", "protect-ui-tests")), Substitute.For<IMediaProcessFactory>());
 
     private static TopologySettingsModel CreateModel(JsonElement configuration) => new TopologySettingsEditor().Edit(TopologySettingsEditor.CreateDefault() with
     {

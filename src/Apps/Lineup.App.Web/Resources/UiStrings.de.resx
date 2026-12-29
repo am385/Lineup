@@ -519,8 +519,6 @@
   <data name="Settings_AboutWebPlayer" xml:space="preserve"><value>Die Seite „Fernsehen“ verwendet diese Ausgabe. Sie kann deaktiviert, aber nicht entfernt werden.</value></data>
   <data name="Settings_AboutXmltvOutput" xml:space="preserve"><value>Veröffentlicht den kombinierten Programmführer für externe Verbraucher erst nach Abschluss einer Aktualisierung, damit Leser nie ein teilweise aktualisiertes Dokument erhalten.</value></data>
   <data name="Settings_AboutXmltvOutputTitle" xml:space="preserve"><value>XMLTV-Ausgabeeinstellungen</value></data>
-  <data name="Settings_AccessTokenHelp" xml:space="preserve"><value>****** vom entfernten virtuellen Gerät ausgestellt. Behandeln Sie es wie ein Kennwort.</value></data>
-  <data name="Settings_AccessTokenLabel" xml:space="preserve"><value>Zugriffstoken</value></data>
   <data name="Settings_AdapterConfigurationInvalid" xml:space="preserve"><value>Die gespeicherten Einstellungen konnten nicht gelesen werden, daher werden Standardwerte angezeigt. Beim Speichern werden die unlesbaren Einstellungen ersetzt.</value></data>
   <data name="Settings_AddGuideOutputButton" xml:space="preserve"><value>Programmführerausgabe hinzufügen</value></data>
   <data name="Settings_AddGuideOutputTypeDescription" xml:space="preserve"><value>Eine {0}-Programmführerausgabe hinzufügen.</value></data>
@@ -531,12 +529,7 @@
   <data name="Settings_AddPhysicalDeviceDescription" xml:space="preserve"><value>Wählen Sie den Typ des hinzuzufügenden physischen Geräts aus.</value></data>
   <data name="Settings_AddVirtualDeviceButton" xml:space="preserve"><value>Virtuelles Gerät hinzufügen</value></data>
   <data name="Settings_AddVirtualDeviceDescription" xml:space="preserve"><value>Wählen Sie den Typ des hinzuzufügenden virtuellen Geräts aus.</value></data>
-  <data name="Settings_AddressLabel" xml:space="preserve"><value>Adresse</value></data>
   <data name="Settings_AdvancedNetworkingHeading" xml:space="preserve"><value>Erweiterte Netzwerkeinstellungen</value></data>
-  <data name="Settings_AdvertiseLocalNetworkHelp" xml:space="preserve"><value>Veröffentlicht dieses Gerät über SiliconDust-UDP-Erkennung und SSDP, wenn die Erkennung virtueller Tuner aktiviert ist.</value></data>
-  <data name="Settings_AdvertiseLocalNetworkLabel" xml:space="preserve"><value>Im lokalen Netzwerk ankündigen</value></data>
-  <data name="Settings_AdvertisedBaseUrlHelp" xml:space="preserve"><value>Extern erreichbare URL des Verwaltungshosts, die in Erkennungs- und Senderlistenantworten verwendet wird.</value></data>
-  <data name="Settings_AdvertisedBaseUrlLabel" xml:space="preserve"><value>Angekündigte Basis-URL</value></data>
   <data name="Settings_AllCompatibleEnabledDevices" xml:space="preserve"><value>Alle kompatiblen aktivierten Geräte</value></data>
   <data name="Settings_AllEnabledGuideSources" xml:space="preserve"><value>Alle aktivierten Programmführerquellen</value></data>
   <data name="Settings_AllEnabledPhysicalDevices" xml:space="preserve"><value>Alle aktivierten physischen Geräte</value></data>
@@ -551,7 +544,7 @@
   <data name="Settings_ApiEndpointOpen" xml:space="preserve"><value>{0} öffnen</value></data>
   <data name="Settings_ApiEndpointsHeading" xml:space="preserve"><value>API-Endpunkte</value></data>
   <data name="Settings_ApiEndpointsHelp" xml:space="preserve"><value>Adressen, über die Clients diese Ausgabe erreichen. Speichern Sie Änderungen, bevor Sie eine neue Adresse verwenden.</value></data>
-  <data name="Settings_ApiEndpointsUnavailable" xml:space="preserve"><value>Endpunkte werden angezeigt, sobald Listener-Adresse, Port und Geräte-ID dieser Ausgabe gültig sind.</value></data>
+  <data name="Settings_ApiEndpointsUnavailable" xml:space="preserve"><value>Mit den aktuellen Ausgabeeinstellungen sind keine API-Endpunkte verfügbar.</value></data>
   <data name="Settings_ApiPrivacyDescriptionPrefix" xml:space="preserve"><value>Externe Übersichten können den aktuellen Lineup-Status abrufen unter</value></data>
   <data name="Settings_ApiPrivacyDescriptionSuffix" xml:space="preserve"><value>Dieser schreibgeschützte Endpunkt ist nicht authentifiziert und sollte nur in vertrauenswürdigen Netzwerken verfügbar sein.</value></data>
   <data name="Settings_ApiPrivacyHeading" xml:space="preserve"><value>Datenschutz der Status-API</value></data>
@@ -572,8 +565,6 @@
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>integrierter Web Player</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Abbrechen</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Einstellungskategorien</value></data>
-  <data name="Settings_CertificateFingerprintHelp" xml:space="preserve"><value>Das normale Zertifikatsvertrauen des Betriebssystems ist immer erforderlich; Pinning ergänzt eine exakte Fingerabdruckprüfung.</value></data>
-  <data name="Settings_CertificateFingerprintLabel" xml:space="preserve"><value>SHA-256-Zertifikatfingerabdruck (optional)</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Referenz des vertrauenswürdigen Hosts auf das Serverzertifikat. Aktuelle dateibasierte Hosts akzeptieren einen kennwortlosen PFX-Pfad.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Zertifikatreferenz</value></data>
   <data name="Settings_ClearButton" xml:space="preserve"><value>Löschen</value></data>
@@ -589,8 +580,6 @@
   <data name="Settings_ConfiguredSecretPlaceholder" xml:space="preserve"><value>Konfiguriert; zum Beibehalten leer lassen</value></data>
   <data name="Settings_ConfiguredStatus" xml:space="preserve"><value>Konfiguriert</value></data>
   <data name="Settings_Conflict" xml:space="preserve"><value>Die Einstellungen wurden während der Bearbeitung geändert. Es wurde nichts gespeichert. Laden Sie die gespeicherten Einstellungen vor einem erneuten Versuch neu.</value></data>
-  <data name="Settings_ConnectionBundleCertificatePinHelp" xml:space="preserve"><value>Exakter SHA-256-Zertifikatfingerabdruck in exportierten Paketen. Dieser ist von der Zertifikatreferenz eines dedizierten HTTPS-Listeners unabhängig.</value></data>
-  <data name="Settings_ConnectionBundleCertificatePinLabel" xml:space="preserve"><value>Zertifikat-Pin des Verbindungspakets (optional)</value></data>
   <data name="Settings_ConnectionBundleLabel" xml:space="preserve"><value>Verbindungspaket</value></data>
   <data name="Settings_ConnectionFailed" xml:space="preserve"><value>Verbindung fehlgeschlagen</value></data>
   <data name="Settings_ConnectionSuccessful" xml:space="preserve"><value>Verbindung erfolgreich</value></data>
@@ -639,26 +628,12 @@
   <data name="Settings_EnableNetworkDiscoveryHelp" xml:space="preserve"><value>Aktivierte virtuelle HDHomeRun-Geräte mit angekündigter URL werden im lokalen Netzwerk veröffentlicht.</value></data>
   <data name="Settings_EnableNetworkDiscoveryLabel" xml:space="preserve"><value>UDP- und SSDP-Netzwerkerkennung aktivieren</value></data>
   <data name="Settings_EnabledLabel" xml:space="preserve"><value>Aktiviert</value></data>
-  <data name="Settings_EndpointCmafStart" xml:space="preserve"><value>Streamsitzung starten</value></data>
-  <data name="Settings_EndpointCmafStartHelp" xml:space="preserve"><value>Senden Sie per POST eine JSON-Streamanfrage für eine Kanalnummer. Die Antwort enthält die HLS- und DASH-Manifest-URLs dieser Sitzung.</value></data>
-  <data name="Settings_EndpointDeviceUrl" xml:space="preserve"><value>Geräte-URL</value></data>
-  <data name="Settings_EndpointDeviceUrlHelp" xml:space="preserve"><value>Als Netzwerktuner in Plex, Jellyfin oder Emby hinzufügen</value></data>
-  <data name="Settings_EndpointDiscovery" xml:space="preserve"><value>Erkennung</value></data>
-  <data name="Settings_EndpointLineupJson" xml:space="preserve"><value>Senderliste (JSON)</value></data>
-  <data name="Settings_EndpointLineupLinkApi" xml:space="preserve"><value>Lineup Link-API</value></data>
-  <data name="Settings_EndpointLineupLinkApiHelp" xml:space="preserve"><value>Erfordert eine Zugriffsfreigabe; Clients verbinden sich mit einem Verbindungspaket</value></data>
-  <data name="Settings_EndpointLineupM3u" xml:space="preserve"><value>Senderliste (M3U)</value></data>
-  <data name="Settings_EndpointPlaylist" xml:space="preserve"><value>Playlist</value></data>
-  <data name="Settings_EndpointPlaylistHelp" xml:space="preserve"><value>In einem IPTV-Player hinzufügen</value></data>
   <data name="Settings_EpgFetchHeading" xml:space="preserve"><value>EPG-Abrufeinstellungen</value></data>
   <data name="Settings_EpgHistoryRetentionHelp" xml:space="preserve"><value>Bewahrt Sendungen auf, die innerhalb dieses Zeitfensters beendet wurden. Der Standardwert beträgt 24 Stunden; mit 0 werden beendete Sendungen nach einem erfolgreichen Import entfernt.</value></data>
   <data name="Settings_EpgHistoryRetentionLabel" xml:space="preserve"><value>Vergangener Programmführerverlauf (Stunden)</value></data>
   <data name="Settings_EpgRetentionValidation" xml:space="preserve"><value>Die Aufbewahrung des EPG-Verlaufs muss zwischen 0 und 720 Stunden liegen.</value></data>
   <data name="Settings_ExecutionModeHelp" xml:space="preserve"><value>Verwaltete Prozesse werden von Lineup gestartet und überwacht. Externe Prozesse verwenden einen einmaligen Registrierungsdeskriptor und werden separat gestartet.</value></data>
   <data name="Settings_ExecutionModeLabel" xml:space="preserve"><value>Ausführungsmodus</value></data>
-  <data name="Settings_ExtendDefault" xml:space="preserve"><value>Gerätestandard (unverändert)</value></data>
-  <data name="Settings_ExtendProfile" xml:space="preserve"><value>HDHomeRun EXTEND-Gerätetranscodierung</value></data>
-  <data name="Settings_ExtendProfileHelp" xml:space="preserve"><value>Nur EXTEND-Modelle. Videocodierung im Tuner, keine Audiokonvertierung. Andere Modelle müssen den Gerätestandard verwenden. Heavy kann Zeilensprung beibehalten; mobile/internet reduzieren Auflösung und Bildrate.</value></data>
   <data name="Settings_ExternalLogTargetStatusUnavailable" xml:space="preserve"><value>Zielstatus ist nicht verfügbar.</value></data>
   <data name="Settings_ExternalLogTargetsDescriptionPrefix" xml:space="preserve"><value>Externe Ziele werden beim Start über Umgebungsvariablen oder</value></data>
   <data name="Settings_ExternalLogTargetsDescriptionSuffix" xml:space="preserve"><value>konfiguriert. Geheimnisse werden nie in Lineup-Einstellungen gespeichert oder hier angezeigt.</value></data>
@@ -694,8 +669,6 @@
   <data name="Settings_GuideOutputDirectoryHelpPrefix" xml:space="preserve"><value>Lineup veröffentlicht atomar nach</value></data>
   <data name="Settings_GuideOutputDirectoryHelpSuffix" xml:space="preserve"><value>in diesem Verzeichnis.</value></data>
   <data name="Settings_GuideOutputDirectoryLabel" xml:space="preserve"><value>Ausgabeverzeichnis</value></data>
-  <data name="Settings_GuideOutputIncludeUnavailableProgramsHelp" xml:space="preserve"><value>Veröffentlicht für Kanäle ohne Programmdaten einen Eintrag „Not Available“. Standardmäßig deaktiviert, damit Platzhalter nicht in Jellyfins Liste der aktuell laufenden Sendungen erscheinen.</value></data>
-  <data name="Settings_GuideOutputIncludeUnavailableProgramsLabel" xml:space="preserve"><value>Platzhalter für nicht verfügbare Sendungen einbeziehen</value></data>
   <data name="Settings_GuideOutputKeyHelp" xml:space="preserve"><value>Lineup formatiert diesen Wert als kleingeschriebene Kennung, die nur Buchstaben, Ziffern und Unterstriche enthält.</value></data>
   <data name="Settings_GuideOutputKeyLabel" xml:space="preserve"><value>Ausgabeschlüssel</value></data>
   <data name="Settings_GuideOutputKeyWarning" xml:space="preserve"><value>Eine Änderung dieses Schlüssels ändert die lesbare API-URL und den erzeugten Dateinamen. Bestehende Clients, die einen dieser Orte verwenden, müssen aktualisiert werden.</value></data>
@@ -740,8 +713,6 @@
   <data name="Settings_LineupLinkExpirationLabel" xml:space="preserve"><value>Ablauf (optional)</value></data>
   <data name="Settings_LineupLinkExpires" xml:space="preserve"><value>Läuft ab</value></data>
   <data name="Settings_LineupLinkExportButton" xml:space="preserve"><value>Exportieren</value></data>
-  <data name="Settings_LineupLinkExposeUpstreamStatusHelp" xml:space="preserve"><value>Standardmäßig aus. Teilen Sie Aktivität und Signal aller abonnierten vorgelagerten Tuner mit verbundenen Clients. Das Signal eigener aktiver Streams ist immer verfügbar.</value></data>
-  <data name="Settings_LineupLinkExposeUpstreamStatusLabel" xml:space="preserve"><value>Vorgelagerten Tunerstatus freigeben</value></data>
   <data name="Settings_LineupLinkGrantCreated" xml:space="preserve"><value>Eine Lineup Link-Zugriffsberechtigung wurde erstellt. Speichern Sie die Einstellungen und kopieren oder exportieren Sie das Paket jetzt; das unverschleierte Token wird nicht gespeichert.</value></data>
   <data name="Settings_LineupLinkGrantHelp" xml:space="preserve"><value>Berechtigungen verwenden Sender, Transcodierung, Listener und Sicherheitsrichtlinie dieser Instanz gemeinsam. Erstellen Sie eine separate Lineup Link-Instanz, wenn diese Einstellungen abweichen müssen.</value></data>
   <data name="Settings_LineupLinkGrantPurged" xml:space="preserve"><value>Die widerrufene Lineup Link-Zugriffsberechtigung wurde dauerhaft bereinigt. Speichern Sie die Einstellungen, um die Löschung zu übernehmen.</value></data>
@@ -779,34 +750,14 @@
   <data name="Settings_LogLevelTrace" xml:space="preserve"><value>Ablaufverfolgung</value></data>
   <data name="Settings_LogLevelWarning" xml:space="preserve"><value>Warnung</value></data>
   <data name="Settings_LogRetentionValidation" xml:space="preserve"><value>Die Protokollaufbewahrung muss 1–90 Tage und die Dateigröße 1–500 MB betragen.</value></data>
-  <data name="Settings_M3uChannelNumbering" xml:space="preserve"><value>Kanalnummerierung</value></data>
-  <data name="Settings_M3uChannelNumberingPlaylist" xml:space="preserve"><value>Nummern der Playlist verwenden</value></data>
-  <data name="Settings_M3uChannelNumberingSequential" xml:space="preserve"><value>Fortlaufend nummerieren</value></data>
   <data name="Settings_M3uChannelsHeading" xml:space="preserve"><value>Kanäle</value></data>
   <data name="Settings_M3uConnectionHeading" xml:space="preserve"><value>Playlist</value></data>
   <data name="Settings_M3uGuideHeading" xml:space="preserve"><value>XMLTV-Programmführer</value></data>
-  <data name="Settings_M3uGuideImportAll" xml:space="preserve"><value>Alle Programmführer-Kanäle importieren</value></data>
-  <data name="Settings_M3uGuideImportAllHelp" xml:space="preserve"><value>Standardmäßig werden nur Programmführer-Kanäle importiert, deren Kennung einer tvg-id der Playlist entspricht. Der Import aller Kanäle ermöglicht manuelle Zuordnungen, kann bei großen Programmführern aber viel Speicher belegen.</value></data>
   <data name="Settings_M3uGuidePlaylistUrlPlaceholder" xml:space="preserve"><value>Von der Playlist angegebenen Programmführer verwenden</value></data>
-  <data name="Settings_M3uGuideSkipCertificateValidationHelp" xml:space="preserve"><value>Deaktiviert Zertifikats- und Hostnamenprüfungen nur für die HTTPS-Verbindungen dieses Programmführers. Ein vorgetäuschter Server könnte Anmeldedaten stehlen. Nur in vertrauenswürdigen Netzwerken verwenden.</value></data>
-  <data name="Settings_M3uGuideUrl" xml:space="preserve"><value>XMLTV-Programmführer-URL</value></data>
-  <data name="Settings_M3uGuideUrlHelp" xml:space="preserve"><value>Optionale HTTP- oder HTTPS-Adresse eines XMLTV-Programmführers, auch gzip-komprimiert. Leer lassen, um den von jeder abonnierten Playlist angegebenen Programmführer zu verwenden. Wird als Geheimnis gespeichert; leer lassen, um eine gespeicherte URL beizubehalten.</value></data>
   <data name="Settings_M3uGuideUsePlaylistUrl" xml:space="preserve"><value>Stattdessen Playlist-Programmführer verwenden</value></data>
   <data name="Settings_M3uHelp" xml:space="preserve"><value>Importiert Kanäle aus einer HTTP- oder HTTPS-M3U-Playlist. Streams können HTTP, HTTPS, HLS, RTSP, RTSPS, UDP oder RTP verwenden. Mit „Testen und identifizieren“ wird die Playlist heruntergeladen und die Kanäle werden gezählt.</value></data>
-  <data name="Settings_M3uMaximumStreams" xml:space="preserve"><value>Maximale Quellstreams</value></data>
-  <data name="Settings_M3uMaximumStreamsHelp" xml:space="preserve"><value>Gleichzeitige Streams, die Ihr Anbieter für diese Playlist erlaubt.</value></data>
-  <data name="Settings_M3uOutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>Optionale extern erreichbare Lineup-Adresse, etwa eine Reverse-Proxy-URL, für Playlist- und Stream-Links. Leer lassen, um die aktuell aufgerufene Adresse zu verwenden.</value></data>
   <data name="Settings_M3uOutputGuideOutputPicker" xml:space="preserve"><value>Lineup-XMLTV-Programmführerausgabe verwenden</value></data>
   <data name="Settings_M3uOutputGuideOutputPlaceholder" xml:space="preserve"><value>Lineup-XMLTV-Programmführerausgabe auswählen…</value></data>
-  <data name="Settings_M3uOutputGuideUrl" xml:space="preserve"><value>XMLTV-Programmführer-URL</value></data>
-  <data name="Settings_M3uOutputGuideUrlHelp" xml:space="preserve"><value>Optionale Programmführer-Adresse, die Playern im Playlist-Kopf angekündigt wird. Lineup-XMLTV-Programmführerausgaben verwenden dieselben Kanalkennungen wie diese Playlist.</value></data>
-  <data name="Settings_M3uPlaylistUrl" xml:space="preserve"><value>Playlist-URL</value></data>
-  <data name="Settings_M3uPlaylistUrlHelp" xml:space="preserve"><value>Wird als Geheimnis gespeichert, da Anbieter häufig Anmeldedaten in Playlist-Adressen einbetten. Leer lassen, um die gespeicherte URL beizubehalten.</value></data>
-  <data name="Settings_M3uSkipCertificateValidation" xml:space="preserve"><value>Zertifikatsprüfung überspringen (unsicher)</value></data>
-  <data name="Settings_M3uSkipCertificateValidationHelp" xml:space="preserve"><value>Deaktiviert Zertifikats- und Hostnamenprüfungen nur für die HTTPS- und RTSPS-Verbindungen dieser Quelle. Ein vorgetäuschter Server könnte Playlist-Anmeldedaten stehlen. Nur in vertrauenswürdigen Netzwerken verwenden.</value></data>
-  <data name="Settings_M3uStartingChannel" xml:space="preserve"><value>Erste fortlaufende Kanalnummer</value></data>
-  <data name="Settings_M3uStartingChannelHelp" xml:space="preserve"><value>Wird Kanälen ohne eindeutige Playlist-Nummer zugewiesen; bereits in der Playlist verwendete Nummern werden übersprungen.</value></data>
-  <data name="Settings_M3uUserAgent" xml:space="preserve"><value>HTTP-User-Agent</value></data>
   <data name="Settings_ManagedProcessOption" xml:space="preserve"><value>Verwalteter Prozess</value></data>
   <data name="Settings_ManagementHostOutputHelp" xml:space="preserve"><value>Diese Ausgabe wird vom Host der Verwaltungsoberfläche bereitgestellt, daher ist kein zusätzlicher Listenerport erforderlich.</value></data>
   <data name="Settings_MaximumBrokerCallsHelp" xml:space="preserve"><value>Maximale Anzahl gleichzeitiger Funktionsanforderungen dieses Workers an den vertrauenswürdigen Host.</value></data>
@@ -841,7 +792,6 @@
   <data name="Settings_OverrideLoggingDefaultsLabel" xml:space="preserve"><value>Protokollierungsstandardwerte überschreiben</value></data>
   <data name="Settings_PageTitle" xml:space="preserve"><value>Einstellungen</value></data>
   <data name="Settings_PartialSaveFailure" xml:space="preserve"><value>Die Einstellungen wurden gespeichert, aber {0}</value></data>
-  <data name="Settings_PhysicalAddressHelp" xml:space="preserve"><value>Hostname oder IP-Adresse des physischen HDHomeRun. Sie muss vom Lineup-Host oder -Container erreichbar sein.</value></data>
   <data name="Settings_PhysicalBitrateHelp" xml:space="preserve"><value>Standardbitrate der physischen Stufe für Geräte ohne Überschreibung.</value></data>
   <data name="Settings_PhysicalDeinterlaceHelp" xml:space="preserve"><value>Standardmäßige Quellnormalisierung für physische Geräte ohne Überschreibung.</value></data>
   <data name="Settings_PhysicalDeviceNameHelp" xml:space="preserve"><value>Eine lokale Bezeichnung für Senderzugehörigkeit, Abonnements, Routing und Statusanzeigen.</value></data>
@@ -856,48 +806,24 @@
   <data name="Settings_PhysicalSubscriptionLabel" xml:space="preserve"><value>Physisches Abonnement</value></data>
   <data name="Settings_PhysicalTranscoderDefaultsDescription" xml:space="preserve"><value>Jedes physische Gerät übernimmt diese Einstellungen der Quellstufe, sofern auf seiner Registerkarte keine Überschreibung aktiviert ist.</value></data>
   <data name="Settings_PrimaryEndpointLabel" xml:space="preserve"><value>Primär</value></data>
-  <data name="Settings_ProtectApiKey" xml:space="preserve"><value>Protect-Integrations-API-Schlüssel</value></data>
-  <data name="Settings_ProtectCaFile" xml:space="preserve"><value>Vertrauenswürdige CA-PEM-Datei (optional, lokaler Serverpfad)</value></data>
-  <data name="Settings_ProtectCaFileHelp" xml:space="preserve"><value>Der gespeicherte PEM-Pfad bleibt erhalten, wird bei übersprungener Zertifikatsprüfung aber ignoriert. Windows/Schannel benötigt die CA stattdessen im Zertifikatsspeicher des Betriebssystems.</value></data>
   <data name="Settings_ProtectConnectionHeading" xml:space="preserve"><value>Verbindung</value></data>
-  <data name="Settings_ProtectCreateRtspsStreams" xml:space="preserve"><value>RTSPS-Stream erstellen, wenn er auf der ausgewählten Kamera fehlt</value></data>
-  <data name="Settings_ProtectCreateRtspsStreamsHelp" xml:space="preserve"><value>Standardmäßig aus. Nach dem Speichern darf ein Kanalaufruf nur die angeforderte fehlende RTSPS-Qualität einer Kamera aktivieren, auch für eine Live-Ansicht. Erfordert API-Schreibrechte. Bearbeitung, Verbindungstests und Erkennung erstellen nie Streams. Ausschalten entfernt keine bestehenden Streams.</value></data>
-  <data name="Settings_ProtectEnableLiveViews" xml:space="preserve"><value>Live-Ansichten aktivieren</value></data>
   <data name="Settings_ProtectHelp" xml:space="preserve"><value>Lokale Protect-Konsole mit Integrations-API-Schlüssel verbinden. Kameranummern bleiben nach Erkennung und Neustart erhalten. Zertifikate werden standardmäßig geprüft. Änderungen zum Anwenden speichern.</value></data>
-  <data name="Settings_ProtectLiveViewMajorChannel" xml:space="preserve"><value>Hauptkanalnummer für Live-Ansichten</value></data>
   <data name="Settings_ProtectLiveViewsHeading" xml:space="preserve"><value>Live-Ansichten</value></data>
   <data name="Settings_ProtectLiveViewsHelp" xml:space="preserve"><value>Standardmäßig aus. Speichern nimmt autorisierte Live-Ansichten als zusammengesetzte Kanäle auf; einzelne Kamerakanäle bleiben verfügbar. Bei Aktivierung ist eine Hauptkanalnummer von 1 bis 999999 erforderlich, die von der Kameranummer abweicht. Ausschalten behält die eingegebene Nummer und Kanalreservierungen bei.</value></data>
-  <data name="Settings_ProtectMajorChannel" xml:space="preserve"><value>Zugewiesene Hauptkanalnummer (z. B. 1000 für 1000.1, 1000.2)</value></data>
-  <data name="Settings_ProtectMaximumStreams" xml:space="preserve"><value>Maximale gleichzeitige Quellstreams (nicht Kameraanzahl)</value></data>
   <data name="Settings_ProtectOptionalDataHeading" xml:space="preserve"><value>Optionale Daten</value></data>
-  <data name="Settings_ProtectQuality" xml:space="preserve"><value>Protect-Streamqualität</value></data>
-  <data name="Settings_ProtectQualityHigh" xml:space="preserve"><value>Hoch</value></data>
-  <data name="Settings_ProtectQualityLow" xml:space="preserve"><value>Niedrig</value></data>
-  <data name="Settings_ProtectQualityMedium" xml:space="preserve"><value>Mittel</value></data>
-  <data name="Settings_ProtectSkipCertificateValidation" xml:space="preserve"><value>Zertifikatsprüfung überspringen (unsicher)</value></data>
-  <data name="Settings_ProtectSkipCertificateValidationHelp" xml:space="preserve"><value>Deaktiviert die Zertifikats- und Hostnamenprüfung nur für die HTTPS-API und RTSPS-Streams dieses Geräts. Der Verkehr bleibt verschlüsselt, aber eine gefälschte Konsole kann API-Schlüssel oder Telemetriepasswort stehlen. Nur in vertrauenswürdigen Netzwerken verwenden. CA-Dateien werden dabei ignoriert.</value></data>
   <data name="Settings_ProtectStreamsHeading" xml:space="preserve"><value>Streams</value></data>
   <data name="Settings_ProtectStreamsHelp" xml:space="preserve"><value>Die Kapazität zählt tatsächliche Kameraabrufe, gemeinsam für Einzelkanäle und Live-Ansichten. Die Streamqualität gilt für beide. Diese Hauptkanalnummer gilt nur für einzelne Kamerakanäle. Ohne aktivierte Streamerstellung muss die gewählte RTSPS-Qualität zuerst in Protect aktiviert werden.</value></data>
   <data name="Settings_ProtectTelemetryHelp" xml:space="preserve"><value>Optionale private Telemetrie benötigt einen eigenen lokalen Protect-Benutzer und kann nach Firmware-Updates ausfallen. Ohne sie ist die Signalstärke unbekannt. Kabel: 100 %; WLAN: Schätzwert aus -100 bis -50 dBm. Leeren entfernt beide Telemetrie-Zugangsdaten.</value></data>
-  <data name="Settings_ProtectTelemetryPassword" xml:space="preserve"><value>Lokales Telemetriepasswort (optional)</value></data>
-  <data name="Settings_ProtectTelemetryUser" xml:space="preserve"><value>Lokaler Telemetriebenutzer (optional)</value></data>
-  <data name="Settings_ProtectUrl" xml:space="preserve"><value>HTTPS-URL der lokalen Protect-Konsole</value></data>
   <data name="Settings_ProtectedContentHelp" xml:space="preserve"><value>Gibt einen Fehler oder ein synthetisches Kompatibilitätstestbild zurück. Geschützte Sendungen werden niemals entschlüsselt.</value></data>
   <data name="Settings_ProtectedContentLabel" xml:space="preserve"><value>DRM-geschützte Inhalte</value></data>
   <data name="Settings_ProtectedContentReturnError" xml:space="preserve"><value>Fehler für geschützte Inhalte zurückgeben</value></data>
   <data name="Settings_ProtectedContentStreamSlate" xml:space="preserve"><value>Testbild „Inhalt geschützt“ streamen</value></data>
-  <data name="Settings_PublicLineupUrlHelp" xml:space="preserve"><value>Extern erreichbare URL des Verwaltungshosts, die in exportierte Verbindungspakete geschrieben wird. Wird das Feld leer gelassen, verwenden Pakete eine Nulladresse.</value></data>
-  <data name="Settings_PublicLineupUrlLabel" xml:space="preserve"><value>Öffentliche Lineup-URL (optional)</value></data>
   <data name="Settings_PublishGuideOutputsAfterFetchLabel" xml:space="preserve"><value>Aktivierte Programmführerausgaben nach dem Abruf veröffentlichen</value></data>
   <data name="Settings_PublishedPortOverrideHelp" xml:space="preserve"><value>Leer lassen, wenn der öffentliche Port dem internen Listener entspricht.</value></data>
   <data name="Settings_PublishedPortOverrideLabel" xml:space="preserve"><value>Überschreibung des veröffentlichten Ports</value></data>
   <data name="Settings_RefreshChannelsBeforeGuideHelp" xml:space="preserve"><value>Fragt aktivierte physische HDHomeRun-Geräte ab und speichert deren aktuelle Sender vor manuellen oder automatischen Programmführeraktualisierungen.</value></data>
   <data name="Settings_RefreshChannelsBeforeGuideLabel" xml:space="preserve"><value>Verfügbare Sender vor dem Abrufen von Programmdaten aktualisieren</value></data>
   <data name="Settings_RefreshSettingsHeading" xml:space="preserve"><value>Aktualisierungseinstellungen</value></data>
-  <data name="Settings_RemoteLineupUrlHelp" xml:space="preserve"><value>Basis-URL zum Abrufen von Gerätemetadaten, Sendern, Tunerstatus und Streams vom entfernten Lineup-Host.</value></data>
-  <data name="Settings_RemoteLineupUrlLabel" xml:space="preserve"><value>URL des entfernten Lineup-Hosts</value></data>
-  <data name="Settings_RemoteVirtualDeviceIdHelp" xml:space="preserve"><value>Stabile ID der vom entfernten Host exportierten virtuellen Lineup Link-Ausgabe.</value></data>
-  <data name="Settings_RemoteVirtualDeviceIdLabel" xml:space="preserve"><value>ID des entfernten virtuellen Geräts</value></data>
   <data name="Settings_RemoveGuideOutputLabel" xml:space="preserve"><value>Programmführerausgabe entfernen</value></data>
   <data name="Settings_RemoveGuideSourceLabel" xml:space="preserve"><value>Programmführerquelle entfernen</value></data>
   <data name="Settings_RemoveLogCategoryLabel" xml:space="preserve"><value>Kategorie entfernen</value></data>
@@ -905,8 +831,6 @@
   <data name="Settings_RemoveVirtualDeviceLabel" xml:space="preserve"><value>Virtuelles Gerät entfernen</value></data>
   <data name="Settings_RequestRateHelp" xml:space="preserve"><value>Grenzwert für Anforderungen pro Client. Mit 0 wird die Ratenbegrenzung deaktiviert.</value></data>
   <data name="Settings_RequestRateLabel" xml:space="preserve"><value>Anforderungen/Minute/Client</value></data>
-  <data name="Settings_RequireHttpsHelp" xml:space="preserve"><value>Lehnt unverschlüsselte Lineup Link-Anforderungen ab und kündigt in exportierten Paketen einen HTTPS-Endpunkt an.</value></data>
-  <data name="Settings_RequireHttpsLabel" xml:space="preserve"><value>HTTPS erforderlich</value></data>
   <data name="Settings_ResetConfiguredPathButton" xml:space="preserve"><value>Auf konfigurierten Pfad zurücksetzen</value></data>
   <data name="Settings_ResetDefaultsButton" xml:space="preserve"><value>Einstellungen auf Standardwerte zurücksetzen</value></data>
   <data name="Settings_ResetDefaultsDescription" xml:space="preserve"><value>Setzt jede konfigurierbare Einstellung auf ihren Standardwert zurück. Sie können die Standardwerte vor dem Speichern prüfen.</value></data>
@@ -976,12 +900,8 @@
   <data name="Settings_TopologyRevisions" xml:space="preserve"><value>Gewünscht: {0}. Versucht: {1}. Zuletzt vollständig angewendet: {2}.</value></data>
   <data name="Settings_TranscoderSettingsHeading" xml:space="preserve"><value>Transcodereinstellungen</value></data>
   <data name="Settings_TransportLabel" xml:space="preserve"><value>Transport</value></data>
-  <data name="Settings_TransportSecurityHelp" xml:space="preserve"><value>HTTPS verschlüsselt Anmeldedaten und Streamverkehr. HTTP sollte nur in einem vertrauenswürdigen privaten Netzwerk verwendet werden.</value></data>
-  <data name="Settings_TransportSecurityLabel" xml:space="preserve"><value>Transportsicherheit</value></data>
   <data name="Settings_TrustedProxiesHelp" xml:space="preserve"><value>Durch Kommas getrennte Proxy-IP-Adressen oder CIDRs, die weitergeleitete Header bereitstellen dürfen.</value></data>
   <data name="Settings_TrustedProxiesLabel" xml:space="preserve"><value>Vertrauenswürdige Proxys</value></data>
-  <data name="Settings_TunerCountCapHelp" xml:space="preserve"><value>Maximale Anzahl der gegenüber Verbrauchern angekündigten Tuner. Leer lassen, um die Kapazität aus den abonnierten physischen Geräten abzuleiten.</value></data>
-  <data name="Settings_TunerCountCapLabel" xml:space="preserve"><value>Obergrenze der Tuneranzahl</value></data>
   <data name="Settings_TunerRefreshValidation" xml:space="preserve"><value>Das Aktualisierungsintervall für Tuner muss zwischen 0 und 300 Sekunden liegen.</value></data>
   <data name="Settings_TunerStatusRefreshIntervalHelp" xml:space="preserve"><value>Legt fest, wie häufig der Tunerstatus in der Übersicht aktualisiert wird. Mit 0 wird die automatische Aktualisierung deaktiviert.</value></data>
   <data name="Settings_TunerStatusRefreshIntervalLabel" xml:space="preserve"><value>Aktualisierungsintervall des Tunerstatus (Sekunden)</value></data>
@@ -1000,8 +920,6 @@
   <data name="Settings_VirtualHevcHelp" xml:space="preserve"><value>Standardmäßige Ausgabekonvertierung für Verbraucher, die HEVC nicht verarbeiten können.</value></data>
   <data name="Settings_VirtualTranscoderDefaultsDescription" xml:space="preserve"><value>Jedes virtuelle Gerät übernimmt diese Einstellungen der Ausgabestufe, sofern auf seiner Registerkarte keine Überschreibung aktiviert ist.</value></data>
   <data name="Settings_VirtualTunerDiscoveryHeading" xml:space="preserve"><value>Erkennung virtueller Tuner</value></data>
-  <data name="Settings_WebPlayerExtractEmbeddedCaptions" xml:space="preserve"><value>Eingebettete Untertitel extrahieren</value></data>
-  <data name="Settings_WebPlayerExtractEmbeddedCaptionsHelp" xml:space="preserve"><value>Standardmäßig für alle Zuschauer deaktiviert. Zum Extrahieren eingebetteter Untertitel aktivieren; separate Untertitel bleiben unverändert. Speichern und Wiedergabe neu starten; dedizierte Listener werden neu konfiguriert.</value></data>
   <data name="Settings_WebSettingsStorage" xml:space="preserve"><value>Diese Webhost-Einstellungen werden gespeichert unter</value></data>
   <data name="Settings_WebSettingsStorageSuffix" xml:space="preserve"><value>und bleiben über Neustarts hinweg erhalten.</value></data>
   <data name="Settings_WelcomeAnd" xml:space="preserve"><value>und eine</value></data>

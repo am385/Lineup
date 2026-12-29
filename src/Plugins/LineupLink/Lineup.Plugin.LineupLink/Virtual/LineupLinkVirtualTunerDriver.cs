@@ -29,30 +29,86 @@ public sealed class LineupLinkVirtualTunerDriver : IVirtualTunerDriver, IVirtual
         {
             VirtualOutputTransport.Http,
             VirtualOutputTransport.Https
-        },
-        ProtocolPaths =
-        [
-            "/api/lineup-link/v2/virtual-devices/{virtualDeviceId}/manifest",
-            "/api/lineup-link/v2/virtual-devices/{virtualDeviceId}/lineup",
-            "/api/lineup-link/v2/virtual-devices/{virtualDeviceId}/guide",
-            "/api/lineup-link/v2/virtual-devices/{virtualDeviceId}/streams/{channelKey}"
-        ]
+        }
     };
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <inheritdoc />
+    public VirtualOutputApiEndpoints? GetApiEndpoints(VirtualDeviceId deviceId, AdapterConfiguration configuration)
+    {
+        if (configuration.Configuration.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        LineupLinkVirtualConfiguration? settings;
+        try
+        {
+            settings = configuration.Configuration.Deserialize<LineupLinkVirtualConfiguration>(_serializerOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        if (settings is null || settings.InstanceId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var path = LineupLinkProtocol.DevicePath(deviceId.Value).TrimStart('/');
+        return new()
+        {
+            AdvertisedBaseUrl = settings.PublicBaseUrl,
+            ManagementRootPath = path,
+            DedicatedRootPath = path,
+            Endpoints =
+            [
+                new()
+                {
+                    Key = "lineup-link",
+                    Label = PluginText.Get("LineupLinkApi"),
+                    Description = PluginText.Get("LineupLinkApiHelp"),
+                    RelativePath = string.Empty,
+                    Capabilities = ApiEndpointCapabilities.Copy | ApiEndpointCapabilities.RequiresAccessGrant
+                }
+            ]
+        };
+    }
+
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = LineupLinkProtocol.AdapterKind,
         Fields =
         [
-            new AdapterSettingDescriptor { Key = "instanceId", Label = "Instance ID", Kind = AdapterSettingKind.Guid, IsRequired = true, CanClear = false },
-            new AdapterSettingDescriptor { Key = "publicBaseUrl", Label = "Public base URL", Kind = AdapterSettingKind.Uri, CanClear = true },
-            new AdapterSettingDescriptor { Key = "requireEncryption", Label = "Require HTTPS", Kind = AdapterSettingKind.Boolean, CanClear = false },
-            new AdapterSettingDescriptor { Key = "exposeUpstreamStatus", Label = "Expose upstream tuner status", Kind = AdapterSettingKind.Boolean, CanClear = false },
+            new AdapterSettingDescriptor { Key = "instanceId", Label = PluginText.Get("VirtualInstanceId"), Kind = AdapterSettingKind.Guid, IsRequired = true, CanClear = false },
+            new AdapterSettingDescriptor
+            {
+                Key = "publicBaseUrl",
+                Label = PluginText.Get("VirtualPublicBaseUrl"),
+                Description = PluginText.Get("VirtualPublicBaseUrlHelp"),
+                Kind = AdapterSettingKind.Uri,
+                CanClear = true
+            },
+            new AdapterSettingDescriptor
+            {
+                Key = "requireEncryption",
+                Label = PluginText.Get("VirtualRequireEncryption"),
+                Description = PluginText.Get("VirtualRequireEncryptionHelp"),
+                Kind = AdapterSettingKind.Boolean,
+                CanClear = false
+            },
+            new AdapterSettingDescriptor
+            {
+                Key = "exposeUpstreamStatus",
+                Label = PluginText.Get("VirtualExposeUpstreamStatus"),
+                Description = PluginText.Get("VirtualExposeUpstreamStatusHelp"),
+                Kind = AdapterSettingKind.Boolean,
+                CanClear = false
+            },
             new AdapterSettingDescriptor
             {
                 Key = "certificateSha256",
-                Label = "Certificate SHA-256 fingerprint",
+                Label = PluginText.Get("VirtualCertificateSha256"),
+                Description = PluginText.Get("VirtualCertificateSha256Help"),
                 Kind = AdapterSettingKind.CertificateFingerprint,
                 VisibleWhen =
                 [

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Address" xml:space="preserve"><value>アドレス</value></data>
+  <data name="AddressHelp" xml:space="preserve"><value>物理 HDHomeRun のホスト名または IP アドレスです。Lineup ホストまたはコンテナーから到達できる必要があります。</value></data>
+  <data name="Probe_BaseUrl" xml:space="preserve"><value>ベース URL</value></data>
+  <data name="Probe_DeviceId" xml:space="preserve"><value>デバイス ID</value></data>
+  <data name="Probe_ExtendTranscoding" xml:space="preserve"><value>EXTEND ビデオ トランスコード</value></data>
+  <data name="Probe_Firmware" xml:space="preserve"><value>ファームウェア</value></data>
+  <data name="Probe_FriendlyName" xml:space="preserve"><value>表示名</value></data>
+  <data name="Probe_Model" xml:space="preserve"><value>モデル</value></data>
+  <data name="Probe_TranscodingNotSupported" xml:space="preserve"><value>非対応</value></data>
+  <data name="Probe_TranscodingSupported" xml:space="preserve"><value>対応 (音声は変更なし)</value></data>
+  <data name="Probe_Tuners" xml:space="preserve"><value>チューナー</value></data>
+  <data name="TranscodeProfile" xml:space="preserve"><value>HDHomeRun EXTENDデバイス変換</value></data>
+  <data name="TranscodeProfileDefault" xml:space="preserve"><value>デバイスの既定値（変更なし）</value></data>
+  <data name="TranscodeProfileHeavy" xml:space="preserve"><value>Heavy (ソース解像度とインターレース)</value></data>
+  <data name="TranscodeProfileHelp" xml:space="preserve"><value>EXTENDモデルのみ。映像をチューナーでエンコードし、音声は変換しません。他モデルでは既定値を使用してください。heavyはインターレースを保持する場合があり、mobile/internetは解像度とフレームレートを下げます。</value></data>
+  <data name="TranscodeProfileMobile" xml:space="preserve"><value>Mobile (最大 720p30)</value></data>
+</root>

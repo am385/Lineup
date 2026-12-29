@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using NSubstitute.Extensions;
 using Xunit;
 
 namespace Lineup.App.Web.Tests.Services;
@@ -659,6 +660,47 @@ public class StatusApiServiceTests
         Assert.Null(result.Guide.Xmltv.DownloadUrl);
         Assert.Null(result.Configuration.Streaming.PhysicalDevices[0].Adapter.Settings.Single(setting => setting.Key == "baseUrl").Value);
         Assert.Empty(Assert.Single(result.VirtualOutputWorkers).Bindings);
+    }
+
+    /// <summary>Verifies adapter-setting privacy uses stable keys and kinds rather than plugin-localized labels.</summary>
+    [Fact]
+    public async Task GetStatusAsync_AdapterSettingPrivacy_IgnoresLocalizedLabels()
+    {
+        // Arrange
+        using var fixture = CreateFixture();
+        fixture.WebSettings.RedactApiDeviceAddresses = true;
+        fixture.WebSettings.RedactApiUrls = true;
+        var provider = Substitute.For<IAdapterSettingsProvider>();
+        provider.SettingsDescriptor.Returns(new AdapterSettingsDescriptor
+        {
+            AdapterKind = "hdhomerun",
+            Fields =
+            [
+                new AdapterSettingDescriptor { Key = "friendlyName", Label = "Host name URL address", Kind = AdapterSettingKind.Text },
+                new AdapterSettingDescriptor { Key = "advertisedBaseUrl", Label = "URL base anunciada", Kind = AdapterSettingKind.Text },
+                new AdapterSettingDescriptor { Key = "address", Label = "Dirección", Kind = AdapterSettingKind.Text }
+            ]
+        });
+        provider.GetSettings(Arg.Any<AdapterConfiguration>()).Returns(new AdapterSettingsSnapshot
+        {
+            AdapterKind = "hdhomerun",
+            Values =
+            [
+                new AdapterSettingSnapshot { Key = "friendlyName", Value = JsonSerializer.SerializeToElement("Living room"), HasValue = true },
+                new AdapterSettingSnapshot { Key = "advertisedBaseUrl", Value = JsonSerializer.SerializeToElement("http://lineup.local"), HasValue = true },
+                new AdapterSettingSnapshot { Key = "address", Value = JsonSerializer.SerializeToElement("192.0.2.10"), HasValue = true }
+            ]
+        });
+        fixture.Adapters.Configure().GetVirtualSettings("hdhomerun").Returns(provider);
+
+        // Act
+        var result = await fixture.Service.GetStatusAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        var settings = result.Configuration.Streaming.VirtualDevices[0].Adapter.Settings;
+        Assert.Equal("Living room", settings.Single(setting => setting.Key == "friendlyName").Value?.GetString());
+        Assert.Null(settings.Single(setting => setting.Key == "advertisedBaseUrl").Value);
+        Assert.Null(settings.Single(setting => setting.Key == "address").Value);
     }
 
     /// <summary>

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ApiKey" xml:space="preserve"><value>Protect 統合 API キー</value></data>
+  <data name="BaseUrl" xml:space="preserve"><value>ローカル Protect コンソールの HTTPS URL</value></data>
+  <data name="CertificateAuthorityFile" xml:space="preserve"><value>信頼する CA の PEM ファイル（任意、サーバー上のローカルパス）</value></data>
+  <data name="CertificateAuthorityFileHelp" xml:space="preserve"><value>証明書の検証をスキップすると、保存した PEM パスは保持されますが無視されます。Windows/Schannel では、代わりに OS の信頼ストアに CA を登録する必要があります。</value></data>
+  <data name="CreateRtspsStreamsIfMissing" xml:space="preserve"><value>選択したカメラで利用できない場合に RTSPS ストリームを作成</value></data>
+  <data name="CreateRtspsStreamsIfMissingHelp" xml:space="preserve"><value>既定ではオフです。保存後、チャンネル選択時に、ライブビュー内のカメラも含め、要求された未設定の RTSPS 画質だけを有効にできます。API キーの書き込み権限が必要です。編集、接続テスト、検出ではストリームを作成しません。オフにしても既存のストリームは削除されません。</value></data>
+  <data name="EnableLiveViews" xml:space="preserve"><value>ライブビューを有効にする</value></data>
+  <data name="LiveViewMajorChannelNumber" xml:space="preserve"><value>ライブビューの主チャンネル番号</value></data>
+  <data name="MaximumStreams" xml:space="preserve"><value>同時ソースストリームの上限（カメラ台数ではありません）</value></data>
+  <data name="Probe_Cameras" xml:space="preserve"><value>カメラ</value></data>
+  <data name="Probe_ConsoleName" xml:space="preserve"><value>コンソール名</value></data>
+  <data name="Probe_ConsoleNameUnavailable" xml:space="preserve"><value>Protect から提供されていません</value></data>
+  <data name="Probe_ProtectVersion" xml:space="preserve"><value>Protect バージョン</value></data>
+  <data name="Probe_SignalTelemetry" xml:space="preserve"><value>信号テレメトリ</value></data>
+  <data name="Probe_SignalTelemetryUnavailable" xml:space="preserve"><value>オプションのプライベート ローカル テレメトリが必要です。利用できない値は合成されません。</value></data>
+  <data name="Quality" xml:space="preserve"><value>Protect ストリーム画質</value></data>
+  <data name="QualityHigh" xml:space="preserve"><value>高</value></data>
+  <data name="QualityLow" xml:space="preserve"><value>低</value></data>
+  <data name="QualityMedium" xml:space="preserve"><value>中</value></data>
+  <data name="SkipCertificateValidation" xml:space="preserve"><value>証明書の検証をスキップ（安全ではありません）</value></data>
+  <data name="SkipCertificateValidationHelp" xml:space="preserve"><value>このデバイスの HTTPS API と RTSPS ストリームでのみ、証明書とホスト名の検証を無効にします。通信は暗号化されますが、偽のコンソールに API キーやテレメトリのパスワードを盗まれる可能性があります。信頼できるネットワークでのみ使用してください。有効な間は CA ファイルが無視されます。</value></data>
+  <data name="StartingChannelNumber" xml:space="preserve"><value>割り当てる主チャンネル番号（例：1000 なら 1000.1、1000.2）</value></data>
+  <data name="StartingChannelNumberHelp" xml:space="preserve"><value>カメラは &lt;割り当てチャンネル&gt;.&lt;固定カメラ番号&gt; を使用します。このメジャー チャンネルを変更すると、ID やマイナー番号を変えずにすべてのカメラの番号が振り直されます。</value></data>
+  <data name="TelemetryPassword" xml:space="preserve"><value>ローカルテレメトリのパスワード（任意）</value></data>
+  <data name="TelemetryUsername" xml:space="preserve"><value>ローカルテレメトリのユーザー名（任意）</value></data>
+</root>

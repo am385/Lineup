@@ -1,12 +1,50 @@
+using Microsoft.Extensions.Localization;
+
 namespace Lineup.App.Web.Services;
 
 /// <summary>Maps the management host's built-in and custom guide publication downloads.</summary>
 internal static class GuideOutputEndpoints
 {
+    private const string GlobalPath = "api/xmltv";
+    private const string OutputPath = "api/guide-outputs";
+
+    /// <summary>Describes the browser-facing routes the management host serves for the edited guide output.</summary>
+    internal static IReadOnlyList<ApiEndpointDescriptor> Describe(GuideOutputSettingsModel output, IStringLocalizer<UiStrings> text)
+    {
+        if (!output.Enabled)
+        {
+            return [];
+        }
+        if (output.IsBuiltIn)
+        {
+            return [Document("primary", text["Settings_PrimaryEndpointLabel"], GlobalPath, text["Settings_GlobalXmltvEndpointHelp"])];
+        }
+
+        var endpoints = new List<ApiEndpointDescriptor>();
+        var key = output.Key.Trim();
+        if (GuideOutputKey.IsValid(key))
+        {
+            endpoints.Add(Document("primary", text["Settings_PrimaryEndpointLabel"], $"{OutputPath}/{key}"));
+        }
+        endpoints.Add(Document("stable-id", text["Settings_StableIdEndpointLabel"], $"{OutputPath}/{output.Id}", text["Settings_StableIdEndpointHelp"]));
+        return endpoints;
+    }
+
+    private static ApiEndpointDescriptor Document(string key, string label, string path, string? description = null) => new()
+    {
+        Key = key,
+        Label = label,
+        Description = description,
+        RelativePath = path,
+        Capabilities = ApiEndpointCapabilities.Copy | ApiEndpointCapabilities.Open | ApiEndpointCapabilities.Download,
+        OpenQuery = "download=false",
+        DownloadQuery = "download=true"
+    };
+
     /// <summary>Registers the existing guide download routes and their publication behavior.</summary>
     internal static void MapGuideOutputEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/xmltv", async Task<IResult> (
+        endpoints.MapGet("/" + GlobalPath, async Task<IResult> (
             ITopologyGuideService guides,
             ILineupSettingsService settings,
             IStreamingAdapterRegistry adapters,
@@ -25,7 +63,7 @@ internal static class GuideOutputEndpoints
             .WithSummary("Get the global XMLTV guide output")
             .WithDescription("Returns the built-in XMLTV output inline or as a file attachment. The download parameter defaults to true.");
 
-        endpoints.MapGet("/api/guide-outputs/{guideOutputIdentifier}", async Task<IResult> (
+        endpoints.MapGet("/" + OutputPath + "/{guideOutputIdentifier}", async Task<IResult> (
             string guideOutputIdentifier,
             ITopologyGuideService guides,
             ILineupSettingsService settings,

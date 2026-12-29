@@ -26,13 +26,16 @@
                         </div>
                         <code class="api-endpoint-url" title="@endpoint.Url">@endpoint.Url</code>
                         <div class="btn-group api-endpoint-actions" role="group" aria-label="@Text["Settings_ApiEndpointActions", endpoint.Label]">
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-secondary api-endpoint-copy"
-                                    title="@Text["Settings_ApiEndpointCopy", endpoint.Label]"
-                                    aria-label="@Text["Settings_ApiEndpointCopy", endpoint.Label]"
-                                    @onclick="() => CopyAsync(endpoint.Url)">
-                                <span class="bi bi-clipboard" aria-hidden="true"></span>
-                            </button>
+                            @if (endpoint.Capabilities.HasFlag(ApiEndpointCapabilities.Copy))
+                            {
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary api-endpoint-copy"
+                                        title="@Text["Settings_ApiEndpointCopy", endpoint.Label]"
+                                        aria-label="@Text["Settings_ApiEndpointCopy", endpoint.Label]"
+                                        @onclick="() => CopyAsync(endpoint.Url)">
+                                    <span class="bi bi-clipboard" aria-hidden="true"></span>
+                                </button>
+                            }
                             @if (endpoint.OpenUrl is { } openUrl)
                             {
                                 <a class="btn btn-sm btn-outline-secondary api-endpoint-open"

@@ -34,16 +34,28 @@ public sealed class WebPlayerVirtualTunerDriver : IVirtualTunerDriver, IAdapterS
         {
             VirtualOutputTransport.Http,
             VirtualOutputTransport.Https
-        },
-        ProtocolPaths =
+        }
+    };
+
+    /// <inheritdoc />
+    public VirtualOutputApiEndpoints GetApiEndpoints(VirtualDeviceId deviceId, AdapterConfiguration configuration) => new()
+    {
+        ManagementRootPath = "api/stream/cmaf",
+        DedicatedRootPath = "media",
+        Endpoints =
         [
-            "/media/{session}/manifest.mpd",
-            "/media/{session}/{fragment}"
+            new()
+            {
+                Key = "cmaf-start",
+                Label = PluginText.Get("CmafStart"),
+                Description = PluginText.Get("CmafStartHelp"),
+                RelativePath = "start/{channel}"
+            }
         ]
     };
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = WebPlayerVirtualTunerDriver.AdapterKind,
         Fields =
@@ -51,8 +63,8 @@ public sealed class WebPlayerVirtualTunerDriver : IVirtualTunerDriver, IAdapterS
             new AdapterSettingDescriptor
             {
                 Key = "extractEmbeddedCaptions",
-                Label = "Extract embedded captions",
-                Description = "Extract detected embedded captions for all Web Player viewers. Changes apply to new presentations; dedicated listeners reconfigure normally.",
+                Label = PluginText.Get("ExtractEmbeddedCaptions"),
+                Description = PluginText.Get("ExtractEmbeddedCaptionsHelp"),
                 Kind = AdapterSettingKind.Boolean,
                 CanClear = false
             }

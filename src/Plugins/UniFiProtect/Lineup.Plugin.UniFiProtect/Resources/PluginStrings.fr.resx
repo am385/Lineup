@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ApiKey" xml:space="preserve"><value>Clé API d’intégration Protect</value></data>
+  <data name="BaseUrl" xml:space="preserve"><value>URL HTTPS de la console Protect locale</value></data>
+  <data name="CertificateAuthorityFile" xml:space="preserve"><value>Fichier PEM d’autorité de confiance (facultatif, chemin local du serveur)</value></data>
+  <data name="CertificateAuthorityFileHelp" xml:space="preserve"><value>Le chemin PEM enregistré est conservé mais ignoré lorsque la validation des certificats est désactivée. Windows/Schannel exige plutôt que l’autorité soit dans le magasin de confiance du système.</value></data>
+  <data name="CreateRtspsStreamsIfMissing" xml:space="preserve"><value>Créer le flux RTSPS s’il est absent de la caméra sélectionnée</value></data>
+  <data name="CreateRtspsStreamsIfMissingHelp" xml:space="preserve"><value>Désactivé par défaut. Après enregistrement, la sélection d’un canal peut activer uniquement la qualité RTSPS demandée manquante sur une caméra, y compris dans une vue en direct. Nécessite une clé API autorisée en écriture. La modification, les tests de connexion et la découverte ne créent jamais de flux. Désactiver cette option ne supprime pas les flux existants.</value></data>
+  <data name="EnableLiveViews" xml:space="preserve"><value>Activer les vues en direct</value></data>
+  <data name="LiveViewMajorChannelNumber" xml:space="preserve"><value>Numéro de canal principal des vues en direct</value></data>
+  <data name="MaximumStreams" xml:space="preserve"><value>Flux source simultanés maximum (pas le nombre de caméras)</value></data>
+  <data name="Probe_Cameras" xml:space="preserve"><value>Caméras</value></data>
+  <data name="Probe_ConsoleName" xml:space="preserve"><value>Nom de la console</value></data>
+  <data name="Probe_ConsoleNameUnavailable" xml:space="preserve"><value>Non fourni par Protect</value></data>
+  <data name="Probe_ProtectVersion" xml:space="preserve"><value>Version de Protect</value></data>
+  <data name="Probe_SignalTelemetry" xml:space="preserve"><value>Télémétrie du signal</value></data>
+  <data name="Probe_SignalTelemetryUnavailable" xml:space="preserve"><value>Nécessite la télémétrie locale privée facultative ; les valeurs indisponibles ne sont pas synthétisées.</value></data>
+  <data name="Quality" xml:space="preserve"><value>Qualité du flux Protect</value></data>
+  <data name="QualityHigh" xml:space="preserve"><value>Haute</value></data>
+  <data name="QualityLow" xml:space="preserve"><value>Basse</value></data>
+  <data name="QualityMedium" xml:space="preserve"><value>Moyenne</value></data>
+  <data name="SkipCertificateValidation" xml:space="preserve"><value>Ignorer la validation du certificat (non sécurisé)</value></data>
+  <data name="SkipCertificateValidationHelp" xml:space="preserve"><value>Désactive les vérifications du certificat et du nom d’hôte uniquement pour l’API HTTPS et les flux RTSPS de cet appareil. Le trafic reste chiffré, mais une console usurpée peut voler la clé API ou le mot de passe de télémétrie. À utiliser uniquement sur un réseau de confiance. Les fichiers d’autorité sont ignorés lorsque cette option est activée.</value></data>
+  <data name="StartingChannelNumber" xml:space="preserve"><value>Numéro de canal principal attribué (par ex. 1000 pour 1000.1, 1000.2)</value></data>
+  <data name="StartingChannelNumberHelp" xml:space="preserve"><value>Les caméras utilisent &lt;chaîne attribuée&gt;.&lt;numéro de caméra stable&gt;. Modifier ce numéro principal renumérote toutes les caméras sans changer leurs identités ni leurs numéros secondaires.</value></data>
+  <data name="TelemetryPassword" xml:space="preserve"><value>Mot de passe local de télémétrie (facultatif)</value></data>
+  <data name="TelemetryUsername" xml:space="preserve"><value>Utilisateur local de télémétrie (facultatif)</value></data>
+</root>

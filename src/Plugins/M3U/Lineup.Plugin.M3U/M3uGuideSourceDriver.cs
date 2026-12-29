@@ -41,26 +41,26 @@ public sealed class M3uGuideSourceDriver : IGuideSourceDriver, IAdapterSettingsP
     public bool SupportsUserCreation => true;
 
     /// <inheritdoc />
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = DriverKind,
         Fields =
         [
             new()
             {
-                Key = "guideUrl", Label = "XMLTV guide URL", Kind = AdapterSettingKind.Secret,
-                Description = "Optional HTTP or HTTPS XMLTV address, which may be gzip-compressed. When empty, the guide URLs advertised by the subscribed playlists are used."
+                Key = "guideUrl", Label = PluginText.Get("GuideUrl"), Kind = AdapterSettingKind.Secret,
+                Description = PluginText.Get("GuideUrlHelp")
             },
-            new() { Key = "userAgent", Label = "HTTP user agent", Kind = AdapterSettingKind.Text },
+            new() { Key = "userAgent", Label = PluginText.Get("UserAgent"), Kind = AdapterSettingKind.Text },
             new()
             {
-                Key = "importAllChannels", Label = "Import all guide channels", Kind = AdapterSettingKind.Boolean, CanClear = false,
-                Description = "Import every XMLTV channel instead of only channels whose identifiers match a playlist tvg-id. Large guides can use significant storage."
+                Key = "importAllChannels", Label = PluginText.Get("GuideImportAllChannels"), Kind = AdapterSettingKind.Boolean, CanClear = false,
+                Description = PluginText.Get("GuideImportAllChannelsHelp")
             },
             new()
             {
-                Key = "skipCertificateValidation", Label = "Skip certificate validation (insecure)", Kind = AdapterSettingKind.Boolean, CanClear = false,
-                Description = "Disable certificate and hostname checks for this guide's HTTPS connections only."
+                Key = "skipCertificateValidation", Label = PluginText.Get("SkipCertificateValidation"), Kind = AdapterSettingKind.Boolean, CanClear = false,
+                Description = PluginText.Get("GuideSkipCertificateValidationHelp")
             }
         ]
     };

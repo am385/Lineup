@@ -1,7 +1,4 @@
-using System.Globalization;
-using Lineup.Plugin.GuideOutputs.Xmltv.Plugin;
-using Lineup.Plugin.LineupLink.Protocol;
-using Lineup.Plugin.M3U;
+using System.Text.Json;
 using Microsoft.Extensions.Localization;
 
 namespace Lineup.App.Web.Services;
@@ -21,6 +18,9 @@ public sealed record ApiEndpoint
     /// <summary>Gets the absolute address clients use.</summary>
     public required string Url { get; init; }
 
+    /// <summary>Gets the supported actions and access requirements.</summary>
+    public ApiEndpointCapabilities Capabilities { get; init; } = ApiEndpointCapabilities.Copy;
+
     /// <summary>Gets an optional absolute address that opens the endpoint in a browser.</summary>
     public string? OpenUrl { get; init; }
 
@@ -34,51 +34,41 @@ public static class ApiEndpointCatalog
     /// <summary>Gets the endpoints a virtual device publishes for its selected hosting mode.</summary>
     /// <param name="device">The edited virtual device.</param>
     /// <param name="managementBaseUri">The management UI root used when no advertised address is configured.</param>
-    /// <param name="text">The UI string localizer.</param>
-    /// <returns>The endpoints, or an empty list when the output is disabled or its listener address is incomplete.</returns>
-    public static IReadOnlyList<ApiEndpoint> ForVirtualDevice(VirtualDeviceSettingsModel device, Uri managementBaseUri, IStringLocalizer<UiStrings> text)
+    /// <param name="driver">The registered driver for the edited output, if present.</param>
+    /// <returns>The endpoints, or an empty list when the output does not have a usable description or base URL, or its driver cannot describe the edited configuration.</returns>
+    public static IReadOnlyList<ApiEndpoint> ForVirtualDevice(VirtualDeviceSettingsModel device, Uri managementBaseUri, IVirtualTunerDriver? driver)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(managementBaseUri);
-        ArgumentNullException.ThrowIfNull(text);
-        if (!device.Enabled)
+        if (!device.Enabled || driver is null)
         {
             return [];
         }
-        var managementRoot = EnsureTrailingSlash(managementBaseUri);
-        Uri? listenerRoot = null;
-        if (device.UseDedicatedListener)
+        var listenerRoot = device.UseDedicatedListener ? TryGetListenerRoot(device) : null;
+        if (device.UseDedicatedListener && listenerRoot is null)
         {
-            listenerRoot = TryCreateRoot(device.EffectivePublicBaseUri);
-            if (listenerRoot is null)
-            {
-                return [];
-            }
+            return [];
         }
-        if (device.IsWebPlayer)
+
+        VirtualOutputApiEndpoints? description;
+        try
         {
-            var mediaPath = listenerRoot is null ? "api/stream/cmaf/" : "media/";
-            var start = (listenerRoot ?? managementRoot).AbsoluteUri + mediaPath + "start/{channel}";
-            return [new ApiEndpoint { Key = "cmaf-start", Label = text["Settings_EndpointCmafStart"], Description = text["Settings_EndpointCmafStartHelp"], Url = start }];
+            description = driver.GetApiEndpoints(device.Id, TopologySettingsEditor.BuildVirtualAdapter(device, includeAccessGrants: false));
         }
-        if (device.IsHdHomeRun)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or JsonException or FormatException)
         {
-            var root = listenerRoot ?? CreateHdHomeRunManagementRoot(device, managementRoot);
-            return root is null ? [] : CreateHdHomeRunEndpoints(root, text);
+            // Endpoint previews are rendered from in-progress edits; a plugin that cannot describe them must not break the Settings circuit.
+            return [];
         }
-        if (device.IsLineupLink)
+
+        if (description is null)
         {
-            var root = listenerRoot ?? TryCreateRoot(device.LinkPublicBaseUrl) ?? managementRoot;
-            var api = new Uri(root, LineupLinkProtocol.DevicePath(device.Id.Value).TrimStart('/') + "/").AbsoluteUri;
-            return [new ApiEndpoint { Key = "lineup-link", Label = text["Settings_EndpointLineupLinkApi"], Description = text["Settings_EndpointLineupLinkApiHelp"], Url = api }];
+            return [];
         }
-        if (device.IsM3uOutput)
-        {
-            var root = listenerRoot ?? new Uri(ReadM3uAdvertisedBaseUri(device) ?? managementRoot, $"m3u/{device.Id.Value:D}/");
-            var playlist = new Uri(root, M3uOutputPlaylistBuilder.PlaylistPath).AbsoluteUri;
-            return [new ApiEndpoint { Key = "playlist", Label = text["Settings_EndpointPlaylist"], Description = text["Settings_EndpointPlaylistHelp"], Url = playlist, OpenUrl = playlist }];
-        }
-        return [];
+
+        var root = listenerRoot ?? TryCreateRoot(description.AdvertisedBaseUrl) ?? TryNormalizeRoot(managementBaseUri);
+        var path = device.UseDedicatedListener ? description.DedicatedRootPath : description.ManagementRootPath;
+        return root is null ? [] : Resolve(AppendRootPath(root, path), description.Endpoints);
     }
 
     /// <summary>Gets the endpoints that serve a guide output.</summary>
@@ -91,75 +81,47 @@ public static class ApiEndpointCatalog
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(managementBaseUri);
         ArgumentNullException.ThrowIfNull(text);
-        if (!output.Enabled)
-        {
-            return [];
-        }
-        var managementRoot = EnsureTrailingSlash(managementBaseUri);
-        if (output.IsBuiltIn && string.Equals(output.Kind, XmltvGuideOutputDriver.AdapterKind, StringComparison.OrdinalIgnoreCase))
-        {
-            return [CreateGuideEndpoint("primary", text["Settings_PrimaryEndpointLabel"], text["Settings_GlobalXmltvEndpointHelp"], new Uri(managementRoot, "api/xmltv"))];
-        }
-        var endpoints = new List<ApiEndpoint>();
-        var key = output.Key.Trim();
-        if (key.Length > 0)
-        {
-            endpoints.Add(CreateGuideEndpoint("primary", text["Settings_PrimaryEndpointLabel"], null, new Uri(managementRoot, $"api/guide-outputs/{Uri.EscapeDataString(key)}")));
-        }
-        var stableId = new Uri(managementRoot, $"api/guide-outputs/{output.Id}");
-        endpoints.Add(CreateGuideEndpoint("stable-id", text["Settings_StableIdEndpointLabel"], text["Settings_StableIdEndpointHelp"], stableId));
-        return endpoints;
+        var root = TryNormalizeRoot(managementBaseUri);
+        return root is null ? [] : Resolve(root, GuideOutputEndpoints.Describe(output, text));
     }
 
-    private static ApiEndpoint CreateGuideEndpoint(string key, string label, string? description, Uri endpoint) => new()
+    private static IReadOnlyList<ApiEndpoint> Resolve(string root, IReadOnlyList<ApiEndpointDescriptor> descriptors) => descriptors.Select(descriptor =>
     {
-        Key = key,
-        Label = label,
-        Description = description,
-        Url = endpoint.AbsoluteUri,
-        OpenUrl = $"{endpoint.AbsoluteUri}?download=false",
-        DownloadUrl = $"{endpoint.AbsoluteUri}?download=true"
-    };
-
-    private static IReadOnlyList<ApiEndpoint> CreateHdHomeRunEndpoints(Uri root, IStringLocalizer<UiStrings> text)
-    {
-        ApiEndpoint Document(string key, string label, string path)
+        // Paths are already URI-escaped except for literal placeholders in copyable route templates.
+        var url = root + descriptor.RelativePath;
+        return new ApiEndpoint
         {
-            var url = new Uri(root, path).AbsoluteUri;
-            return new ApiEndpoint { Key = key, Label = text[label], Url = url, OpenUrl = url };
-        }
-        return
-        [
-            new ApiEndpoint { Key = "device", Label = text["Settings_EndpointDeviceUrl"], Description = text["Settings_EndpointDeviceUrlHelp"], Url = root.AbsoluteUri },
-            Document("discover", "Settings_EndpointDiscovery", "discover.json"),
-            Document("lineup-json", "Settings_EndpointLineupJson", "lineup.json"),
-            Document("lineup-m3u", "Settings_EndpointLineupM3u", "lineup.m3u")
-        ];
-    }
+            Key = descriptor.Key,
+            Label = descriptor.Label,
+            Description = descriptor.Description,
+            Url = url,
+            Capabilities = descriptor.Capabilities,
+            OpenUrl = descriptor.Capabilities.HasFlag(ApiEndpointCapabilities.Open) ? AddQuery(url, descriptor.OpenQuery) : null,
+            DownloadUrl = descriptor.Capabilities.HasFlag(ApiEndpointCapabilities.Download) ? AddQuery(url, descriptor.DownloadQuery) : null
+        };
+    }).ToArray();
 
-    private static Uri? CreateHdHomeRunManagementRoot(VirtualDeviceSettingsModel device, Uri managementRoot)
+    private static string AppendRootPath(string root, string path) => path.Length == 0 ? root : root + path.TrimEnd('/') + "/";
+
+    private static string AddQuery(string url, string? query) => string.IsNullOrEmpty(query) ? url : $"{url}?{query}";
+
+    private static string? TryGetListenerRoot(VirtualDeviceSettingsModel device)
     {
-        var root = TryCreateRoot(device.AdvertisedBaseUrl) ?? managementRoot;
-        var deviceIdText = TopologySettingsEditor.NormalizeExternalDeviceId(device);
-        if (!HdHomeRunProxyIdentity.IsValidDeviceId(deviceIdText))
+        if (device.ListenerPort is < 1 or > 65_535 || TopologySettingsEditor.SplitList(device.ListenerAddresses).Count == 0)
         {
             return null;
         }
-        var deviceId = uint.Parse(deviceIdText, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-        return HdHomeRunProxyProfileResolver.GetProfileBaseUri(root, deviceId, isPrimary: false);
+        return TryCreateRoot(device.EffectivePublicBaseUri);
     }
 
-    private static Uri? ReadM3uAdvertisedBaseUri(VirtualDeviceSettingsModel device) =>
-        AdapterConfigurationReader.TryRead(device.AdapterConfiguration, M3uOutputConfiguration.Read)?.GetAdvertisedBaseUri();
+    private static string? TryCreateRoot(string? value) => Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) ? TryNormalizeRoot(uri) : null;
 
-    private static Uri? TryCreateRoot(string? value)
+    private static string? TryNormalizeRoot(Uri uri)
     {
-        if (!Uri.TryCreate(value?.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Query.Length > 0)
+        if (!uri.IsAbsoluteUri || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
         {
             return null;
         }
-        return EnsureTrailingSlash(uri);
+        return uri.AbsoluteUri.EndsWith('/') ? uri.AbsoluteUri : uri.AbsoluteUri + "/";
     }
-
-    private static Uri EnsureTrailingSlash(Uri uri) => uri.AbsoluteUri.EndsWith('/') ? uri : new Uri(uri.AbsoluteUri + "/");
 }
