@@ -6,7 +6,10 @@ namespace Lineup.Core.Extensibility.Configuration;
 /// <summary>Exposes portable editing behavior for one adapter configuration.</summary>
 public interface IAdapterSettingsProvider
 {
-    /// <summary>Gets the frontend-neutral descriptor.</summary>
+    /// <summary>
+    /// Gets the frontend-neutral descriptor. Labels, descriptions and choice labels are localized for <see cref="System.Globalization.CultureInfo.CurrentUICulture"/>
+    /// when read, so frontends must identify fields and choices by <see cref="AdapterSettingDescriptor.Key"/> and <see cref="AdapterSettingChoice.Value"/>.
+    /// </summary>
     AdapterSettingsDescriptor SettingsDescriptor { get; }
 
     /// <summary>Reads current editable values without exposing persisted secrets.</summary>

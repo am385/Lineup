@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Lineup.Core.Common.Configuration;
+using Lineup.Core.Extensibility.Configuration;
 using Lineup.Plugin.LineupLink.Protocol;
 using Lineup.Plugin.LineupLink.Virtual;
 using Lineup.Plugin.GuideOutputs.Xmltv.Plugin;
@@ -1041,6 +1042,24 @@ public partial class Settings : IDisposable
     internal bool SupportsPhysicalDeviceProbe(PhysicalDeviceSettingsModel device) =>
         FindPhysicalTunerDriver(device) is IPhysicalDeviceProbe;
 
+    /// <summary>Gets the plugin-localized settings descriptor for a physical device.</summary>
+    /// <param name="device">Physical device being edited.</param>
+    /// <returns>The registered driver's descriptor, or <see langword="null"/> when it exposes none.</returns>
+    internal AdapterSettingsDescriptor? GetSettingsDescriptor(PhysicalDeviceSettingsModel device) =>
+        (FindPhysicalTunerDriver(device) as IAdapterSettingsProvider)?.SettingsDescriptor;
+
+    /// <summary>Gets the plugin-localized settings descriptor for a virtual device.</summary>
+    /// <param name="device">Virtual device being edited.</param>
+    /// <returns>The registered driver's descriptor, or <see langword="null"/> when it exposes none.</returns>
+    internal AdapterSettingsDescriptor? GetSettingsDescriptor(VirtualDeviceSettingsModel device) =>
+        (FindVirtualTunerDriver(device) as IAdapterSettingsProvider)?.SettingsDescriptor;
+
+    /// <summary>Gets the plugin-localized settings descriptor for a guide source.</summary>
+    /// <param name="source">Guide source being edited.</param>
+    /// <returns>The registered driver's descriptor, or <see langword="null"/> when it exposes none.</returns>
+    internal AdapterSettingsDescriptor? GetSettingsDescriptor(GuideSourceSettingsModel source) =>
+        (GuideSourceDrivers.FirstOrDefault(driver => string.Equals(driver.Kind, source.Kind, StringComparison.OrdinalIgnoreCase)) as IAdapterSettingsProvider)?.SettingsDescriptor;
+
     /// <summary>Gets physical device probe state.</summary>
     /// <param name="device">The device value.</param>
     /// <returns>The operation's result.</returns>
@@ -1164,7 +1183,11 @@ public partial class Settings : IDisposable
     /// <param name="device">The device value.</param>
     /// <returns>The operation's result.</returns>
     internal string GetVirtualDeviceTypeName(VirtualDeviceSettingsModel device) =>
-        VirtualTunerDrivers.FirstOrDefault(driver => string.Equals(driver.Kind, device.Kind, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? device.Kind;
+        FindVirtualTunerDriver(device)?.DisplayName ?? device.Kind;
+
+    /// <summary>Finds the registered driver for a virtual device, including drivers for built-in devices.</summary>
+    internal IVirtualTunerDriver? FindVirtualTunerDriver(VirtualDeviceSettingsModel device) =>
+        VirtualTunerDrivers.FirstOrDefault(driver => string.Equals(driver.Kind, device.Kind, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Shows guide source type picker.</summary>
     internal void ShowGuideSourceTypePicker()
@@ -1410,8 +1433,7 @@ public partial class Settings : IDisposable
     /// <param name="physical">The physical value.</param>
     /// <returns>The operation's result.</returns>
     internal bool IsVirtualCompatible(VirtualDeviceSettingsModel device, PhysicalDeviceSettingsModel physical) =>
-        VirtualTunerDrivers.FirstOrDefault(driver => string.Equals(driver.Kind, device.Kind, StringComparison.OrdinalIgnoreCase))
-            ?.SupportsPhysicalAdapter(physical.Kind) == true;
+        FindVirtualTunerDriver(device)?.SupportsPhysicalAdapter(physical.Kind) == true;
 
     /// <summary>Represents the physical device probe state.</summary>
     internal sealed record PhysicalDeviceProbeState

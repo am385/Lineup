@@ -230,10 +230,10 @@ public sealed record PhysicalDeviceProbeResult
 /// </summary>
 public sealed record PhysicalDeviceProbeDetail
 {
-    /// <summary>Gets the display label.</summary>
+    /// <summary>Gets the display label, localized by the plugin for the current UI culture.</summary>
     public required string Label { get; init; }
 
-    /// <summary>Gets the display value.</summary>
+    /// <summary>Gets the display value. Plugin-authored text is localized; device-reported values are returned unchanged.</summary>
     public required string Value { get; init; }
 }
 

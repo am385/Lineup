@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="LineupLinkApi" xml:space="preserve"><value>API Lineup Link</value></data>
+  <data name="LineupLinkApiHelp" xml:space="preserve"><value>Richiede una concessione di accesso; i client si connettono con un pacchetto di connessione</value></data>
+  <data name="PhysicalAccessToken" xml:space="preserve"><value>Accesso al gettone</value></data>
+  <data name="PhysicalAccessTokenHelp" xml:space="preserve"><value>Token del cuscinetto rilasciato dal dispositivo virtuale remoto. Trattala come password.</value></data>
+  <data name="PhysicalBaseUrl" xml:space="preserve"><value>Lineup URL</value></data>
+  <data name="PhysicalBaseUrlHelp" xml:space="preserve"><value>Base URL usato per richiedere metadati del dispositivo, canali, stato del sintonizzatore e flussi dall'host Lineup remoto.</value></data>
+  <data name="PhysicalCertificateSha256" xml:space="preserve"><value>Certificato SHA-256 (opzionale)</value></data>
+  <data name="PhysicalCertificateSha256Help" xml:space="preserve"><value>La fiducia del certificato operativo-sistema è sempre necessaria; pinning aggiunge un controllo preciso delle impronte.</value></data>
+  <data name="PhysicalTransportSecurity" xml:space="preserve"><value>Sicurezza dei trasporti</value></data>
+  <data name="PhysicalTransportSecurityHelp" xml:space="preserve"><value>HTTPS crittografa le credenziali e il traffico in streaming. HTTP dovrebbe essere utilizzato solo su una rete privata di fiducia.</value></data>
+  <data name="PhysicalVirtualDeviceId" xml:space="preserve"><value>Dispositivo virtuale remoto ID</value></data>
+  <data name="PhysicalVirtualDeviceIdHelp" xml:space="preserve"><value>Stabile ID dell'output virtuale Lineup Link esportato dall'host remoto.</value></data>
+  <data name="Probe_GuideAvailable" xml:space="preserve"><value>Guida disponibile</value></data>
+  <data name="Probe_InstanceId" xml:space="preserve"><value>ID istanza Lineup</value></data>
+  <data name="Probe_No" xml:space="preserve"><value>No</value></data>
+  <data name="Probe_ProtocolVersion" xml:space="preserve"><value>Versione del protocollo</value></data>
+  <data name="Probe_RemoteOutput" xml:space="preserve"><value>Uscita remota</value></data>
+  <data name="Probe_Tuners" xml:space="preserve"><value>Sintonizzatori</value></data>
+  <data name="Probe_Unlimited" xml:space="preserve"><value>Illimitato</value></data>
+  <data name="Probe_VirtualDeviceId" xml:space="preserve"><value>ID dispositivo virtuale</value></data>
+  <data name="Probe_Yes" xml:space="preserve"><value>Sì</value></data>
+  <data name="VirtualCertificateSha256" xml:space="preserve"><value>Perno del certificato del pacchetto di connessione (opzionale)</value></data>
+  <data name="VirtualCertificateSha256Help" xml:space="preserve"><value>Esatta impronta digitale del certificato SHA-256 inclusa nei pacchetti esportati. Questo è separato dal riferimento del certificato utilizzato da un ascoltatore dedicato HTTPS.</value></data>
+  <data name="VirtualExposeUpstreamStatus" xml:space="preserve"><value>Esporre lo stato dei sintonizzatori a monte</value></data>
+  <data name="VirtualExposeUpstreamStatusHelp" xml:space="preserve"><value>Disattivato per impostazione predefinita. Condivide attività e segnale di tutti i sintonizzatori a monte sottoscritti con i client collegati. Il segnale dei propri flussi attivi è sempre disponibile.</value></data>
+  <data name="VirtualInstanceId" xml:space="preserve"><value>ID istanza</value></data>
+  <data name="VirtualPublicBaseUrl" xml:space="preserve"><value>Lineup URL (opzionale)</value></data>
+  <data name="VirtualPublicBaseUrlHelp" xml:space="preserve"><value>Gestione esternamente raggiungibile-host URL scritto in pacchetti di connessione esportati. I Bundles usano un indirizzo null quando questo viene lasciato vuoto.</value></data>
+  <data name="VirtualRequireEncryption" xml:space="preserve"><value>Richiedere HTTPS</value></data>
+  <data name="VirtualRequireEncryptionHelp" xml:space="preserve"><value>Reiezioni non crittografate Lineup Link richieste e pubblicizza un endpoint HTTPS nei pacchetti esportati.</value></data>
+</root>

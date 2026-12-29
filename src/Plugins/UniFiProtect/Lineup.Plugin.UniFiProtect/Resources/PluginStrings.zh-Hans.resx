@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ApiKey" xml:space="preserve"><value>Protect 集成 API 密钥</value></data>
+  <data name="BaseUrl" xml:space="preserve"><value>本地 Protect 控制台 HTTPS URL</value></data>
+  <data name="CertificateAuthorityFile" xml:space="preserve"><value>受信任的 CA PEM 文件（可选，服务器本地路径）</value></data>
+  <data name="CertificateAuthorityFileHelp" xml:space="preserve"><value>跳过证书验证时，已保存的 PEM 路径会保留，但会被忽略。Windows/Schannel 则要求将 CA 加入操作系统的信任存储。</value></data>
+  <data name="CreateRtspsStreamsIfMissing" xml:space="preserve"><value>所选摄像头未提供 RTSPS 流时创建</value></data>
+  <data name="CreateRtspsStreamsIfMissingHelp" xml:space="preserve"><value>默认关闭。保存后，调谐频道时可仅启用摄像头上所请求但缺失的 RTSPS 画质，也适用于实时视图成员。需要 API 密钥的写入权限。编辑、连接测试和发现绝不会创建流。关闭此选项不会删除已有流。</value></data>
+  <data name="EnableLiveViews" xml:space="preserve"><value>启用实时视图</value></data>
+  <data name="LiveViewMajorChannelNumber" xml:space="preserve"><value>实时视图主频道号</value></data>
+  <data name="MaximumStreams" xml:space="preserve"><value>最大并发源流数（不是摄像头数量）</value></data>
+  <data name="Probe_Cameras" xml:space="preserve"><value>摄像机</value></data>
+  <data name="Probe_ConsoleName" xml:space="preserve"><value>控制台名称</value></data>
+  <data name="Probe_ConsoleNameUnavailable" xml:space="preserve"><value>Protect 未提供</value></data>
+  <data name="Probe_ProtectVersion" xml:space="preserve"><value>Protect 版本</value></data>
+  <data name="Probe_SignalTelemetry" xml:space="preserve"><value>信号遥测</value></data>
+  <data name="Probe_SignalTelemetryUnavailable" xml:space="preserve"><value>需要可选的私有本地遥测；不会合成不可用的值。</value></data>
+  <data name="Quality" xml:space="preserve"><value>Protect 流画质</value></data>
+  <data name="QualityHigh" xml:space="preserve"><value>高</value></data>
+  <data name="QualityLow" xml:space="preserve"><value>低</value></data>
+  <data name="QualityMedium" xml:space="preserve"><value>中</value></data>
+  <data name="SkipCertificateValidation" xml:space="preserve"><value>跳过证书验证（不安全）</value></data>
+  <data name="SkipCertificateValidationHelp" xml:space="preserve"><value>仅对本设备的 HTTPS API 和 RTSPS 流禁用证书及主机名验证。流量仍然加密，但冒充的控制台可能窃取 API 密钥或遥测密码。仅在可信网络中使用。启用时将忽略 CA 文件。</value></data>
+  <data name="StartingChannelNumber" xml:space="preserve"><value>分配的主频道号（例如，1000 对应 1000.1、1000.2）</value></data>
+  <data name="StartingChannelNumberHelp" xml:space="preserve"><value>摄像机使用 &lt;分配的频道&gt;.&lt;固定摄像机编号&gt;。更改此主频道会重新编号所有摄像机，但不会更改其标识或次编号。</value></data>
+  <data name="TelemetryPassword" xml:space="preserve"><value>本地遥测密码（可选）</value></data>
+  <data name="TelemetryUsername" xml:space="preserve"><value>本地遥测用户名（可选）</value></data>
+</root>

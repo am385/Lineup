@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -230,6 +231,7 @@ public sealed class HDHomeRunPhysicalTunerDriverTests
     public async Task Discovery_ModelControlsCapabilityAndExplicitProfileAdmission(string model, bool supported)
     {
         // Arrange
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         var discovery = DiscoverJson(1).Replace("\"HDFX\"", JsonSerializer.Serialize(model), StringComparison.Ordinal)
             .Replace("HDHomeRun FLEX", "HDHomeRun EXTEND", StringComparison.Ordinal);
         var driver = CreateDriver(_ => JsonResponse(discovery));
@@ -491,6 +493,7 @@ public sealed class HDHomeRunPhysicalTunerDriverTests
     public async Task ProbeAsync_DiscoveryResponse_ReturnsIdentityAndSuggestedName()
     {
         // Arrange
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         var lineupRequests = 0;
         var driver = CreateDriver(request => request.RequestUri!.AbsolutePath switch
         {

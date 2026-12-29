@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="LineupLinkApi" xml:space="preserve"><value>Lineup Link API</value></data>
+  <data name="LineupLinkApiHelp" xml:space="preserve"><value>需要访问授权；客户端使用连接包进行连接</value></data>
+  <data name="PhysicalAccessToken" xml:space="preserve"><value>访问令牌</value></data>
+  <data name="PhysicalAccessTokenHelp" xml:space="preserve"><value>****** 由远程虚拟设备签发。请像密码一样妥善保管。</value></data>
+  <data name="PhysicalBaseUrl" xml:space="preserve"><value>远程 Lineup URL</value></data>
+  <data name="PhysicalBaseUrlHelp" xml:space="preserve"><value>用于从远程 Lineup 主机请求设备元数据、频道、调谐器状态和流的基础 URL。</value></data>
+  <data name="PhysicalCertificateSha256" xml:space="preserve"><value>证书 SHA-256 指纹（可选）</value></data>
+  <data name="PhysicalCertificateSha256Help" xml:space="preserve"><value>始终要求操作系统正常信任证书；固定证书还会添加精确的指纹检查。</value></data>
+  <data name="PhysicalTransportSecurity" xml:space="preserve"><value>传输安全</value></data>
+  <data name="PhysicalTransportSecurityHelp" xml:space="preserve"><value>HTTPS 会加密凭据和流量。HTTP 应仅在受信任的专用网络上使用。</value></data>
+  <data name="PhysicalVirtualDeviceId" xml:space="preserve"><value>远程虚拟设备 ID</value></data>
+  <data name="PhysicalVirtualDeviceIdHelp" xml:space="preserve"><value>远程主机导出的虚拟 Lineup Link 输出的稳定 ID。</value></data>
+  <data name="Probe_GuideAvailable" xml:space="preserve"><value>指南可用</value></data>
+  <data name="Probe_InstanceId" xml:space="preserve"><value>Lineup 实例 ID</value></data>
+  <data name="Probe_No" xml:space="preserve"><value>否</value></data>
+  <data name="Probe_ProtocolVersion" xml:space="preserve"><value>协议版本</value></data>
+  <data name="Probe_RemoteOutput" xml:space="preserve"><value>远程输出</value></data>
+  <data name="Probe_Tuners" xml:space="preserve"><value>调谐器</value></data>
+  <data name="Probe_Unlimited" xml:space="preserve"><value>无限制</value></data>
+  <data name="Probe_VirtualDeviceId" xml:space="preserve"><value>虚拟设备 ID</value></data>
+  <data name="Probe_Yes" xml:space="preserve"><value>是</value></data>
+  <data name="VirtualCertificateSha256" xml:space="preserve"><value>连接包证书固定指纹（可选）</value></data>
+  <data name="VirtualCertificateSha256Help" xml:space="preserve"><value>导出连接包中包含的精确 SHA-256 证书指纹。它与 HTTPS 专用监听器使用的证书引用彼此独立。</value></data>
+  <data name="VirtualExposeUpstreamStatus" xml:space="preserve"><value>公开上游调谐器状态</value></data>
+  <data name="VirtualExposeUpstreamStatusHelp" xml:space="preserve"><value>默认关闭。向关联客户端共享所有已订阅上游调谐器的活动和信号。客户端自身活动流的信号始终可用。</value></data>
+  <data name="VirtualInstanceId" xml:space="preserve"><value>实例 ID</value></data>
+  <data name="VirtualPublicBaseUrl" xml:space="preserve"><value>公共 Lineup URL（可选）</value></data>
+  <data name="VirtualPublicBaseUrlHelp" xml:space="preserve"><value>写入导出连接包、可从外部访问的管理主机 URL。留空时，连接包使用 null 地址。</value></data>
+  <data name="VirtualRequireEncryption" xml:space="preserve"><value>要求使用 HTTPS</value></data>
+  <data name="VirtualRequireEncryptionHelp" xml:space="preserve"><value>拒绝未加密的 Lineup Link 请求，并在导出的连接包中发布 HTTPS 端点。</value></data>
+</root>

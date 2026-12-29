@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ApiKey" xml:space="preserve"><value>Protect integration API key</value></data>
+  <data name="BaseUrl" xml:space="preserve"><value>Local Protect console HTTPS URL</value></data>
+  <data name="CertificateAuthorityFile" xml:space="preserve"><value>Trusted CA PEM file (optional, local server path)</value></data>
+  <data name="CertificateAuthorityFileHelp" xml:space="preserve"><value>The saved PEM path is retained but ignored when certificate validation is skipped. Windows/Schannel requires the CA in the operating system trust store instead.</value></data>
+  <data name="CreateRtspsStreamsIfMissing" xml:space="preserve"><value>Create RTSPS stream if not available on selected camera</value></data>
+  <data name="CreateRtspsStreamsIfMissingHelp" xml:space="preserve"><value>Off by default. After saving, a tune may enable only the requested missing RTSPS quality on a selected camera, including a Live View member. Requires API-key write permission. Editing, connection tests and discovery never create streams. Turning this off does not remove existing streams.</value></data>
+  <data name="EnableLiveViews" xml:space="preserve"><value>Enable Live Views</value></data>
+  <data name="LiveViewMajorChannelNumber" xml:space="preserve"><value>Live View major channel number</value></data>
+  <data name="MaximumStreams" xml:space="preserve"><value>Maximum simultaneous source streams (not camera count)</value></data>
+  <data name="Probe_Cameras" xml:space="preserve"><value>Cameras</value></data>
+  <data name="Probe_ConsoleName" xml:space="preserve"><value>Console name</value></data>
+  <data name="Probe_ConsoleNameUnavailable" xml:space="preserve"><value>Not provided by Protect</value></data>
+  <data name="Probe_ProtectVersion" xml:space="preserve"><value>Protect version</value></data>
+  <data name="Probe_SignalTelemetry" xml:space="preserve"><value>Signal telemetry</value></data>
+  <data name="Probe_SignalTelemetryUnavailable" xml:space="preserve"><value>Requires optional private local telemetry; unavailable values are not synthesized.</value></data>
+  <data name="Quality" xml:space="preserve"><value>Protect stream quality</value></data>
+  <data name="QualityHigh" xml:space="preserve"><value>High</value></data>
+  <data name="QualityLow" xml:space="preserve"><value>Low</value></data>
+  <data name="QualityMedium" xml:space="preserve"><value>Medium</value></data>
+  <data name="SkipCertificateValidation" xml:space="preserve"><value>Skip certificate validation (insecure)</value></data>
+  <data name="SkipCertificateValidationHelp" xml:space="preserve"><value>Disables certificate and hostname checks for this device's HTTPS API and RTSPS streams only. Traffic stays encrypted, but an impersonated console can steal the API key or telemetry password. Use only on a trusted network. CA files are ignored while enabled.</value></data>
+  <data name="StartingChannelNumber" xml:space="preserve"><value>Assigned major channel number (e.g. 1000 for 1000.1, 1000.2)</value></data>
+  <data name="StartingChannelNumberHelp" xml:space="preserve"><value>Cameras use &lt;assigned channel&gt;.&lt;stable camera number&gt;. Changing this major channel renumbers all cameras without changing their identities or minor numbers.</value></data>
+  <data name="TelemetryPassword" xml:space="preserve"><value>Local telemetry password (optional)</value></data>
+  <data name="TelemetryUsername" xml:space="preserve"><value>Local telemetry username (optional)</value></data>
+</root>

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ChannelNumbering" xml:space="preserve"><value>チャンネル番号の付け方</value></data>
+  <data name="ChannelNumberingPlaylist" xml:space="preserve"><value>プレイリストの番号を使用</value></data>
+  <data name="ChannelNumberingSequential" xml:space="preserve"><value>連番で付ける</value></data>
+  <data name="GuideImportAllChannels" xml:space="preserve"><value>番組表のすべてのチャンネルを取り込む</value></data>
+  <data name="GuideImportAllChannelsHelp" xml:space="preserve"><value>既定では、識別子がプレイリストの tvg-id と一致する番組表チャンネルのみを取り込みます。すべてのチャンネルを取り込むと手動で割り当てられますが、大きな番組表では多くの容量を使用する場合があります。</value></data>
+  <data name="GuideSkipCertificateValidationHelp" xml:space="preserve"><value>この番組表の HTTPS 接続に限り、証明書とホスト名の検証を無効にします。なりすましサーバーに番組表の資格情報を盗まれる可能性があります。信頼できるネットワークでのみ使用してください。</value></data>
+  <data name="GuideUrl" xml:space="preserve"><value>XMLTV 番組表 URL</value></data>
+  <data name="GuideUrlHelp" xml:space="preserve"><value>XMLTV 番組表の HTTP または HTTPS アドレス (省略可、gzip 圧縮可)。空欄の場合は、購読している各プレイリストが示す番組表を使用します。シークレットとして保存されます。保存済みの URL を維持するには空欄のままにします。</value></data>
+  <data name="MaximumStreams" xml:space="preserve"><value>最大ソースストリーム数</value></data>
+  <data name="MaximumStreamsHelp" xml:space="preserve"><value>このプレイリストでプロバイダーが許可する同時ストリーム数です。</value></data>
+  <data name="OutputAdvertisedBaseUrl" xml:space="preserve"><value>公開ベース URL</value></data>
+  <data name="OutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>プレイリストとストリームのリンクに使用する、外部から到達可能な Lineup のアドレス (リバース プロキシの URL など)。空欄の場合は現在閲覧中のアドレスを使用します。</value></data>
+  <data name="OutputGuideUrl" xml:space="preserve"><value>XMLTV ガイド URL</value></data>
+  <data name="OutputGuideUrlHelp" xml:space="preserve"><value>プレイリストのヘッダーでプレーヤーに通知する任意のガイド アドレス。Lineup の XMLTV ガイド出力は、このプレイリストと同じチャンネル識別子を使用します。</value></data>
+  <data name="PhysicalSkipCertificateValidationHelp" xml:space="preserve"><value>このソースの HTTPS および RTSPS 接続に限り、証明書とホスト名の検証を無効にします。なりすましサーバーにプレイリストの資格情報を盗まれる可能性があります。信頼できるネットワークでのみ使用してください。</value></data>
+  <data name="Playlist" xml:space="preserve"><value>プレイリスト</value></data>
+  <data name="PlaylistHelp" xml:space="preserve"><value>IPTV プレーヤーに追加します</value></data>
+  <data name="PlaylistUrl" xml:space="preserve"><value>プレイリスト URL</value></data>
+  <data name="PlaylistUrlHelp" xml:space="preserve"><value>プロバイダーはプレイリストのアドレスに資格情報を含めることが多いため、シークレットとして保存されます。保存済みの URL を維持するには空欄のままにします。</value></data>
+  <data name="Probe_Channels" xml:space="preserve"><value>チャンネル</value></data>
+  <data name="Probe_GuideAdvertised" xml:space="preserve"><value>ガイドの告知</value></data>
+  <data name="Probe_No" xml:space="preserve"><value>いいえ</value></data>
+  <data name="Probe_PlaylistHost" xml:space="preserve"><value>プレイリストのホスト</value></data>
+  <data name="Probe_SkippedEntries" xml:space="preserve"><value>スキップされたエントリ</value></data>
+  <data name="Probe_Yes" xml:space="preserve"><value>はい</value></data>
+  <data name="SkipCertificateValidation" xml:space="preserve"><value>証明書の検証をスキップ (安全ではありません)</value></data>
+  <data name="StartingChannelNumber" xml:space="preserve"><value>連番の開始チャンネル番号</value></data>
+  <data name="StartingChannelNumberHelp" xml:space="preserve"><value>プレイリスト内で一意の番号がないチャンネルに割り当てます。プレイリストで使用済みの番号はスキップします。</value></data>
+  <data name="UserAgent" xml:space="preserve"><value>HTTP ユーザーエージェント</value></data>
+</root>

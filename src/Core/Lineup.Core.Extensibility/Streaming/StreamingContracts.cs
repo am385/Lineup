@@ -156,6 +156,10 @@ public interface IVirtualTunerDriver
     /// <summary>Gets host-neutral listener and discovery capabilities.</summary>
     VirtualOutputCapabilities OutputCapabilities => new();
 
+    /// <summary>Describes the client-facing APIs for the current settings, or returns null when there are no usable endpoints.</summary>
+    /// <remarks>Implementations must support unsaved configuration, localize their descriptions, and never include access credentials.</remarks>
+    VirtualOutputApiEndpoints? GetApiEndpoints(VirtualDeviceId deviceId, AdapterConfiguration configuration) => null;
+
     /// <summary>Gets whether this virtual adapter can consume one physical adapter kind.</summary>
     bool SupportsPhysicalAdapter(string physicalAdapterKind) => true;
 

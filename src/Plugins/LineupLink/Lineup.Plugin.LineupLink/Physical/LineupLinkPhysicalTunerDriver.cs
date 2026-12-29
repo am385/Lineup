@@ -30,19 +30,44 @@ public sealed class LineupLinkPhysicalTunerDriver : IPhysicalTunerDriver, IPhysi
         SupportsHardwareTranscoding = false
     };
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = LineupLinkProtocol.AdapterKind,
         Fields =
         [
-            new AdapterSettingDescriptor { Key = "baseUrl", Label = "Remote base URL", Kind = AdapterSettingKind.Uri, IsRequired = true, CanClear = false },
-            new AdapterSettingDescriptor { Key = "virtualDeviceId", Label = "Remote virtual-device ID", Kind = AdapterSettingKind.Guid, IsRequired = true, CanClear = false },
-            new AdapterSettingDescriptor { Key = "accessToken", Label = "Access token", Kind = AdapterSettingKind.Secret, IsRequired = true, CanClear = false },
+            new AdapterSettingDescriptor
+            {
+                Key = "baseUrl",
+                Label = PluginText.Get("PhysicalBaseUrl"),
+                Description = PluginText.Get("PhysicalBaseUrlHelp"),
+                Kind = AdapterSettingKind.Uri,
+                IsRequired = true,
+                CanClear = false
+            },
+            new AdapterSettingDescriptor
+            {
+                Key = "virtualDeviceId",
+                Label = PluginText.Get("PhysicalVirtualDeviceId"),
+                Description = PluginText.Get("PhysicalVirtualDeviceIdHelp"),
+                Kind = AdapterSettingKind.Guid,
+                IsRequired = true,
+                CanClear = false
+            },
+            new AdapterSettingDescriptor
+            {
+                Key = "accessToken",
+                Label = PluginText.Get("PhysicalAccessToken"),
+                Description = PluginText.Get("PhysicalAccessTokenHelp"),
+                Kind = AdapterSettingKind.Secret,
+                IsRequired = true,
+                CanClear = false
+            },
             new AdapterSettingDescriptor
             {
                 Key = "transportSecurity",
-                Label = "Transport security",
+                Label = PluginText.Get("PhysicalTransportSecurity"),
+                Description = PluginText.Get("PhysicalTransportSecurityHelp"),
                 Kind = AdapterSettingKind.Choice,
                 CanClear = false,
                 Choices =
@@ -54,7 +79,8 @@ public sealed class LineupLinkPhysicalTunerDriver : IPhysicalTunerDriver, IPhysi
             new AdapterSettingDescriptor
             {
                 Key = "certificateSha256",
-                Label = "Certificate SHA-256 fingerprint",
+                Label = PluginText.Get("PhysicalCertificateSha256"),
+                Description = PluginText.Get("PhysicalCertificateSha256Help"),
                 Kind = AdapterSettingKind.CertificateFingerprint,
                 VisibleWhen =
                 [
@@ -300,17 +326,17 @@ public sealed class LineupLinkPhysicalTunerDriver : IPhysicalTunerDriver, IPhysi
             SuggestedName = manifest.Name,
             Details =
             [
-                Detail("Remote output", manifest.Name),
-                Detail("Lineup instance ID", manifest.InstanceId.ToString("D")),
-                Detail("Virtual device ID", manifest.VirtualDeviceId.ToString("D")),
-                Detail("Tuners", manifest.TunerCount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "Unlimited"),
-                Detail("Protocol version", manifest.ProtocolVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                Detail("Guide available", manifest.GuideAvailable ? "Yes" : "No")
+                Detail("Probe_RemoteOutput", manifest.Name),
+                Detail("Probe_InstanceId", manifest.InstanceId.ToString("D")),
+                Detail("Probe_VirtualDeviceId", manifest.VirtualDeviceId.ToString("D")),
+                Detail("Probe_Tuners", manifest.TunerCount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? PluginText.Get("Probe_Unlimited")),
+                Detail("Probe_ProtocolVersion", manifest.ProtocolVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Detail("Probe_GuideAvailable", PluginText.Get(manifest.GuideAvailable ? "Probe_Yes" : "Probe_No"))
             ]
         };
     }
 
-    private static PhysicalDeviceProbeDetail Detail(string label, string value) => new() { Label = label, Value = value };
+    private static PhysicalDeviceProbeDetail Detail(string labelKey, string value) => new() { Label = PluginText.Get(labelKey), Value = value };
 
     private static AdapterSettingSnapshot Snapshot<T>(string key, T value) => new()
     {

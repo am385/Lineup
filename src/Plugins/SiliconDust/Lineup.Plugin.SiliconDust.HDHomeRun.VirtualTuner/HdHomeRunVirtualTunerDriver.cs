@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Lineup.Core.Common.Configuration;
 using Lineup.Core.Extensibility.Configuration;
@@ -37,20 +38,59 @@ public sealed class HdHomeRunVirtualTunerDriver : IVirtualTunerDriver, IVirtualT
             VirtualOutputTransport.Http,
             VirtualOutputTransport.Https
         },
-        RequiresSharedDiscoveryBroker = true,
-        ProtocolPaths =
-        [
-            "/discover.json",
-            "/lineup.json",
-            "/lineup.xml",
-            "/lineup.m3u",
-            "/lineup_status.json",
-            "/auto/v{channel}"
-        ]
+        RequiresSharedDiscoveryBroker = true
     };
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <inheritdoc />
+    public VirtualOutputApiEndpoints? GetApiEndpoints(VirtualDeviceId deviceId, AdapterConfiguration configuration)
+    {
+        if (configuration.Configuration.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        HdHomeRunVirtualTunerConfiguration? settings;
+        try
+        {
+            settings = configuration.Configuration.Deserialize<HdHomeRunVirtualTunerConfiguration>(_serializerOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        var externalId = string.IsNullOrWhiteSpace(settings?.DeviceId)
+            ? HdHomeRunProxyIdentity.CreateDeviceId(deviceId.Value.ToString("N"))
+            : settings.DeviceId.Trim();
+        if (!HdHomeRunProxyIdentity.IsValidDeviceId(externalId))
+        {
+            return null;
+        }
+
+        var externalIdNumber = uint.Parse(externalId, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        return new()
+        {
+            AdvertisedBaseUrl = settings?.AdvertisedBaseUrl,
+            ManagementRootPath = HdHomeRunProxyProfileResolver.GetManagementRootPath(externalIdNumber),
+            Endpoints =
+            [
+                new() { Key = "device", Label = PluginText.Get("DeviceUrl"), Description = PluginText.Get("DeviceUrlHelp"), RelativePath = string.Empty },
+                Document("discover", "Discovery", "discover.json"),
+                Document("lineup-json", "LineupJson", "lineup.json"),
+                Document("lineup-m3u", "LineupM3u", "lineup.m3u")
+            ]
+        };
+    }
+
+    private static ApiEndpointDescriptor Document(string key, string labelKey, string path) => new()
+    {
+        Key = key,
+        Label = PluginText.Get(labelKey),
+        RelativePath = path,
+        Capabilities = ApiEndpointCapabilities.Copy | ApiEndpointCapabilities.Open
+    };
+
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = AdapterKind,
         Fields =
@@ -58,15 +98,15 @@ public sealed class HdHomeRunVirtualTunerDriver : IVirtualTunerDriver, IVirtualT
             new AdapterSettingDescriptor
             {
                 Key = "deviceId",
-                Label = "Device ID",
-                Description = "Checksum-valid eight-character HDHomeRun DeviceID.",
+                Label = PluginText.Get("DeviceId"),
+                Description = PluginText.Get("DeviceIdHelp"),
                 Kind = AdapterSettingKind.Text
             },
             new AdapterSettingDescriptor
             {
                 Key = "tunerCountCap",
-                Label = "Tuner count cap",
-                Description = "Optional maximum number of virtual tuners advertised to clients.",
+                Label = PluginText.Get("TunerCountCap"),
+                Description = PluginText.Get("TunerCountCapHelp"),
                 Kind = AdapterSettingKind.Integer,
                 Minimum = 1,
                 Maximum = byte.MaxValue
@@ -74,16 +114,16 @@ public sealed class HdHomeRunVirtualTunerDriver : IVirtualTunerDriver, IVirtualT
             new AdapterSettingDescriptor
             {
                 Key = "enableNetworkAdvertisement",
-                Label = "Enable network advertisement",
-                Description = "Advertise this virtual device through SiliconDust discovery and SSDP.",
+                Label = PluginText.Get("NetworkAdvertisement"),
+                Description = PluginText.Get("NetworkAdvertisementHelp"),
                 Kind = AdapterSettingKind.Boolean,
                 CanClear = false
             },
             new AdapterSettingDescriptor
             {
                 Key = "advertisedBaseUrl",
-                Label = "Advertised base URL",
-                Description = "Externally reachable HTTP or HTTPS root URL used by discovery clients.",
+                Label = PluginText.Get("AdvertisedBaseUrl"),
+                Description = PluginText.Get("AdvertisedBaseUrlHelp"),
                 Kind = AdapterSettingKind.Uri,
                 IsRequired = true,
                 CanClear = false,

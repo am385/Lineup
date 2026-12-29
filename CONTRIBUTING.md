@@ -185,6 +185,7 @@ Open <http://localhost:8080>. Development profiles keep runtime data under ignor
 - Keep every C# line within 225 characters.
 - Avoid unrelated formatting changes.
 - Keep `<data>` entries in every `src/Apps/Lineup.App.Web/Resources/UiStrings*.resx` file sorted by their `name` using case-sensitive ordinal ordering (`StringComparer.Ordinal`). Preserve resource values and XML formatting when reordering entries.
+- Plugin-owned contract text (adapter setting labels and help, choice labels, probe details, and API endpoint text) belongs in that plugin's `Resources/PluginStrings*.resx` catalog, not in `UiStrings`. Every supported culture must have exactly the neutral catalog's keys in the same ordinal order.
 
 ```csharp
 public static WatchTrackSelection SelectTracks(MediaProbeResult source, int? audioIndex, int? subtitleIndex, SubtitlePresentation? subtitlePresentation = null)

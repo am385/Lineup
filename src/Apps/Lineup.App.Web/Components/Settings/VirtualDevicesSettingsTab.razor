@@ -90,6 +90,8 @@
                     if (index >= 0)
                     {
                         var device = Host.Topology.VirtualDevices[index];
+                        var settingsDescriptor = Host.GetSettingsDescriptor(device);
+                        var adapterText = new AdapterSettingText(settingsDescriptor);
                         <div class="virtual-device d-grid gap-4" data-device-id="@device.Id" data-device-kind="@device.Kind">
                             <section class="card virtual-device-settings">
                                 <div class="card-header d-flex justify-content-between align-items-center">
@@ -120,9 +122,9 @@
                                                 <div class="col-12">
                                                     <div class="form-check form-switch">
                                                         <input id="@($"webPlayerExtractEmbeddedCaptions-{index}")" class="form-check-input" type="checkbox" @bind="device.ExtractEmbeddedCaptions" />
-                                                        <label class="form-check-label" for="@($"webPlayerExtractEmbeddedCaptions-{index}")">@Text["Settings_WebPlayerExtractEmbeddedCaptions"]</label>
+                                                        <label class="form-check-label" for="@($"webPlayerExtractEmbeddedCaptions-{index}")">@adapterText.Label("extractEmbeddedCaptions")</label>
                                                     </div>
-                                                    <div class="form-text">@Text["Settings_WebPlayerExtractEmbeddedCaptionsHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("extractEmbeddedCaptions")</div>
                                                 </div>
                                             }
                                             @if (!device.IsWebPlayer)
@@ -137,24 +139,24 @@
                                             @if (device.IsHdHomeRun)
                                             {
                                                 <div class="col-md-6">
-                                                    <label class="form-label" for="@($"virtualTunerCap-{index}")">@Text["Settings_TunerCountCapLabel"]</label>
+                                                    <label class="form-label" for="@($"virtualTunerCap-{index}")">@adapterText.Label("tunerCountCap")</label>
                                                     <input id="@($"virtualTunerCap-{index}")" class="form-control virtual-tuner-cap" type="number" min="1" max="255" @bind="device.TunerCountCap" />
-                                                    <div class="form-text">@Text["Settings_TunerCountCapHelp"]</div>
+                                                    <div class="form-text">@adapterText.Help("tunerCountCap")</div>
                                                 </div>
                                                 <div class="col-md-6 d-flex align-items-end">
                                                     <div class="form-check form-switch mb-2">
                                                         <input id="@($"virtualNetworkAdvertisement-{index}")" class="form-check-input virtual-network-advertisement"
                                                                type="checkbox" @bind="device.EnableNetworkAdvertisement" />
-                                                        <label class="form-check-label" for="@($"virtualNetworkAdvertisement-{index}")">@Text["Settings_AdvertiseLocalNetworkLabel"]</label>
-                                                        <div class="form-text">@Text["Settings_AdvertiseLocalNetworkHelp"]</div>
+                                                        <label class="form-check-label" for="@($"virtualNetworkAdvertisement-{index}")">@adapterText.Label("enableNetworkAdvertisement")</label>
+                                                        <div class="form-text">@adapterText.Help("enableNetworkAdvertisement")</div>
                                                     </div>
                                                 </div>
                                                 @if (!device.UseDedicatedListener)
                                                 {
                                                     <div class="col-md-6">
-                                                        <label class="form-label" for="@($"virtualAdvertisedUrl-{index}")">@Text["Settings_AdvertisedBaseUrlLabel"]</label>
+                                                        <label class="form-label" for="@($"virtualAdvertisedUrl-{index}")">@adapterText.Label("advertisedBaseUrl")</label>
                                                         <input id="@($"virtualAdvertisedUrl-{index}")" class="form-control" placeholder="https://lineup.example:8443/" @bind="device.AdvertisedBaseUrl" />
-                                                        <div class="form-text">@Text["Settings_AdvertisedBaseUrlHelp"]</div>
+                                                        <div class="form-text">@adapterText.Help("advertisedBaseUrl")</div>
                                                     </div>
                                                 }
                                             }
@@ -164,16 +166,16 @@
                                                     <div class="form-check form-switch mb-2">
                                                         <input id="@($"linkUpstreamStatus-{index}")" class="form-check-input lineup-link-upstream-status"
                                                                type="checkbox" @bind="device.LinkExposeUpstreamStatus" />
-                                                        <label class="form-check-label" for="@($"linkUpstreamStatus-{index}")">@Text["Settings_LineupLinkExposeUpstreamStatusLabel"]</label>
-                                                        <div class="form-text">@Text["Settings_LineupLinkExposeUpstreamStatusHelp"]</div>
+                                                        <label class="form-check-label" for="@($"linkUpstreamStatus-{index}")">@adapterText.Label("exposeUpstreamStatus")</label>
+                                                        <div class="form-text">@adapterText.Help("exposeUpstreamStatus")</div>
                                                     </div>
                                                 </div>
                                                 @if (!device.UseDedicatedListener)
                                                 {
                                                     <div class="col-md-6">
-                                                        <label class="form-label" for="@($"linkPublicUrl-{index}")">@Text["Settings_PublicLineupUrlLabel"]</label>
+                                                        <label class="form-label" for="@($"linkPublicUrl-{index}")">@adapterText.Label("publicBaseUrl")</label>
                                                         <input id="@($"linkPublicUrl-{index}")" class="form-control" placeholder="https://lineup.example:8443" @bind="device.LinkPublicBaseUrl" />
-                                                        <div class="form-text">@Text["Settings_PublicLineupUrlHelp"]</div>
+                                                        <div class="form-text">@adapterText.Help("publicBaseUrl")</div>
                                                     </div>
                                                 }
                                                 @if (!device.UseDedicatedListener)
@@ -181,8 +183,8 @@
                                                     <div class="col-md-6 d-flex align-items-end">
                                                         <div class="form-check form-switch mb-2">
                                                             <input id="@($"linkEncryption-{index}")" class="form-check-input" type="checkbox" @bind="device.LinkRequireEncryption" />
-                                                            <label class="form-check-label" for="@($"linkEncryption-{index}")">@Text["Settings_RequireHttpsLabel"]</label>
-                                                            <div class="form-text">@Text["Settings_RequireHttpsHelp"]</div>
+                                                            <label class="form-check-label" for="@($"linkEncryption-{index}")">@adapterText.Label("requireEncryption")</label>
+                                                            <div class="form-text">@adapterText.Help("requireEncryption")</div>
                                                         </div>
                                                     </div>
                                                 }
@@ -197,9 +199,9 @@
                                                 @if (device.EffectiveLineupLinkEncryptionRequired)
                                                 {
                                                     <div class="col-12">
-                                                        <label class="form-label" for="@($"linkServerCertificate-{index}")">@Text["Settings_ConnectionBundleCertificatePinLabel"]</label>
+                                                        <label class="form-label" for="@($"linkServerCertificate-{index}")">@adapterText.Label("certificateSha256")</label>
                                                         <input id="@($"linkServerCertificate-{index}")" class="form-control" @bind="device.LinkCertificateSha256" />
-                                                        <div class="form-text">@Text["Settings_ConnectionBundleCertificatePinHelp"]</div>
+                                                        <div class="form-text">@adapterText.Help("certificateSha256")</div>
                                                     </div>
                                                 }
                                                 else
@@ -220,7 +222,7 @@
                                             }
                                             else if (device.IsM3uOutput)
                                             {
-                                                <M3uOutputSettingsPanel Device="device" GuideOutputs="Host.Topology.GuideOutputs" Changed="Host.NotifySettingsUiChanged" />
+                                                <M3uOutputSettingsPanel Device="device" GuideOutputs="Host.Topology.GuideOutputs" Changed="Host.NotifySettingsUiChanged" SettingsDescriptor="settingsDescriptor" />
                                             }
                                             <div class="col-12">
                                                 <label class="form-label" for="@($"virtualSubscription-{index}")">@Text["Settings_PhysicalSubscriptionLabel"]</label>
@@ -415,7 +417,7 @@
                             }
                             @if (device.Enabled)
                             {
-                                <ApiEndpointsCard Endpoints="ApiEndpointCatalog.ForVirtualDevice(device, new Uri(Navigation.BaseUri), Text)" />
+                                <ApiEndpointsCard Endpoints="ApiEndpointCatalog.ForVirtualDevice(device, new Uri(Navigation.BaseUri), Host.FindVirtualTunerDriver(device))" />
                                 @if (device.UseDedicatedListener)
                                 {
                                     <VirtualOutputWorkerRecoveryPanel @key="device.Id" VirtualDeviceId="device.Id" />

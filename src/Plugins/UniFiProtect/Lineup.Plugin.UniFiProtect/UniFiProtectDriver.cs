@@ -46,39 +46,48 @@ public sealed class UniFiProtectDriver : IPhysicalTunerDriver, IPhysicalDevicePr
     public DeviceCapabilities Capabilities { get; } = new() { HasFiniteCapacity = true, SupportsTunerStatus = true };
 
     /// <inheritdoc />
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = DriverKind,
         Fields =
         [
-            new() { Key = "baseUrl", Label = "Console HTTPS URL", Kind = AdapterSettingKind.Uri, IsRequired = true, CanClear = false },
-            new() { Key = "apiKey", Label = "Integration API key", Kind = AdapterSettingKind.Secret, IsRequired = true, CanClear = false },
+            new() { Key = "baseUrl", Label = PluginText.Get("BaseUrl"), Kind = AdapterSettingKind.Uri, IsRequired = true, CanClear = false },
+            new() { Key = "apiKey", Label = PluginText.Get("ApiKey"), Kind = AdapterSettingKind.Secret, IsRequired = true, CanClear = false },
             new()
             {
-                Key = "quality", Label = "Stream quality", Kind = AdapterSettingKind.Choice, CanClear = false,
-                Choices = [new() { Value = "high", Label = "High" }, new() { Value = "medium", Label = "Medium" }, new() { Value = "low", Label = "Low" }]
+                Key = "quality", Label = PluginText.Get("Quality"), Kind = AdapterSettingKind.Choice, CanClear = false,
+                Choices =
+                [
+                    new() { Value = "high", Label = PluginText.Get("QualityHigh") },
+                    new() { Value = "medium", Label = PluginText.Get("QualityMedium") },
+                    new() { Value = "low", Label = PluginText.Get("QualityLow") }
+                ]
             },
             new()
             {
-                Key = "startingChannelNumber", Label = "Assigned major channel number", Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 999999, CanClear = false,
-                Description = "Cameras use <assigned channel>.<stable camera number>. Changing this major channel renumbers all cameras without changing their identities or minor numbers."
+                Key = "startingChannelNumber", Label = PluginText.Get("StartingChannelNumber"), Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 999999, CanClear = false,
+                Description = PluginText.Get("StartingChannelNumberHelp")
             },
-            new() { Key = "maximumStreams", Label = "Maximum source streams", Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 255, CanClear = false },
+            new() { Key = "maximumStreams", Label = PluginText.Get("MaximumStreams"), Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 255, CanClear = false },
             new()
             {
-                Key = "createRtspsStreamsIfMissing", Label = "Create RTSPS stream if not available on selected camera", Kind = AdapterSettingKind.Boolean, CanClear = false,
-                Description = "Only when tuning, permit enabling the selected quality in Protect. Requires API write permission; streams are not deleted when playback stops."
+                Key = "createRtspsStreamsIfMissing", Label = PluginText.Get("CreateRtspsStreamsIfMissing"), Kind = AdapterSettingKind.Boolean, CanClear = false,
+                Description = PluginText.Get("CreateRtspsStreamsIfMissingHelp")
             },
-            new() { Key = "enableLiveViews", Label = "Enable Live Views", Kind = AdapterSettingKind.Boolean, CanClear = false },
-            new() { Key = "liveViewMajorChannelNumber", Label = "Live View major channel number", Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 999999 },
-            new() { Key = "certificateAuthorityFile", Label = "Trusted CA PEM file", Kind = AdapterSettingKind.FilePath },
+            new() { Key = "enableLiveViews", Label = PluginText.Get("EnableLiveViews"), Kind = AdapterSettingKind.Boolean, CanClear = false },
+            new() { Key = "liveViewMajorChannelNumber", Label = PluginText.Get("LiveViewMajorChannelNumber"), Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 999999 },
             new()
             {
-                Key = "skipCertificateValidation", Label = "Skip certificate validation (insecure)", Kind = AdapterSettingKind.Boolean, CanClear = false,
-                Description = "Disable certificate and hostname checks for this device's HTTPS and RTSPS connections only. An impersonated console can steal credentials. CA files are ignored while enabled."
+                Key = "certificateAuthorityFile", Label = PluginText.Get("CertificateAuthorityFile"), Kind = AdapterSettingKind.FilePath,
+                Description = PluginText.Get("CertificateAuthorityFileHelp")
             },
-            new() { Key = "telemetryUsername", Label = "Private telemetry local user", Kind = AdapterSettingKind.Text },
-            new() { Key = "telemetryPassword", Label = "Private telemetry password", Kind = AdapterSettingKind.Secret }
+            new()
+            {
+                Key = "skipCertificateValidation", Label = PluginText.Get("SkipCertificateValidation"), Kind = AdapterSettingKind.Boolean, CanClear = false,
+                Description = PluginText.Get("SkipCertificateValidationHelp")
+            },
+            new() { Key = "telemetryUsername", Label = PluginText.Get("TelemetryUsername"), Kind = AdapterSettingKind.Text },
+            new() { Key = "telemetryPassword", Label = PluginText.Get("TelemetryPassword"), Kind = AdapterSettingKind.Secret }
         ]
     };
 
@@ -193,10 +202,10 @@ public sealed class UniFiProtectDriver : IPhysicalTunerDriver, IPhysicalDevicePr
             SuggestedName = consoleName ?? DisplayName,
             Details =
             [
-                new() { Label = "Console name", Value = consoleName ?? "Not provided by Protect" },
-                new() { Label = "Protect version", Value = version },
-                new() { Label = "Cameras", Value = cameras.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) },
-                new() { Label = "Signal telemetry", Value = "Requires optional private local telemetry; unavailable values are not synthesized." }
+                new() { Label = PluginText.Get("Probe_ConsoleName"), Value = consoleName ?? PluginText.Get("Probe_ConsoleNameUnavailable") },
+                new() { Label = PluginText.Get("Probe_ProtectVersion"), Value = version },
+                new() { Label = PluginText.Get("Probe_Cameras"), Value = cameras.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                new() { Label = PluginText.Get("Probe_SignalTelemetry"), Value = PluginText.Get("Probe_SignalTelemetryUnavailable") }
             ]
         };
     }

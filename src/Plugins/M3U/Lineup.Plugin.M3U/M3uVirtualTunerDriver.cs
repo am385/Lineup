@@ -30,29 +30,55 @@ public sealed class M3uVirtualTunerDriver : IVirtualTunerDriver, IAdapterSetting
         {
             VirtualOutputTransport.Http,
             VirtualOutputTransport.Https
-        },
-        ProtocolPaths =
-        [
-            "/" + M3uOutputPlaylistBuilder.PlaylistPath,
-            "/" + M3uOutputPlaylistBuilder.StreamPathPrefix + "{channel}"
-        ]
+        }
     };
 
     /// <inheritdoc />
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    public VirtualOutputApiEndpoints? GetApiEndpoints(VirtualDeviceId deviceId, AdapterConfiguration configuration)
+    {
+        M3uOutputConfiguration settings;
+        try
+        {
+            settings = M3uOutputConfiguration.Read(configuration.Configuration);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        return new()
+        {
+            AdvertisedBaseUrl = settings.AdvertisedBaseUrl,
+            ManagementRootPath = $"m3u/{deviceId.Value:D}",
+            Endpoints =
+            [
+                new()
+                {
+                    Key = "playlist",
+                    Label = PluginText.Get("Playlist"),
+                    Description = PluginText.Get("PlaylistHelp"),
+                    RelativePath = M3uOutputPlaylistBuilder.PlaylistPath,
+                    Capabilities = ApiEndpointCapabilities.Copy | ApiEndpointCapabilities.Open
+                }
+            ]
+        };
+    }
+
+    /// <inheritdoc />
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = AdapterKind,
         Fields =
         [
             new()
             {
-                Key = "advertisedBaseUrl", Label = "Advertised base URL", Kind = AdapterSettingKind.Uri,
-                Description = "Optional externally reachable Lineup root URL used for playlist links when served by the management host."
+                Key = "advertisedBaseUrl", Label = PluginText.Get("OutputAdvertisedBaseUrl"), Kind = AdapterSettingKind.Uri,
+                Description = PluginText.Get("OutputAdvertisedBaseUrlHelp")
             },
             new()
             {
-                Key = "guideUrl", Label = "XMLTV guide URL", Kind = AdapterSettingKind.Uri,
-                Description = "Optional XMLTV address advertised to clients in the playlist header, such as a Lineup guide output."
+                Key = "guideUrl", Label = PluginText.Get("OutputGuideUrl"), Kind = AdapterSettingKind.Uri,
+                Description = PluginText.Get("OutputGuideUrlHelp")
             }
         ]
     };

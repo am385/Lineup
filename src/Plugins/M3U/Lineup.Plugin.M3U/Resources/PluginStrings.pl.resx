@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ChannelNumbering" xml:space="preserve"><value>Numeracja kanałów</value></data>
+  <data name="ChannelNumberingPlaylist" xml:space="preserve"><value>Użyj numerów z listy odtwarzania</value></data>
+  <data name="ChannelNumberingSequential" xml:space="preserve"><value>Numeruj kolejno</value></data>
+  <data name="GuideImportAllChannels" xml:space="preserve"><value>Importuj wszystkie kanały przewodnika</value></data>
+  <data name="GuideImportAllChannelsHelp" xml:space="preserve"><value>Domyślnie importowane są tylko kanały przewodnika, których identyfikator odpowiada tvg-id z listy odtwarzania. Import wszystkich kanałów umożliwia ręczne przypisanie, ale przy dużych przewodnikach może zajmować dużo miejsca.</value></data>
+  <data name="GuideSkipCertificateValidationHelp" xml:space="preserve"><value>Wyłącza sprawdzanie certyfikatu i nazwy hosta tylko dla połączeń HTTPS tego przewodnika. Podszywający się serwer może przechwycić dane logowania do przewodnika. Używaj tylko w zaufanej sieci.</value></data>
+  <data name="GuideUrl" xml:space="preserve"><value>Adres URL przewodnika XMLTV</value></data>
+  <data name="GuideUrlHelp" xml:space="preserve"><value>Opcjonalny adres HTTP lub HTTPS przewodnika XMLTV, także skompresowanego gzip. Pozostaw puste, aby użyć przewodnika wskazanego przez każdą subskrybowaną listę. Przechowywany jako sekret; pozostaw puste, aby zachować zapisany adres URL.</value></data>
+  <data name="MaximumStreams" xml:space="preserve"><value>Maksymalna liczba strumieni źródłowych</value></data>
+  <data name="MaximumStreamsHelp" xml:space="preserve"><value>Liczba jednoczesnych strumieni dozwolona przez dostawcę dla tej listy.</value></data>
+  <data name="OutputAdvertisedBaseUrl" xml:space="preserve"><value>Rozgłaszany bazowy adres URL</value></data>
+  <data name="OutputAdvertisedBaseUrlHelp" xml:space="preserve"><value>Opcjonalny zewnętrznie dostępny adres Lineup, np. adres URL odwrotnego proxy, używany w linkach listy odtwarzania i strumieni. Pozostaw puste, aby użyć adresu, który przeglądasz.</value></data>
+  <data name="OutputGuideUrl" xml:space="preserve"><value>Adres URL przewodnika XMLTV</value></data>
+  <data name="OutputGuideUrlHelp" xml:space="preserve"><value>Opcjonalny adres przewodnika ogłaszany odtwarzaczom w nagłówku listy odtwarzania. Wyjścia przewodnika XMLTV Lineup używają tych samych identyfikatorów kanałów co ta lista.</value></data>
+  <data name="PhysicalSkipCertificateValidationHelp" xml:space="preserve"><value>Wyłącza sprawdzanie certyfikatu i nazwy hosta tylko dla połączeń HTTPS i RTSPS tego źródła. Podszywający się serwer może przechwycić dane logowania do listy. Używaj tylko w zaufanej sieci.</value></data>
+  <data name="Playlist" xml:space="preserve"><value>Playlista</value></data>
+  <data name="PlaylistHelp" xml:space="preserve"><value>Dodaj do odtwarzacza IPTV</value></data>
+  <data name="PlaylistUrl" xml:space="preserve"><value>Adres URL listy odtwarzania</value></data>
+  <data name="PlaylistUrlHelp" xml:space="preserve"><value>Przechowywany jako sekret, ponieważ dostawcy często umieszczają dane logowania w adresie listy. Pozostaw puste, aby zachować zapisany adres URL.</value></data>
+  <data name="Probe_Channels" xml:space="preserve"><value>Kanały</value></data>
+  <data name="Probe_GuideAdvertised" xml:space="preserve"><value>Przewodnik ogłoszony</value></data>
+  <data name="Probe_No" xml:space="preserve"><value>Nie</value></data>
+  <data name="Probe_PlaylistHost" xml:space="preserve"><value>Host playlisty</value></data>
+  <data name="Probe_SkippedEntries" xml:space="preserve"><value>Pominięte wpisy</value></data>
+  <data name="Probe_Yes" xml:space="preserve"><value>Tak</value></data>
+  <data name="SkipCertificateValidation" xml:space="preserve"><value>Pomiń weryfikację certyfikatu (niebezpieczne)</value></data>
+  <data name="StartingChannelNumber" xml:space="preserve"><value>Pierwszy kolejny numer kanału</value></data>
+  <data name="StartingChannelNumberHelp" xml:space="preserve"><value>Przypisywany kanałom bez unikalnego numeru na liście, z pominięciem numerów już używanych przez listę.</value></data>
+  <data name="UserAgent" xml:space="preserve"><value>Agent użytkownika HTTP</value></data>
+</root>

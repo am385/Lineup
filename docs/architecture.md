@@ -20,7 +20,7 @@ and allow future adapters such as generic M3U sources or other network tuners.
 - **Device diagnostics** — connectivity checks across DNS, ping, HTTP API, TCP, and UDP discovery
 - **Streaming flow monitoring** — the Dashboard shows configured physical devices, processing stages, shared multiplexed producers, virtual outputs, and consumer sessions with active and warm paths highlighted
 - **Application diagnostics** — live in-app structured logs, optional rolling files, and opt-in external observability targets
-- **Localized Web interface** — serves first-party UI text in English or Spanish from standard .NET `.resx` resources with a persisted language preference under Regional Settings
+- **Localized Web interface** — serves first-party UI text from standard .NET `.resx` resources, with a persisted language preference under Regional Settings. Plugins localize their own setting descriptors, choice labels, probe details, and API endpoint text from per-assembly `Resources/PluginStrings*.resx` catalogs, so any host can render them without duplicating plugin text.
 - **Native HDHomeRun protocol** — binary protocol implementation for UDP discovery, TCP control, and channel scanning
 - **Aggregated virtual HDHomeRun devices** — each virtual device can subscribe to all or selected physical tuners and publishes their combined capacity and lineup
 - **Selectable output hosting** — Web Player, virtual HDHomeRun, and Lineup Link outputs can reuse the management host or run in isolated dedicated listeners
@@ -29,6 +29,7 @@ and allow future adapters such as generic M3U sources or other network tuners.
 - **First-class guide sources** — named guide sources subscribe to all or selected compatible physical devices and provide authoritative channel bindings
 - **Inherited transcoding profiles** — global physical and virtual defaults with sparse per-device overrides
 - **Guide-output endpoints** — stable `/api/xmltv` and `/api/guide-outputs/{identifier}` routes serve global or scoped XMLTV/JSON documents; append `?download=false` to view a document inline instead of downloading it
+- **API endpoint previews** — virtual tuner drivers describe their client-facing URLs, localized text, actions, and access-grant requirements through `IVirtualTunerDriver.GetApiEndpoints`. The Web host resolves the descriptors against the advertised, dedicated-listener, or management base without interpreting adapter kinds. The management host describes the shared guide routes it serves for all guide formats.
 - **Versioned status API** — `/api/v1/status` provides one stable guide, device, tuner, and stream snapshot for Home Assistant and other dashboards
 - **Authoritative SQLite storage** — physical channels, enabled preferences, normalized EPG data, and configurable guide history are stored locally
 

@@ -741,7 +741,10 @@ public sealed class TopologySettingsEditor
         return new AdapterConfiguration(PhysicalHdHomeRunKind, JsonSerializer.SerializeToElement(new { Address = device.Address.Trim(), device.TranscodeProfile }));
     }
 
-    private static AdapterConfiguration BuildVirtualAdapter(VirtualDeviceSettingsModel device)
+    /// <summary>Builds adapter configuration from the current virtual-device form values.</summary>
+    /// <param name="device">The edited virtual device.</param>
+    /// <param name="includeAccessGrants">Whether to include Lineup Link access grants. Endpoint previews only need the public settings.</param>
+    internal static AdapterConfiguration BuildVirtualAdapter(VirtualDeviceSettingsModel device, bool includeAccessGrants = true)
     {
         if (device.IsWebPlayer)
         {
@@ -756,7 +759,7 @@ public sealed class TopologySettingsEditor
                 PublicBaseUrl = device.UseDedicatedListener ? BuildPublicBaseUri(device) : device.LinkPublicBaseUrl.Trim(),
                 RequireEncryption = device.EffectiveLineupLinkEncryptionRequired,
                 ExposeUpstreamStatus = device.LinkExposeUpstreamStatus,
-                AccessGrants = device.LinkAccessGrants.Select(grant => grant.ToPersisted()).ToArray(),
+                AccessGrants = includeAccessGrants ? device.LinkAccessGrants.Select(grant => grant.ToPersisted()).ToArray() : [],
                 CertificateSha256 = device.EffectiveLineupLinkEncryptionRequired
                     ? NormalizeOptional(device.LinkCertificateSha256)
                     : null
@@ -837,7 +840,8 @@ public sealed class TopologySettingsEditor
     private static string GetWorkerPolicyKey(VirtualDeviceSettingsModel device) =>
         $"virtual-{device.Id.Value:N}-worker";
 
-    private static IReadOnlyList<string> SplitList(string value) =>
+    /// <summary>Reads the nonempty entries from a comma-separated form field.</summary>
+    internal static IReadOnlyList<string> SplitList(string value) =>
         value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
     private static int FindAvailableOutputPort(TopologySettingsModel model)

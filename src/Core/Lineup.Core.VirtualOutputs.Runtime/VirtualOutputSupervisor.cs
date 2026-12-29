@@ -149,7 +149,7 @@ public sealed class VirtualOutputSupervisor : BackgroundService, IVirtualOutputW
     private readonly IVirtualOutputExternalEnrollmentStore _externalEnrollments;
     private readonly ILogger<VirtualOutputSupervisor> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly SemaphoreSlim _changed = new(0, 1);
+    private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly SemaphoreSlim _stateGate = new(1, 1);
     private readonly SemaphoreSlim _transitionSlots;
     private readonly ConcurrentDictionary<VirtualDeviceId, SemaphoreSlim> _outputGates = new();
@@ -326,17 +326,20 @@ public sealed class VirtualOutputSupervisor : BackgroundService, IVirtualOutputW
 
     private async Task<bool> WaitForChangesAsync(CancellationToken cancellationToken)
     {
-        using var interval = new CancellationTokenSource(_livenessCheckInterval, _timeProvider);
-        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, interval.Token);
-        try
-        {
-            await _changed.WaitAsync(waitCancellation.Token);
-            return true;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && interval.IsCancellationRequested)
+        // Race the change signal against the liveness interval without cancellation so the idle loop does not throw every second.
+        var changed = Volatile.Read(ref _changed);
+        using var delayCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var interval = Task.Delay(_livenessCheckInterval, _timeProvider, delayCancellation.Token);
+        await Task.WhenAny(changed.Task, interval);
+        delayCancellation.Cancel();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!changed.Task.IsCompleted)
         {
             return false;
         }
+
+        Interlocked.CompareExchange(ref _changed, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), changed);
+        return true;
     }
 
     private async Task CheckManagedWorkerLivenessAsync(CancellationToken cancellationToken)
@@ -965,16 +968,7 @@ public sealed class VirtualOutputSupervisor : BackgroundService, IVirtualOutputW
         _quarantinedFingerprints.TryRemove(deviceId, out _);
     }
 
-    private void SettingsChanged()
-    {
-        try
-        {
-            _changed.Release();
-        }
-        catch (SemaphoreFullException)
-        {
-        }
-    }
+    private void SettingsChanged() => Volatile.Read(ref _changed).TrySetResult();
 
     private sealed record ActiveWorker(
         string Fingerprint,

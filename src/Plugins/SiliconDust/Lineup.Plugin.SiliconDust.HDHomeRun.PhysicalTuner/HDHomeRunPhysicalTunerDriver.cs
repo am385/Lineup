@@ -60,8 +60,8 @@ public sealed class HDHomeRunPhysicalTunerDriver : IPhysicalTunerDriver, IPhysic
         SupportsHardwareTranscoding = false
     };
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = DriverKind,
         Fields =
@@ -69,8 +69,8 @@ public sealed class HDHomeRunPhysicalTunerDriver : IPhysicalTunerDriver, IPhysic
             new AdapterSettingDescriptor
             {
                 Key = "address",
-                Label = "Device address",
-                Description = "Host name, IP address, or absolute HTTP/HTTPS root URL.",
+                Label = PluginText.Get("Address"),
+                Description = PluginText.Get("AddressHelp"),
                 Kind = AdapterSettingKind.Text,
                 IsRequired = true,
                 CanClear = false
@@ -78,16 +78,16 @@ public sealed class HDHomeRunPhysicalTunerDriver : IPhysicalTunerDriver, IPhysic
             new AdapterSettingDescriptor
             {
                 Key = "transcodeProfile",
-                Label = "EXTEND video profile",
-                Description = "EXTEND models only. Device default leaves requests unchanged, not forced native video. Audio is not transcoded; heavy can remain interlaced.",
+                Label = PluginText.Get("TranscodeProfile"),
+                Description = PluginText.Get("TranscodeProfileHelp"),
                 Kind = AdapterSettingKind.Choice,
                 IsRequired = true,
                 CanClear = false,
                 Choices =
                 [
-                    new() { Value = "default", Label = "Device default" },
-                    new() { Value = "heavy", Label = "Heavy (source resolution and interlacing)" },
-                    new() { Value = "mobile", Label = "Mobile (up to 720p30)" },
+                    new() { Value = "default", Label = PluginText.Get("TranscodeProfileDefault") },
+                    new() { Value = "heavy", Label = PluginText.Get("TranscodeProfileHeavy") },
+                    new() { Value = "mobile", Label = PluginText.Get("TranscodeProfileMobile") },
                     new() { Value = "internet540", Label = "Internet 540p30" },
                     new() { Value = "internet480", Label = "Internet 480p30" },
                     new() { Value = "internet360", Label = "Internet 360p30" },
@@ -271,13 +271,15 @@ public sealed class HDHomeRunPhysicalTunerDriver : IPhysicalTunerDriver, IPhysic
             SuggestedName = $"{deviceInfo.FriendlyName} ({deviceInfo.DeviceID})",
             Details =
             [
-                Detail("Friendly name", deviceInfo.FriendlyName),
-                Detail("Model", deviceInfo.ModelNumber),
-                Detail("Device ID", deviceInfo.DeviceID),
-                Detail("Tuners", deviceInfo.TunerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                Detail("Firmware", $"{deviceInfo.FirmwareName} {deviceInfo.FirmwareVersion}".Trim()),
-                Detail("Base URL", deviceInfo.BaseURL),
-                Detail("EXTEND video transcoding", HDHomeRunPhysicalTunerDevice.SupportsTranscoding(deviceInfo) ? "Supported (audio unchanged)" : "Not supported")
+                Detail("Probe_FriendlyName", deviceInfo.FriendlyName),
+                Detail("Probe_Model", deviceInfo.ModelNumber),
+                Detail("Probe_DeviceId", deviceInfo.DeviceID),
+                Detail("Probe_Tuners", deviceInfo.TunerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Detail("Probe_Firmware", $"{deviceInfo.FirmwareName} {deviceInfo.FirmwareVersion}".Trim()),
+                Detail("Probe_BaseUrl", deviceInfo.BaseURL),
+                Detail(
+                    "Probe_ExtendTranscoding",
+                    PluginText.Get(HDHomeRunPhysicalTunerDevice.SupportsTranscoding(deviceInfo) ? "Probe_TranscodingSupported" : "Probe_TranscodingNotSupported"))
             ]
         };
     }
@@ -319,7 +321,7 @@ public sealed class HDHomeRunPhysicalTunerDriver : IPhysicalTunerDriver, IPhysic
         }
     }
 
-    private static PhysicalDeviceProbeDetail Detail(string label, string value) => new() { Label = label, Value = value };
+    private static PhysicalDeviceProbeDetail Detail(string labelKey, string value) => new() { Label = PluginText.Get(labelKey), Value = value };
 
     private static bool TryCreateBaseAddress(string? address, out Uri baseAddress)
     {

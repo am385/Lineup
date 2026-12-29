@@ -47,32 +47,40 @@ public sealed class M3uPhysicalTunerDriver : IPhysicalTunerDriver, IPhysicalDevi
     public DeviceCapabilities Capabilities { get; } = new() { HasFiniteCapacity = true, SupportsTunerStatus = true };
 
     /// <inheritdoc />
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = DriverKind,
         Fields =
         [
             new()
             {
-                Key = "playlistUrl", Label = "Playlist URL", Kind = AdapterSettingKind.Secret, IsRequired = true, CanClear = false,
-                Description = "HTTP or HTTPS address of the M3U playlist. Stored as a secret because providers often embed credentials in it."
+                Key = "playlistUrl", Label = PluginText.Get("PlaylistUrl"), Kind = AdapterSettingKind.Secret, IsRequired = true, CanClear = false,
+                Description = PluginText.Get("PlaylistUrlHelp")
             },
-            new() { Key = "userAgent", Label = "HTTP user agent", Kind = AdapterSettingKind.Text },
-            new() { Key = "maximumStreams", Label = "Maximum source streams", Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 255, CanClear = false },
+            new() { Key = "userAgent", Label = PluginText.Get("UserAgent"), Kind = AdapterSettingKind.Text },
             new()
             {
-                Key = "channelNumbering", Label = "Channel numbering", Kind = AdapterSettingKind.Choice, CanClear = false,
-                Choices = [new() { Value = M3uPhysicalConfiguration.PlaylistNumbering, Label = "Playlist numbers" }, new() { Value = M3uPhysicalConfiguration.SequentialNumbering, Label = "Sequential" }]
-            },
-            new()
-            {
-                Key = "startingChannelNumber", Label = "First sequential channel number", Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 999999, CanClear = false,
-                Description = "Numbers channels without a unique playlist number, skipping numbers the playlist already uses."
+                Key = "maximumStreams", Label = PluginText.Get("MaximumStreams"), Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 255, CanClear = false,
+                Description = PluginText.Get("MaximumStreamsHelp")
             },
             new()
             {
-                Key = "skipCertificateValidation", Label = "Skip certificate validation (insecure)", Kind = AdapterSettingKind.Boolean, CanClear = false,
-                Description = "Disable certificate and hostname checks for this source's HTTPS and RTSPS connections only. An impersonated server can steal playlist credentials."
+                Key = "channelNumbering", Label = PluginText.Get("ChannelNumbering"), Kind = AdapterSettingKind.Choice, CanClear = false,
+                Choices =
+                [
+                    new() { Value = M3uPhysicalConfiguration.PlaylistNumbering, Label = PluginText.Get("ChannelNumberingPlaylist") },
+                    new() { Value = M3uPhysicalConfiguration.SequentialNumbering, Label = PluginText.Get("ChannelNumberingSequential") }
+                ]
+            },
+            new()
+            {
+                Key = "startingChannelNumber", Label = PluginText.Get("StartingChannelNumber"), Kind = AdapterSettingKind.Integer, Minimum = 1, Maximum = 999999, CanClear = false,
+                Description = PluginText.Get("StartingChannelNumberHelp")
+            },
+            new()
+            {
+                Key = "skipCertificateValidation", Label = PluginText.Get("SkipCertificateValidation"), Kind = AdapterSettingKind.Boolean, CanClear = false,
+                Description = PluginText.Get("PhysicalSkipCertificateValidationHelp")
             }
         ]
     };
@@ -168,10 +176,10 @@ public sealed class M3uPhysicalTunerDriver : IPhysicalTunerDriver, IPhysicalDevi
             SuggestedName = client.PlaylistUrl.Host,
             Details =
             [
-                new() { Label = "Playlist host", Value = client.PlaylistUrl.Authority },
-                new() { Label = "Channels", Value = playlist.Entries.Count.ToString(CultureInfo.InvariantCulture) },
-                new() { Label = "Skipped entries", Value = playlist.SkippedEntries.ToString(CultureInfo.InvariantCulture) },
-                new() { Label = "Guide advertised", Value = playlist.GuideUrl is null ? "No" : "Yes" }
+                new() { Label = PluginText.Get("Probe_PlaylistHost"), Value = client.PlaylistUrl.Authority },
+                new() { Label = PluginText.Get("Probe_Channels"), Value = playlist.Entries.Count.ToString(CultureInfo.InvariantCulture) },
+                new() { Label = PluginText.Get("Probe_SkippedEntries"), Value = playlist.SkippedEntries.ToString(CultureInfo.InvariantCulture) },
+                new() { Label = PluginText.Get("Probe_GuideAdvertised"), Value = PluginText.Get(playlist.GuideUrl is null ? "Probe_No" : "Probe_Yes") }
             ]
         };
     }

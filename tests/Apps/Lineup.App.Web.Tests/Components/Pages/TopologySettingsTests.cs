@@ -10,7 +10,6 @@ using Lineup.App.Web.Components.Pages;
 using Lineup.App.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Localization;
 using NSubstitute;
 using Xunit;
 
@@ -132,6 +131,30 @@ public sealed class TopologySettingsTests
             Assert.Contains("Disabled", rows[1].TextContent);
             Assert.False(rows[1].QuerySelector(".physical-priority-up")!.HasAttribute("disabled"));
         }
+    }
+
+    /// <summary>Verifies HDHomeRun fields fall back to stable keys and keep the selected profile when no settings descriptor is registered.</summary>
+    [Fact]
+    public async Task Render_HdHomeRunWithoutDescriptor_KeepsSelectedTranscodeProfile()
+    {
+        // Arrange
+        await using var context = CreateContext(out _, out var settings);
+        var editor = new TopologySettingsEditor();
+        var model = editor.Edit(settings.Streaming);
+        var device = editor.AddPhysicalDevice(model, new TestPhysicalTunerDriver());
+        device.TranscodeProfile = "mobile";
+        Assert.Empty(editor.TryBuild(model, out var configuration));
+        settings.Streaming = configuration;
+        var component = context.Render<Settings>();
+
+        // Act
+        await component.Find("#tab-physical-devices").ClickAsync(new());
+        await component.Find($".physical-device-tab[data-device-id='{device.Id}']").ClickAsync(new());
+
+        // Assert
+        var option = Assert.Single(component.Find(".physical-transcode-profile").QuerySelectorAll("option"));
+        Assert.Equal("mobile", option.GetAttribute("value"));
+        Assert.Equal("address", component.Find("label[for^='physicalAddress-']").TextContent);
     }
 
     /// <summary>The Link host's inventory disclosure switch defaults off and persists through save/reload for both hosting modes.</summary>
@@ -1549,11 +1572,11 @@ public sealed class TopologySettingsTests
         await settingsService.Received(1).UpdateAsync(Arg.Any<Action<LineupSettings>>());
     }
 
-    /// <summary>Verifies the XMLTV placeholder label and help use localized Web resources instead of plugin defaults.</summary>
+    /// <summary>Verifies the XMLTV placeholder label and help come from the plugin's localized descriptor.</summary>
     [Theory]
-    [InlineData("en-US")]
-    [InlineData("de-DE")]
-    public async Task Render_XmltvPlaceholderPolicy_UsesLocalizedResources(string culture)
+    [InlineData("en-US", "Include unavailable program placeholders")]
+    [InlineData("de-DE", "Platzhalter für nicht verfügbare Sendungen einbeziehen")]
+    public async Task Render_XmltvPlaceholderPolicy_UsesPluginLocalizedDescriptor(string culture, string expectedLabel)
     {
         // Arrange
         var originalUiCulture = CultureInfo.CurrentUICulture;
@@ -1562,7 +1585,7 @@ public sealed class TopologySettingsTests
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
             await using var context = CreateContext(out _, out _);
             context.JSInterop.Mode = JSRuntimeMode.Loose;
-            var localizer = context.Services.GetRequiredService<IStringLocalizer<UiStrings>>();
+            var descriptor = new XmltvGuideOutputDriver().SettingsDescriptor.Fields.Single(setting => setting.Key == "includeUnavailablePrograms");
 
             // Act
             var component = context.Render<Settings>();
@@ -1570,14 +1593,8 @@ public sealed class TopologySettingsTests
             var field = component.Find("[data-setting-key='includeUnavailablePrograms']");
 
             // Assert
-            Assert.Equal(localizer["Settings_GuideOutputIncludeUnavailableProgramsLabel"].Value, field.QuerySelector("label")!.TextContent);
-            Assert.Equal(localizer["Settings_GuideOutputIncludeUnavailableProgramsHelp"].Value, field.QuerySelector(".form-text")!.TextContent);
-            if (culture == "de-DE")
-            {
-                var descriptor = new XmltvGuideOutputDriver().SettingsDescriptor.Fields.Single(setting => setting.Key == "includeUnavailablePrograms");
-                Assert.NotEqual(descriptor.Label, field.QuerySelector("label")!.TextContent);
-                Assert.NotEqual(descriptor.Description, field.QuerySelector(".form-text")!.TextContent);
-            }
+            Assert.Equal(expectedLabel, field.QuerySelector("label")!.TextContent);
+            Assert.Equal(descriptor.Description, field.QuerySelector(".form-text")!.TextContent);
         }
         finally
         {

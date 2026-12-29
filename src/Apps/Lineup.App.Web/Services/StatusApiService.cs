@@ -629,12 +629,11 @@ internal sealed class StatusApiService
             return true;
         }
 
-        var identity = $"{field.Key} {field.Label}";
-        return (settings.RedactApiUrls && (field.Kind == AdapterSettingKind.Uri || identity.Contains("url", StringComparison.OrdinalIgnoreCase) || identity.Contains("uri", StringComparison.OrdinalIgnoreCase)))
+        var key = field.Key;
+        return (settings.RedactApiUrls && (field.Kind == AdapterSettingKind.Uri || key.Contains("url", StringComparison.OrdinalIgnoreCase) || key.Contains("uri", StringComparison.OrdinalIgnoreCase)))
             || (settings.RedactApiDeviceAddresses
-                && (identity.Contains("address", StringComparison.OrdinalIgnoreCase)
-                    || identity.Contains("hostname", StringComparison.OrdinalIgnoreCase)
-                    || identity.Contains("host name", StringComparison.OrdinalIgnoreCase)));
+                && (key.Contains("address", StringComparison.OrdinalIgnoreCase)
+                    || key.Contains("hostname", StringComparison.OrdinalIgnoreCase)));
     }
 
     private AccessGrantsStatusResponse GetAccessGrants(VirtualDeviceDefinition device)

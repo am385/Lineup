@@ -42,8 +42,8 @@ public sealed class XmltvGuideOutputDriver :
     /// <summary>Gets the publisher kind.</summary>
     public string PublisherKind => AdapterKind;
 
-    /// <summary>Gets the settings descriptor.</summary>
-    public AdapterSettingsDescriptor SettingsDescriptor { get; } = new()
+    /// <summary>Gets the settings descriptor localized for the current UI culture.</summary>
+    public AdapterSettingsDescriptor SettingsDescriptor => new()
     {
         AdapterKind = AdapterKind,
         Fields =
@@ -51,8 +51,8 @@ public sealed class XmltvGuideOutputDriver :
             new AdapterSettingDescriptor
             {
                 Key = "outputDirectoryPath",
-                Label = "Output directory",
-                Description = "Directory where Lineup publishes this XMLTV document using its output key.",
+                Label = PluginText.Get("OutputDirectory"),
+                Description = PluginText.Get("OutputDirectoryHelp"),
                 Kind = AdapterSettingKind.DirectoryPath,
                 IsRequired = true,
                 CanClear = false
@@ -60,8 +60,8 @@ public sealed class XmltvGuideOutputDriver :
             new AdapterSettingDescriptor
             {
                 Key = "includeUnavailablePrograms",
-                Label = "Include unavailable program placeholders",
-                Description = "Publish a Not Available program for channels without guide data. Disabled by default to keep placeholders out of Jellyfin's On Now listings.",
+                Label = PluginText.Get("IncludeUnavailablePrograms"),
+                Description = PluginText.Get("IncludeUnavailableProgramsHelp"),
                 Kind = AdapterSettingKind.Boolean,
                 CanClear = false
             }

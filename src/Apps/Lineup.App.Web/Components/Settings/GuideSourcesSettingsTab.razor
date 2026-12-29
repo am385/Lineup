@@ -152,7 +152,7 @@
                                 </fieldset>
                                 @if (source.Kind == Lineup.Plugin.M3U.M3uGuideSourceDriver.DriverKind)
                                 {
-                                    <M3uGuideSourceSettingsPanel Source="source" Changed="Host.NotifySettingsUiChanged" />
+                                    <M3uGuideSourceSettingsPanel Source="source" Changed="Host.NotifySettingsUiChanged" SettingsDescriptor="Host.GetSettingsDescriptor(source)" />
                                 }
                             </div>
                         }
