@@ -97,9 +97,15 @@ public sealed class HDHomeRunPhysicalTunerDevice :
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerKey);
         var channels = Volatile.Read(ref _channels);
-        return CreateStreamUri(channels.TryGetValue(providerKey, out var channel)
-            ? channel.URL
-            : new Uri(_httpClient.BaseAddress!, $"auto/v{Uri.EscapeDataString(providerKey)}").AbsoluteUri);
+        var escapedKey = Uri.EscapeDataString(providerKey);
+        if (!channels.TryGetValue(providerKey, out var channel))
+        {
+            return CreateStreamUri(new Uri(_httpClient.BaseAddress!, $"auto/v{escapedKey}").AbsoluteUri);
+        }
+
+        return string.IsNullOrWhiteSpace(channel.URL)
+            ? new Uri($"hdhomerun://{Snapshot.Id.Value:N}/{escapedKey}")
+            : CreateStreamUri(channel.URL);
     }
 
     private Uri CreateStreamUri(string url)
@@ -282,6 +288,18 @@ public sealed class HDHomeRunPhysicalTunerDevice :
         if (!channels.TryGetValue(request.ChannelId.ProviderKey, out var channel))
         {
             throw new KeyNotFoundException($"Channel '{request.ChannelId.ProviderKey}' was not found in the HDHomeRun lineup.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(channel.URL))
+        {
+            throw new PhysicalStreamAcquisitionException(
+                channel.DRM ? PhysicalStreamFailureCategory.ProtectedContent : PhysicalStreamFailureCategory.Unavailable,
+                channel.DRM ? "protected_content" : "source_unavailable",
+                channel.DRM ? "The HDHomeRun source is protected and cannot be streamed." : "The HDHomeRun lineup did not provide a stream URL for this channel.",
+                retryable: false,
+                Snapshot.Id,
+                request.ChannelId);
         }
 
         await _capacity.WaitAsync(cancellationToken);
