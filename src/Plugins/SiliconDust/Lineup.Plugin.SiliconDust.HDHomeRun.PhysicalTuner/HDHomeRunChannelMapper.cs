@@ -9,13 +9,19 @@ namespace Lineup.Plugin.SiliconDust.HDHomeRun.PhysicalTuner;
 public static class HDHomeRunChannelMapper
 {
     /// <summary>
-    /// Maps one HDHomeRun lineup channel.
+    /// Maps one HDHomeRun lineup channel with a stream URL.
     /// </summary>
     /// <param name="channel">Provider-specific channel.</param>
     /// <returns>The neutral Core channel.</returns>
+    /// <exception cref="InvalidOperationException">The channel has no stream URL.</exception>
     public static TunerChannel ToCore(HDHomeRunChannel channel)
     {
         ArgumentNullException.ThrowIfNull(channel);
+        if (string.IsNullOrWhiteSpace(channel.URL))
+        {
+            throw new InvalidOperationException("The HDHomeRun channel does not have a stream URL.");
+        }
+
         return new TunerChannel
         {
             GuideNumber = channel.GuideNumber,

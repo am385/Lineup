@@ -432,6 +432,58 @@ public sealed class HDHomeRunPhysicalTunerDriverTests
         Assert.Equal("True", channel.Metadata["hd"]);
     }
 
+    /// <summary>Verifies channels without stream URLs stay in the lineup without making a tune request.</summary>
+    [Theory]
+    [InlineData(""", "DRM":1""", PhysicalStreamFailureCategory.ProtectedContent, "protected_content")]
+    [InlineData(""", "URL":null""", PhysicalStreamFailureCategory.Unavailable, "source_unavailable")]
+    [InlineData(""", "URL":" " """, PhysicalStreamFailureCategory.Unavailable, "source_unavailable")]
+    public async Task RefreshLineup_MissingStreamUrlPreservesChannels(string extraFields, PhysicalStreamFailureCategory category, string code)
+    {
+        // Arrange
+        var id = PhysicalDeviceId.New();
+        var unplayableId = new SourceChannelId(id, "107.1");
+        var streamRequests = new List<string>();
+        var driver = CreateDriver(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/discover.json" => JsonResponse(DiscoverJson(tunerCount: 2)),
+            "/lineup.json" => JsonResponse(
+                $$"""
+                [
+                    {"GuideNumber":"107.1","GuideName":"ATSC 3.0"{{extraFields}}},
+                    {"GuideNumber":"7.1","GuideName":"WXYZ-HD","URL":"http://device/auto/v7.1"}
+                ]
+                """),
+            var path => OpenStream(path)
+        });
+        HttpResponseMessage OpenStream(string path)
+        {
+            streamRequests.Add(path);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) };
+        }
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var device = Assert.IsType<HDHomeRunPhysicalTunerDevice>(await driver.CreateAsync(id, "Living room", Configuration("device.local"), cancellationToken));
+
+        // Act
+        var channels = await device.RefreshLineupAsync(cancellationToken);
+        var diagnostic = device.CreateDiagnosticUri("107.1");
+        var failure = await Record.ExceptionAsync(async () =>
+        {
+            await using var rejected = await device.OpenStreamAsync(new PhysicalStreamRequest { ChannelId = unplayableId }, cancellationToken);
+        });
+        await using var lease = await device.OpenStreamAsync(new PhysicalStreamRequest { ChannelId = new SourceChannelId(id, "7.1") }, cancellationToken);
+
+        // Assert
+        Assert.Equal(2, channels.Count);
+        var unplayable = Assert.Single(channels, channel => channel.Id == unplayableId);
+        Assert.Equal((category == PhysicalStreamFailureCategory.ProtectedContent).ToString(), unplayable.Metadata["drm"]);
+        Assert.Equal("hdhomerun", diagnostic.Scheme);
+        var acquisitionFailure = Assert.IsType<PhysicalStreamAcquisitionException>(failure);
+        Assert.Equal(category, acquisitionFailure.Category);
+        Assert.Equal(code, acquisitionFailure.Code);
+        Assert.False(acquisitionFailure.Retryable);
+        Assert.Equal("/auto/v7.1", Assert.Single(streamRequests));
+    }
+
     /// <summary>
     /// Verifies a connection probe returns safe discovery identity without refreshing the lineup.
     /// </summary>

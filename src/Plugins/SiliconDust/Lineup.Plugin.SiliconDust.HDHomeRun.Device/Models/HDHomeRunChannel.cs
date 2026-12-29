@@ -64,9 +64,9 @@ public record HDHomeRunChannel
     public int? SignalQuality { get; init; }
 
     /// <summary>
-    /// Streaming URL for the channel
+    /// Streaming URL for the channel, when provided by the device.
     /// </summary>
-    public required string URL { get; init; }
+    public string? URL { get; init; }
 
     /// <summary>
     /// Properties supplied by device firmware that Lineup does not yet model.
