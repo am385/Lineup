@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Integrierter Web Player</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>integrierter Web Player</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>Wenn ein Sender mehrere Quellen hat und die Tuner der bevorzugten Quelle nur durch ungenutzte vorgehaltene Streams belegt sind, legt dies fest, ob einer dieser Streams freigegeben oder eine andere Quelle mit freiem Tuner verwendet wird. Streams mit aktiven Zuschauern werden nie unterbrochen.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Bei ausgelasteten Tunern</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Zuerst freien Tuner einer anderen Quelle verwenden</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Quellenpriorität beibehalten; ungenutzte Streams freigeben</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Einstellungskategorien</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Referenz des vertrauenswürdigen Hosts auf das Serverzertifikat. Aktuelle dateibasierte Hosts akzeptieren einen kennwortlosen PFX-Pfad.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Zertifikatreferenz</value></data>

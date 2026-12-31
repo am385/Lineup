@@ -5,6 +5,8 @@
                                   MaximumConcurrentStreamsChanged="MaximumConcurrentStreamsChanged"
                                   KeepWarmPeriodSeconds="KeepWarmPeriodSeconds"
                                   KeepWarmPeriodSecondsChanged="KeepWarmPeriodSecondsChanged"
+                                  CapacityPressurePolicy="CapacityPressurePolicy"
+                                  CapacityPressurePolicyChanged="CapacityPressurePolicyChanged"
                                   ProtectedContentMode="ProtectedContentMode"
                                   ProtectedContentModeChanged="ProtectedContentModeChanged"
                                   DisabledChannelMode="DisabledChannelMode"
@@ -39,6 +41,14 @@
     /// <summary>Gets or sets the retention period change callback.</summary>
     [Parameter]
     public EventCallback<int> KeepWarmPeriodSecondsChanged { get; set; }
+
+    /// <summary>Gets or sets failover source selection under tuner pressure.</summary>
+    [Parameter]
+    public CapacityPressurePolicy CapacityPressurePolicy { get; set; }
+
+    /// <summary>Gets or sets the capacity pressure policy change callback.</summary>
+    [Parameter]
+    public EventCallback<CapacityPressurePolicy> CapacityPressurePolicyChanged { get; set; }
 
     /// <summary>Gets or sets protected-content handling.</summary>
     [Parameter]

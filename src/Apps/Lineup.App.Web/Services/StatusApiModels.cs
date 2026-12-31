@@ -67,7 +67,11 @@ internal sealed record StreamingConfigurationStatusResponse(
     IReadOnlyList<GuideOutputConfigurationStatusResponse> GuideOutputs,
     IReadOnlyList<VirtualOutputSecurityPolicyStatusResponse> SecurityPolicies,
     IReadOnlyList<VirtualOutputWorkerPolicyStatusResponse> WorkerPolicies
-);
+)
+{
+    /// <summary>Gets how failover chooses a source when the preferred device's tuners are occupied by idle warm streams.</summary>
+    public required string CapacityPressurePolicy { get; init; }
+}
 
 /// <summary>Represents one effective transcoding profile.</summary>
 internal sealed record TranscodeProfileStatusResponse(

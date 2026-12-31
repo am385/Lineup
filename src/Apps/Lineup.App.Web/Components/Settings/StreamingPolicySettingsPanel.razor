@@ -23,6 +23,14 @@
                 <div class="form-text">@Text["Settings_KeepWarmPeriodHelp"]</div>
             </div>
             <div class="col-md-6">
+                <label for="capacityPressurePolicy" class="form-label">@Text["Settings_CapacityPressureLabel"]</label>
+                <select class="form-select" id="capacityPressurePolicy" value="@CapacityPressurePolicy" @onchange="ChangeCapacityPressurePolicyAsync">
+                    <option value="@CapacityPressurePolicy.PreferSourcePriority">@Text["Settings_CapacityPressurePreferSourcePriority"]</option>
+                    <option value="@CapacityPressurePolicy.PreferAvailableCapacity">@Text["Settings_CapacityPressurePreferAvailableCapacity"]</option>
+                </select>
+                <div class="form-text">@Text["Settings_CapacityPressureHelp"]</div>
+            </div>
+            <div class="col-md-6">
                 <label for="protectedContentMode" class="form-label">@Text["Settings_ProtectedContentLabel"]</label>
                 <select class="form-select" id="protectedContentMode" value="@ProtectedContentMode" @onchange="ChangeProtectedContentModeAsync">
                     <option value="@ProtectedContentMode.ReturnError">@Text["Settings_ProtectedContentReturnError"]</option>
@@ -67,6 +75,14 @@
     [Parameter]
     public EventCallback<int> KeepWarmPeriodSecondsChanged { get; set; }
 
+    /// <summary>Gets or sets failover source selection when the preferred source's tuners are occupied by idle warm streams.</summary>
+    [Parameter]
+    public CapacityPressurePolicy CapacityPressurePolicy { get; set; }
+
+    /// <summary>Gets or sets the callback raised when the capacity pressure policy changes.</summary>
+    [Parameter]
+    public EventCallback<CapacityPressurePolicy> CapacityPressurePolicyChanged { get; set; }
+
     /// <summary>Gets or sets the protected-content response mode.</summary>
     [Parameter]
     public ProtectedContentMode ProtectedContentMode { get; set; }
@@ -91,6 +107,9 @@
 
     private Task ChangeKeepWarmPeriodAsync(ChangeEventArgs args) =>
         KeepWarmPeriodSecondsChanged.InvokeAsync(ParseInteger(args.Value, KeepWarmPeriodSeconds));
+
+    private Task ChangeCapacityPressurePolicyAsync(ChangeEventArgs args) =>
+        CapacityPressurePolicyChanged.InvokeAsync(Enum.Parse<CapacityPressurePolicy>(args.Value?.ToString() ?? string.Empty));
 
     private Task ChangeProtectedContentModeAsync(ChangeEventArgs args) =>
         ProtectedContentModeChanged.InvokeAsync(Enum.Parse<ProtectedContentMode>(args.Value?.ToString() ?? string.Empty));

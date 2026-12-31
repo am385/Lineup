@@ -339,6 +339,28 @@ public sealed class StreamingRouteResolverTests
         Assert.Equal(2, fixture.RefreshCount);
     }
 
+    /// <summary>Verifies a capacity pressure policy edit reaches new routes without refreshing or replacing the physical runtime.</summary>
+    [Fact]
+    public async Task ResolveVirtualAsync_CapacityPressurePolicyEdit_ReachesRouteWithoutReplacingRuntime()
+    {
+        // Arrange
+        using var fixture = new Fixture();
+        var configuration = fixture.Configure(fixture.AddPhysical("7.1"));
+        var original = await fixture.ResolveAsync("7.1");
+        fixture.Settings.Streaming = configuration with { CapacityPressurePolicy = CapacityPressurePolicy.PreferAvailableCapacity };
+
+        // Act
+        var replacement = await fixture.ResolveAsync("7.1");
+
+        // Assert
+        Assert.NotNull(original);
+        Assert.NotNull(replacement);
+        Assert.Equal(CapacityPressurePolicy.PreferSourcePriority, original.CapacityPressurePolicy);
+        Assert.Equal(CapacityPressurePolicy.PreferAvailableCapacity, replacement.CapacityPressurePolicy);
+        Assert.Same(original.PhysicalDevice, replacement.PhysicalDevice);
+        Assert.Equal(1, fixture.RefreshCount);
+    }
+
     /// <summary>Verifies the healthy fast path does not bypass topology validation after a nonphysical configuration edit.</summary>
     [Fact]
     public async Task ResolveVirtualAsync_InvalidReplacement_RejectsCommittedRoute()

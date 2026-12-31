@@ -52,6 +52,9 @@ public interface IPhysicalCapacityLeaseRegistry
 
     /// <summary>Gets immutable capacity diagnostics.</summary>
     IReadOnlyList<PhysicalCapacityDiagnostics> GetDiagnostics();
+
+    /// <summary>Reports, without reserving, whether all keys could currently be acquired; existing shared acquisitions consume no additional slots.</summary>
+    bool CanAcquire(PhysicalDeviceId deviceId, IReadOnlyList<PhysicalAcquisitionKey> keys, PhysicalTunerCapacity capacity);
 }
 
 /// <summary>
@@ -138,6 +141,27 @@ public sealed class PhysicalCapacityLeaseRegistry : IPhysicalCapacityLeaseRegist
 
             state.Acquisitions.Add(acquisitionKey, 1);
             return ValueTask.FromResult<IPhysicalCapacityLease?>(new Lease(this, deviceId, acquisitionKey));
+        }
+    }
+
+    /// <summary>Reports, without reserving, whether all keys could currently be acquired.</summary>
+    /// <param name="deviceId">Identity of the target device.</param>
+    /// <param name="keys">The acquisitions to check.</param>
+    /// <param name="capacity">The capacity value.</param>
+    /// <returns>Whether the distinct keys not already acquired fit within the remaining capacity.</returns>
+    public bool CanAcquire(PhysicalDeviceId deviceId, IReadOnlyList<PhysicalAcquisitionKey> keys, PhysicalTunerCapacity capacity)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        if (capacity.TunerCount is not int finite)
+        {
+            return true;
+        }
+        lock (_gate)
+        {
+            var state = _devices.GetValueOrDefault(deviceId);
+            var active = state?.Acquisitions.Count ?? 0;
+            var required = keys.Distinct().Count(key => state?.Acquisitions.ContainsKey(key) != true);
+            return active + required <= Math.Max(0, finite);
         }
     }
 

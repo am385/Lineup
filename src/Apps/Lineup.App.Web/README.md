@@ -69,7 +69,8 @@ Startup-only host budgets are documented in [Core processing and admission](../.
 | DRM-Protected Content | Return an explicit error (default), or stream a synthetic Content Protected slate |
 | Disabled Channels | Return an explicit error (default), or stream a synthetic Disabled Channel slate without opening a physical tuner |
 | Maximum Concurrent Streams | Limits logical consumers, not shared producers; multiple consumers sharing one pipeline each count toward the limit |
-| Keep Warm Period | Keeps an unused shared output reusable for 0-300 seconds; the default of 0 releases it immediately, while nonzero values retain tuner capacity and transforms until expiry |
+| Keep Warm Period | Keeps an unused shared output reusable for 0-300 seconds; the default of 0 releases it immediately, while nonzero values retain tuner capacity and transforms until expiry. A full tuner reclaims its oldest warm stream for a new request |
+| Under Tuner Pressure | When the preferred source's tuners are held only by warm streams, evict them and keep source priority (default), or first use another source with a free tuner |
 | Active Stream Refresh | Dashboard graph/details refresh interval; defaults to 1 second and 0 disables auto-refresh. Saved intervals remain unchanged. Automatic refresh pauses while the tab is hidden or Active Streams is collapsed |
 | Collect Resources Continuously | Disabled by default; collect only while a Dashboard is visible. Enable to keep collecting and caching in-memory history without a visible Dashboard |
 | Resource History In Minutes | In-memory Dashboard resource retention, 1-60 minutes; defaults to 5 and resets when Lineup restarts |

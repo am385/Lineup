@@ -225,6 +225,7 @@ public sealed class RecoveryArchiveService
                 PhysicalDefaults = streaming.PhysicalDefaults,
                 VirtualDefaults = streaming.VirtualDefaults,
                 KeepWarmPeriodSeconds = streaming.KeepWarmPeriodSeconds,
+                CapacityPressurePolicy = streaming.CapacityPressurePolicy,
                 MaximumPluginConnections = streaming.MaximumPluginConnections,
                 PhysicalDevices = streaming.PhysicalDevices.Select(device => device with { Enabled = false, Adapter = Redact(device.Adapter) }).ToArray(),
                 GuideSources = streaming.GuideSources.Select(source => source with { Enabled = false, Adapter = Redact(source.Adapter) }).ToArray(),

@@ -296,7 +296,7 @@ public sealed class StreamingSessionGraphTests
         Assert.Equal(0, admission.GetDiagnostics().Producers);
     }
 
-    /// <summary>An idle leaf cannot release a physical acquisition while an independently active sibling still needs it.</summary>
+    /// <summary>An idle leaf cannot release a physical acquisition while an independently active sibling still needs it, so pressure leaves it warm.</summary>
     [Fact]
     public async Task AcquireAsync_ActiveSharedPrefix_CannotBePreempted()
     {
@@ -322,8 +322,207 @@ public sealed class StreamingSessionGraphTests
         // Assert
         Assert.Equal(2, count);
         Assert.Equal(new byte[] { 7, 9 }, bytes);
-        Assert.Single(graph.GetDiagnostics().Nodes);
+        Assert.Single(graph.GetDiagnostics().Nodes, node => node.Kind == "transform" && node.IsWarm);
         await active.DisposeAsync();
+        await graph.StopAsync(watchdog.Token);
+    }
+
+    /// <summary>Tuner pressure reclaims only the requested device's idle warm chain, leaving other devices and external idle owners untouched.</summary>
+    [Fact]
+    public async Task AcquireAsync_TunerPressure_ReclaimsOnlyRequestedDevice()
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        var admission = new MediaWorkAdmission(new());
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, TimeProvider.System, null, mediaWork: admission);
+        var requested = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        var other = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        var requestedDisposed = false;
+        var otherDisposed = false;
+        var externalRetirements = 0;
+        await using var external = await admission.AcquireAsync(MediaWorkKind.Producer, _ =>
+        {
+            Interlocked.Increment(ref externalRetirements);
+            return Task.FromResult(true);
+        }, watchdog.Token);
+        foreach (var (descriptor, onDispose) in new (StreamAcquisitionDescriptor, Action)[] { (requested, () => requestedDisposed = true), (other, () => otherDisposed = true) })
+        {
+            var warm = await graph.AcquirePipelineAsync(descriptor,
+                _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream(), onDispose)),
+                [new(new StreamTransformKey("mpegts", "warm"), new PassthroughTransform())], TimeSpan.FromMinutes(1), watchdog.Token);
+            await warm.DisposeAsync();
+        }
+
+        // Act
+        await using var replacement = await graph.AcquireAsync(CreateDescriptor(requested.DeviceId, "9.1", 1),
+            _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream())), watchdog.Token);
+
+        // Assert
+        Assert.True(requestedDisposed);
+        Assert.False(otherDisposed);
+        Assert.Equal(0, externalRetirements);
+        Assert.Single(graph.GetDiagnostics().Nodes, node => node.Kind == "transform" && node.IsWarm);
+        await replacement.DisposeAsync();
+        await graph.StopAsync(watchdog.Token);
+    }
+
+    /// <summary>Tuner pressure evicts the least recently used idle warm stream and keeps more recently used warm streams reusable.</summary>
+    [Fact]
+    public async Task AcquireAsync_TunerPressure_EvictsOldestIdleStreamFirst()
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, clock);
+        var deviceId = PhysicalDeviceId.New();
+        var disposed = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+        foreach (var channel in new[] { "5.1", "6.1" })
+        {
+            var warm = await graph.AcquirePipelineAsync(CreateDescriptor(deviceId, channel, 2),
+                _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream(), () => disposed[channel] = true)),
+                [new(new StreamTransformKey("mpegts", "warm"), new PassthroughTransform())], TimeSpan.FromMinutes(1), watchdog.Token);
+            await warm.DisposeAsync();
+            clock.Advance(TimeSpan.FromSeconds(1));
+        }
+        var reused = await graph.AcquirePipelineAsync(CreateDescriptor(deviceId, "5.1", 2),
+            _ => throw new InvalidOperationException("The warm stream should be reused."),
+            [new(new StreamTransformKey("mpegts", "warm"), new PassthroughTransform())], TimeSpan.FromMinutes(1), watchdog.Token);
+        await reused.DisposeAsync();
+
+        // Act
+        await using var replacement = await graph.AcquireAsync(CreateDescriptor(deviceId, "9.1", 2),
+            _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream())), watchdog.Token);
+
+        // Assert
+        Assert.Equal("6.1", Assert.Single(disposed.Keys));
+        Assert.Contains(graph.GetDiagnostics().Nodes, node => node.SourceChannelId?.ProviderKey == "5.1");
+        await replacement.DisposeAsync();
+        await graph.StopAsync(watchdog.Token);
+    }
+
+    /// <summary>A consumer that joins a warm stream while it is being reclaimed keeps receiving media and the request reports exhausted capacity.</summary>
+    [Fact]
+    public async Task AcquireAsync_TunerPressure_ConsumerJoiningDuringReclaimIsNotInterrupted()
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        var source = new ControlledSourceStream();
+        StreamAcquisitionFactory open = _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(source));
+        IStreamSessionLease? joined = null;
+        var warm = await graph.AcquirePipelineAsync(descriptor, open,
+            [new(new StreamTransformKey("mpegts", "warm"), new CleanupHookTransform(async () => joined = await graph.AcquireAsync(descriptor, open, watchdog.Token)))],
+            TimeSpan.FromMinutes(1), watchdog.Token);
+        await warm.DisposeAsync();
+
+        // Act
+        await Assert.ThrowsAsync<StreamCapacityExceededException>(() => graph.AcquireAsync(
+            CreateDescriptor(descriptor.DeviceId, "9.1", 1), _ => throw new InvalidOperationException("The tuner is still active."), watchdog.Token).AsTask());
+        source.Write([3, 4]);
+        var bytes = new byte[2];
+        var count = await Assert.IsAssignableFrom<IStreamSessionLease>(joined).Stream.ReadAsync(bytes, watchdog.Token);
+
+        // Assert
+        Assert.Equal(2, count);
+        Assert.Equal(new byte[] { 3, 4 }, bytes);
+        await joined!.DisposeAsync();
+        await graph.StopAsync(watchdog.Token);
+    }
+
+    /// <summary>When no graph stream is idle, tuner pressure asks external idle owners to release their subscriptions before rejecting.</summary>
+    [Fact]
+    public async Task AcquireAsync_TunerPressure_RetiresExternalIdleOwner()
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        var admission = new MediaWorkAdmission(new());
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, TimeProvider.System, null, mediaWork: admission);
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        var held = await graph.AcquireAsync(descriptor, _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream())), watchdog.Token);
+        var retired = 0;
+        await using var external = await admission.AcquireAsync(MediaWorkKind.Producer, async _ =>
+        {
+            Interlocked.Increment(ref retired);
+            await held.DisposeAsync();
+            return true;
+        }, watchdog.Token);
+
+        // Act
+        await using var replacement = await graph.AcquireAsync(CreateDescriptor(descriptor.DeviceId, "9.1", 1),
+            _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream())), watchdog.Token);
+
+        // Assert
+        Assert.Equal(1, retired);
+        Assert.Equal("9.1", Assert.Single(graph.GetDiagnostics().Nodes).SourceChannelId?.ProviderKey);
+        await replacement.DisposeAsync();
+        await graph.StopAsync(watchdog.Token);
+    }
+
+    /// <summary>When an external owner's release leaves its graph chain warm, tuner pressure reclaims that chain before rejecting.</summary>
+    [Fact]
+    public async Task AcquireAsync_TunerPressure_ReclaimsChainLeftWarmByExternalOwner()
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        var admission = new MediaWorkAdmission(new());
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance, TimeProvider.System, null, mediaWork: admission);
+        var descriptor = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        var sourceDisposed = false;
+        var held = await graph.AcquirePipelineAsync(descriptor,
+            _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream(), () => sourceDisposed = true)),
+            [new(new StreamTransformKey("mpegts", "warm"), new PassthroughTransform())], TimeSpan.FromMinutes(1), watchdog.Token);
+        var retired = 0;
+        await using var external = await admission.AcquireAsync(MediaWorkKind.Producer, async _ =>
+        {
+            Interlocked.Increment(ref retired);
+            await held.DisposeAsync();
+            return true;
+        }, watchdog.Token);
+
+        // Act
+        await using var replacement = await graph.AcquireAsync(CreateDescriptor(descriptor.DeviceId, "9.1", 1),
+            _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream())), watchdog.Token);
+
+        // Assert
+        Assert.Equal(1, retired);
+        Assert.True(sourceDisposed);
+        Assert.Equal("9.1", Assert.Single(graph.GetDiagnostics().Nodes).SourceChannelId?.ProviderKey);
+        await replacement.DisposeAsync();
+        await graph.StopAsync(watchdog.Token);
+    }
+
+    /// <summary>Capacity checks report reusable streams and free tuners as admissible without reserving, reclaiming or starting anything.</summary>
+    [Fact]
+    public async Task CanAcquireWithoutReclaim_ReportsReuseAndFreeCapacityOnly()
+    {
+        // Arrange
+        using var watchdog = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        watchdog.CancelAfter(TimeSpan.FromSeconds(10));
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var active = CreateDescriptor(PhysicalDeviceId.New(), "7.1", 1);
+        var other = CreateDescriptor(active.DeviceId, "9.1", 1);
+        var emptyDeviceAllowed = graph.CanAcquireWithoutReclaim(other);
+        await using var lease = await graph.AcquireAsync(active, _ => ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(new ControlledSourceStream())), watchdog.Token);
+
+        // Act
+        var reuseAllowed = graph.CanAcquireWithoutReclaim(active);
+        var fullDeviceAllowed = graph.CanAcquireWithoutReclaim(other);
+        var unmanagedAllowed = graph.CanAcquireWithoutReclaim(other with { EnforceCapacity = false });
+
+        // Assert
+        Assert.True(emptyDeviceAllowed);
+        Assert.True(reuseAllowed);
+        Assert.False(fullDeviceAllowed);
+        Assert.False(unmanagedAllowed);
+        Assert.Equal(1, Assert.Single(graph.GetDiagnostics().Capacity).ActiveAcquisitions);
+        Assert.Single(graph.GetDiagnostics().Nodes);
+        await lease.DisposeAsync();
         await graph.StopAsync(watchdog.Token);
     }
 
@@ -3193,6 +3392,13 @@ public sealed class StreamingSessionGraphTests
                 cleanupStarted.TrySetResult();
                 await releaseCleanup;
             }));
+    }
+
+    private sealed class CleanupHookTransform(Func<Task> beforeDispose) : IStreamTransform
+    {
+        /// <inheritdoc />
+        public ValueTask<IStreamSourceLease> StartAsync(Stream input, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IStreamSourceLease>(new TestSourceLease(input, beforeDispose: async () => await beforeDispose()));
     }
 
     private sealed class ThrowingDisposeTransform : IStreamTransform

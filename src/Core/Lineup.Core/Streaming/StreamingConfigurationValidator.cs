@@ -35,6 +35,10 @@ public static class StreamingConfigurationValidator
         {
             errors.Add("Keep-warm period must be between 0 and 300 seconds.");
         }
+        if (!Enum.IsDefined(configuration.CapacityPressurePolicy))
+        {
+            errors.Add("The capacity pressure policy is not supported.");
+        }
         if (configuration.MaximumPluginConnections < 0)
         {
             errors.Add("The deployment-wide plugin connection limit cannot be negative.");

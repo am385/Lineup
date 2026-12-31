@@ -565,6 +565,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Wbudowany odtwarzacz internetowy</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>wbudowany odtwarzacz internetowy</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Anuluj</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>Gdy kanał ma kilka źródeł, a tunery preferowanego źródła są zajęte wyłącznie przez nieużywane, podtrzymywane strumienie, wybierz, czy zwolnić jeden z nich, czy użyć innego źródła z wolnym tunerem. Strumienie z aktywnymi widzami nigdy nie są przerywane.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Przy zajętych tunerach</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Najpierw użyj wolnego tunera innego źródła</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Zachowaj priorytet źródeł; zwalniaj nieużywane strumienie</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Kategorie ustawień</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Odwołanie zaufanego hosta do certyfikatu serwera. Bieżące hosty oparte na plikach akceptują ścieżkę do pliku PFX bez hasła.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Odwołanie do certyfikatu</value></data>

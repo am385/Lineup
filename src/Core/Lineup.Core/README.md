@@ -20,10 +20,17 @@ After their last subscriber leaves, Core retains their underlying source pipelin
 subscriber queue. Another composition or direct consumer can reuse the same runtime-scoped acquisition.
 Zero disables this independent retention. The grace starts when the last downstream subscriber releases
 the source; existing output warm timers are unchanged, so output and acquisition grace can occur in sequence.
-Warm sources still occupy physical and media-work capacity. Admission reclaims unrelated idle sources
-before rejecting a new composition and temporarily protects requested shared sources during startup
-without renewing their idle deadline. Source failure, device retirement and shutdown release retained
-sources; active viewers are never evicted to make room.
+Warm sources still occupy physical and media-work capacity. When a device has no free tuner slot, admission reclaims
+zero-consumer warm streams on that same device, oldest idle first. Each warm transform chain is retired as a unit,
+deepest transforms first and then their acquisition. Only if the device remains full does admission retire other
+external zero-viewer media owners (such as CMAF outputs) one at a time, stopping as soon as the request fits. Requested
+shared sources stay protected during startup without renewing their idle deadline. Each retirement rechecks consumers
+under the owning node's lock, so a viewer that joins during reclamation keeps its stream. Source failure, device
+retirement and shutdown release retained sources; active viewers are never evicted to make room.
+
+The global capacity pressure policy controls failover when a preferred source is held only by warm streams.
+`PreferSourcePriority` (default) evicts on the preferred device. `PreferAvailableCapacity` first tries a lower-priority
+candidate that can be admitted without reclamation.
 
 Composition is independently supported by `IPhysicalStreamCompositionCapability`: plugins declare generic
 source dependencies and their media revision, and Core owns shared acquisition and atomic group admission.

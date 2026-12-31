@@ -47,6 +47,9 @@ public sealed record ResolvedStreamingRoute
     /// <summary>Gets the effective virtual-stage profile for this output.</summary>
     public required VirtualTranscodeProfile VirtualProfile { get; init; }
 
+    /// <summary>Gets how failover chooses among candidates when the preferred source's tuners are occupied.</summary>
+    public CapacityPressurePolicy CapacityPressurePolicy { get; init; }
+
     /// <summary>Creates the preferred physical acquisition for compatibility callers.</summary>
     public ValueTask<IStreamSourceLease> OpenAsync(CancellationToken cancellationToken) => Candidates[0].OpenAsync(cancellationToken);
 }
@@ -297,7 +300,8 @@ public sealed class StreamingRouteResolver : IStreamingRouteResolver
             Candidates = candidates,
             Acquisition = candidates[0].Acquisition,
             PhysicalProfile = physicalDefinition.TranscodeOverrides.Apply(configuration.PhysicalDefaults),
-            VirtualProfile = virtualDevice.TranscodeOverrides.Apply(configuration.VirtualDefaults)
+            VirtualProfile = virtualDevice.TranscodeOverrides.Apply(configuration.VirtualDefaults),
+            CapacityPressurePolicy = configuration.CapacityPressurePolicy
         };
     }
 

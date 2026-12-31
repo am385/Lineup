@@ -587,7 +587,10 @@ internal sealed class StatusApiService
                     policy.LeaseGracePeriodSeconds,
                     policy.MaximumOutstandingBrokerCalls,
                     policy.MaximumMemoryMib,
-                    policy.MaximumCpuPercent)).ToArray()));
+                    policy.MaximumCpuPercent)).ToArray())
+            {
+                CapacityPressurePolicy = FormatName(configuration.CapacityPressurePolicy)
+            });
     }
 
     private AdapterConfigurationStatusResponse GetAdapterStatus(AdapterConfiguration configuration, Func<string, IAdapterSettingsProvider>? getProvider, WebSettings settings)

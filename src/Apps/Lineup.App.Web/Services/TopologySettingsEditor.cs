@@ -49,6 +49,7 @@ public sealed class TopologySettingsEditor
         var model = new TopologySettingsModel
         {
             KeepWarmPeriodSeconds = configuration.KeepWarmPeriodSeconds,
+            CapacityPressurePolicy = configuration.CapacityPressurePolicy,
             MaximumPluginConnections = configuration.MaximumPluginConnections,
             PhysicalDefaults = new PhysicalTranscodeSettingsModel
             {
@@ -250,6 +251,7 @@ public sealed class TopologySettingsEditor
         configuration = new StreamingConfiguration
         {
             KeepWarmPeriodSeconds = model.KeepWarmPeriodSeconds,
+            CapacityPressurePolicy = model.CapacityPressurePolicy,
             MaximumPluginConnections = model.MaximumPluginConnections,
             PhysicalDefaults = new PhysicalTranscodeProfile
             {
@@ -1092,6 +1094,9 @@ public sealed class TopologySettingsModel
 {
     /// <summary>Gets or sets how long unused shared live pipelines remain available for reuse.</summary>
     public int KeepWarmPeriodSeconds { get; set; }
+
+    /// <summary>Gets or sets how failover chooses a source when the preferred device's tuners are occupied by idle warm streams.</summary>
+    public CapacityPressurePolicy CapacityPressurePolicy { get; set; }
 
     /// <summary>Gets or sets the deployment-wide admitted plugin TCP connection limit, or zero for unlimited.</summary>
     public int MaximumPluginConnections { get; set; }

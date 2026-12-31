@@ -667,6 +667,45 @@ public sealed class StreamingRouteFailoverTests
         Assert.Equal(1, Assert.Single(capacity.GetDiagnostics()).ActiveAcquisitions);
     }
 
+    /// <summary>Verifies the capacity pressure policy either reclaims the preferred source's idle warm stream or uses a free lower-priority source.</summary>
+    /// <param name="policy">The configured capacity pressure policy.</param>
+    /// <param name="fallbackFull">Whether the lower-priority source is also held by an idle warm stream.</param>
+    /// <param name="expectPreferred">Whether the preferred source should be selected.</param>
+    [Theory]
+    [InlineData(CapacityPressurePolicy.PreferSourcePriority, false, true)]
+    [InlineData(CapacityPressurePolicy.PreferAvailableCapacity, false, false)]
+    [InlineData(CapacityPressurePolicy.PreferAvailableCapacity, true, true)]
+    public async Task SubscribeFirstAvailableAsync_PreferredSourceHeldByWarmStream_FollowsCapacityPressurePolicy(CapacityPressurePolicy policy, bool fallbackFull, bool expectPreferred)
+    {
+        // Arrange
+        var preferred = new FakeDevice(PhysicalDeviceId.New(), fail: false, streamFactory: () => new BlockingStream());
+        var fallback = new FakeDevice(PhysicalDeviceId.New(), fail: false, streamFactory: () => new BlockingStream());
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var multiplexer = new TunerStreamMultiplexer(graph, Substitute.For<IMediaProcessFactory>(), NullLogger<TunerStreamMultiplexer>.Instance);
+        var warmDevices = fallbackFull ? new[] { preferred, fallback } : new[] { preferred };
+        foreach (var device in warmDevices)
+        {
+            var warmCandidate = Candidate(device, new SourceChannelId(device.Snapshot.Id, "5.1"), "http://warm/auto/v5.1");
+            var warm = await graph.AcquirePipelineAsync(warmCandidate.Acquisition, warmCandidate.OpenAsync, [], TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+            await warm.DisposeAsync();
+        }
+        var route = Route(
+        [
+            Candidate(preferred, new SourceChannelId(preferred.Snapshot.Id, "7.1-a"), "http://first/auto/v7.1"),
+            Candidate(fallback, new SourceChannelId(fallback.Snapshot.Id, "7.1-b"), "http://second/auto/v7.1")
+        ]);
+        route = route with { CapacityPressurePolicy = policy };
+
+        // Act
+        await using var selected = await multiplexer.SubscribeFirstAvailableAsync(route, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(expectPreferred ? preferred.Snapshot.Id : fallback.Snapshot.Id, selected.Candidate.PhysicalDevice.Snapshot.Id);
+        Assert.Equal(warmDevices.Length - (expectPreferred ? 1 : 0), graph.GetDiagnostics().Nodes.Count(node => node.IsWarm));
+        await selected.DisposeAsync();
+        await graph.StopAsync(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Verifies complete route failure produces a safe structured aggregate with candidate identities.</summary>
     [Fact]
     public async Task SubscribeFirstAvailableAsync_AllSourcesUnavailable_ThrowsStructuredFailure()

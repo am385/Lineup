@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>組み込み Web Player</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>組み込み Web Player</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>キャンセル</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>チャンネルに複数のソースがあり、優先ソースのチューナーが待機中の未使用ストリームだけで占有されている場合に、そのストリームを解放するか、空きチューナーのある別のソースを使用するかを選択します。視聴中のストリームが中断されることはありません。</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>チューナー不足時</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>別のソースの空きチューナーを優先</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>ソースの優先順位を維持し、未使用ストリームを解放</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>設定カテゴリ</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>サーバー証明書を参照する信頼済みホスト上の値です。現在のファイルベースホストでは、パスワードなし PFX のパスを使用できます。</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>証明書参照</value></data>

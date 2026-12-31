@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Built-in Web Player</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>built-in Web Player</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>When a channel has several sources and the preferred source's tuners are held only by idle warm streams, choose whether to reclaim one of those streams or use another source with a free tuner. Streams with active viewers are never interrupted.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Under tuner pressure</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Use a free tuner on another source first</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Keep source priority; reclaim idle warm streams</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Settings categories</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Trusted-host reference to the server certificate. Current file-based hosts accept a passwordless PFX path.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Certificate reference</value></data>

@@ -117,6 +117,33 @@ public sealed class MediaWorkAdmissionTests
         Assert.Equal(1, admission.GetDiagnostics().Producers);
     }
 
+    /// <summary>External reclamation skips graph-owned and refusing owners, and stops after the first release that satisfies the caller.</summary>
+    [Fact]
+    public async Task ReclaimExternalIdleAsync_StopsWhenSatisfiedAndSkipsGraphOwners()
+    {
+        // Arrange
+        var admission = new MediaWorkAdmission(new());
+        var calls = new List<string>();
+        Func<CancellationToken, Task<bool>> Retire(string name, bool retired) => _ =>
+        {
+            calls.Add(name);
+            return Task.FromResult(retired);
+        };
+        await using var graph = await admission.AcquireAsync(MediaWorkKind.Producer, Retire("graph", true), MediaWorkOwner.SessionGraph, TestContext.Current.CancellationToken);
+        await using var refusing = await admission.AcquireAsync(MediaWorkKind.Producer, Retire("refusing", false), TestContext.Current.CancellationToken);
+        await using var idle = await admission.AcquireAsync(MediaWorkKind.Producer, Retire("idle", true), TestContext.Current.CancellationToken);
+        await using var unused = await admission.AcquireAsync(MediaWorkKind.Producer, Retire("unused", true), TestContext.Current.CancellationToken);
+        var checks = 0;
+
+        // Act
+        var satisfied = await admission.ReclaimExternalIdleAsync(_ => ValueTask.FromResult(++checks == 1), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(satisfied);
+        Assert.Equal(new[] { "refusing", "idle" }, calls);
+        Assert.Equal(1, checks);
+    }
+
     /// <summary>Concurrent reservations never over-admit and zero limits preserve unlimited deployments.</summary>
     [Theory]
     [InlineData(0, 40)]

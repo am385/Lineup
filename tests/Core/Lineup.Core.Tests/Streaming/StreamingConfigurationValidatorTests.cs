@@ -29,6 +29,23 @@ public sealed class StreamingConfigurationValidatorTests
         }
     }
 
+    /// <summary>Verifies only defined capacity pressure policies are accepted.</summary>
+    [Theory]
+    [InlineData(CapacityPressurePolicy.PreferSourcePriority, true)]
+    [InlineData(CapacityPressurePolicy.PreferAvailableCapacity, true)]
+    [InlineData((CapacityPressurePolicy)99, false)]
+    public void Validate_CapacityPressurePolicy_RejectsUndefinedValues(CapacityPressurePolicy policy, bool valid)
+    {
+        // Arrange
+        var configuration = new StreamingConfiguration { CapacityPressurePolicy = policy };
+
+        // Act
+        var errors = StreamingConfigurationValidator.Validate(configuration);
+
+        // Assert
+        Assert.Equal(valid ? Array.Empty<string>() : new[] { "The capacity pressure policy is not supported." }, errors);
+    }
+
     /// <summary>Verifies referenced duplicate security policies return diagnostics even with case-insensitive binding references.</summary>
     [Theory]
     [InlineData("private-network")]

@@ -9,14 +9,38 @@ public enum MediaWorkKind
     Processing
 }
 
+/// <summary>Identifies which reclamation path is responsible for retiring an idle media owner.</summary>
+public enum MediaWorkOwner
+{
+    /// <summary>An owner outside the session graph, such as a reusable presentation, that only it can retire.</summary>
+    External,
+
+    /// <summary>A session-graph producer that the graph reclaims itself under physical capacity pressure.</summary>
+    SessionGraph
+}
+
 /// <summary>Admits media work before allocation and retires only explicitly idle owners under pressure.</summary>
 public interface IMediaWorkAdmission
 {
     /// <summary>Reserves work until disposal; the optional callback must atomically refuse retirement if any consumer has joined.</summary>
     ValueTask<IAsyncDisposable> AcquireAsync(MediaWorkKind kind, Func<CancellationToken, Task<bool>>? retireIdle = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Reserves work for an identified owner until disposal; the callback must atomically refuse retirement if any consumer has joined.</summary>
+    ValueTask<IAsyncDisposable> AcquireAsync(MediaWorkKind kind, Func<CancellationToken, Task<bool>>? retireIdle, MediaWorkOwner owner, CancellationToken cancellationToken = default) =>
+        AcquireAsync(kind, retireIdle, cancellationToken);
+
     /// <summary>Attempts idle retirement through resource owners, awaiting their cleanup before returning.</summary>
     Task ReclaimIdleAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Retires idle external owners one at a time, awaiting each cleanup and stopping as soon as <paramref name="satisfied"/> reports success.
+    /// Implementations that cannot retire external owners keep the default, which retires nothing and reports the demand as unmet.
+    /// </summary>
+    /// <param name="satisfied">Checked after each successful retirement; returns whether the caller's demand has been met.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>Whether <paramref name="satisfied"/> reported success.</returns>
+    Task<bool> ReclaimExternalIdleAsync(Func<CancellationToken, ValueTask<bool>> satisfied, CancellationToken cancellationToken = default) =>
+        Task.FromResult(false);
 
     /// <summary>Checks available space on the actual workspace volume before new output creation; zero disables the watermark.</summary>
     void CheckWorkspace(string path);

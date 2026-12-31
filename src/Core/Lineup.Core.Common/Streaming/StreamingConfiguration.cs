@@ -22,6 +22,9 @@ public sealed record StreamingConfiguration
     /// <summary>Gets how long an unused shared live pipeline remains available for reuse, from zero through 300 seconds.</summary>
     public int KeepWarmPeriodSeconds { get; init; }
 
+    /// <summary>Gets how failover chooses a source when a preferred device's tuners are occupied by idle warm streams.</summary>
+    public CapacityPressurePolicy CapacityPressurePolicy { get; init; }
+
     /// <summary>Gets the deployment-wide admitted plugin TCP connection limit, or zero for unlimited connections.</summary>
     public int MaximumPluginConnections { get; init; }
 
@@ -337,6 +340,18 @@ public sealed record VirtualTranscodeOverrides
         VideoQuality = VideoQuality ?? defaults.VideoQuality,
         MaximumVideoBitRateMbps = MaximumVideoBitRateMbps ?? defaults.MaximumVideoBitRateMbps
     };
+}
+
+/// <summary>
+/// Controls source selection when a preferred physical device has no free tuner.
+/// </summary>
+public enum CapacityPressurePolicy
+{
+    /// <summary>Keep source priority, reclaiming idle warm streams on the preferred device when needed.</summary>
+    PreferSourcePriority,
+
+    /// <summary>Use a lower-priority source with free capacity before reclaiming idle warm streams.</summary>
+    PreferAvailableCapacity
 }
 
 /// <summary>
