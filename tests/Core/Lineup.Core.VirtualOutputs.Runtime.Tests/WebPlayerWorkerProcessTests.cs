@@ -343,13 +343,21 @@ public sealed class WebPlayerWorkerProcessTests
 
     private static async Task BuildHostAsync(ProcessStartInfo startInfo)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(10));
+        // Reusable SDK servers can outlive the build while inheriting its redirected output, so the drains would never reach EOF.
+        startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        startInfo.Environment["UseSharedCompilation"] = "false";
         using var build = Process.Start(startInfo) ?? throw new InvalidOperationException("Unable to start the clean host build.");
         var stdout = TestProcessSupport.DrainOutputAsync(build.StandardOutput);
         var stderr = TestProcessSupport.DrainOutputAsync(build.StandardError);
         try
         {
-            await build.WaitForExitAsync(TestContext.Current.CancellationToken);
-            Assert.True(build.ExitCode == 0, $"{await stdout}{Environment.NewLine}{await stderr}");
+            await build.WaitForExitAsync(deadline.Token);
+            var output = await stdout.WaitAsync(deadline.Token);
+            var error = await stderr.WaitAsync(deadline.Token);
+            Assert.True(build.ExitCode == 0, $"{output}{Environment.NewLine}{error}");
         }
         finally
         {
