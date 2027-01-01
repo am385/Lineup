@@ -423,6 +423,49 @@ public sealed class StreamingCompositionTests
         }
     }
 
+    /// <summary>Verifies composition admission reclaims an idle warm transform chain, including the acquisition that only feeds it.</summary>
+    [Fact]
+    public async Task AcquireComposition_CapacityPressure_ReclaimsIdleTransformChain()
+    {
+        // Arrange
+        await using var fixture = new RetentionFixture(2);
+        var request = new PhysicalStreamRequest { ChannelId = new(fixture.Device.Snapshot.Id, "x") };
+        var direct = await fixture.Graph.AcquirePipelineAsync(Descriptor(fixture.Device, "x"),
+            async token => Assert.IsAssignableFrom<IStreamSourceLease>(await fixture.Device.OpenStreamAsync(request, token)),
+            [new(new StreamTransformKey("mpegts", "warm"), new IdleTransform())], TimeSpan.FromSeconds(30), fixture.Token);
+        await direct.DisposeAsync();
+
+        // Act
+        await using var wall = await fixture.OpenAsync("wall", false, "a", "b");
+
+        // Assert
+        Assert.Equal(1, fixture.Device.Disposed["x"]);
+        Assert.DoesNotContain(fixture.Graph.GetDiagnostics().Nodes, node => node.Kind == "transform");
+        Assert.Equal(2, Assert.Single(fixture.Graph.GetDiagnostics().Capacity).ActiveAcquisitions);
+    }
+
+    /// <summary>Verifies composition capacity checks count only available inputs and reserve nothing.</summary>
+    [Fact]
+    public void CanAcquireWithoutReclaim_Composition_CountsOnlyAvailableInputs()
+    {
+        // Arrange
+        var device = new Device(1);
+        var graph = new StreamingSessionGraph(new PhysicalCapacityLeaseRegistry(), NullLogger<StreamingSessionGraph>.Instance);
+        var plan = Plan(device, "wall", "a", "b");
+        var partial = Descriptor(device, "wall") with { Composition = plan with { Inputs = [plan.Inputs[0], plan.Inputs[1] with { Available = false }] } };
+        var complete = Descriptor(device, "wall") with { Composition = plan };
+
+        // Act
+        var partialAllowed = graph.CanAcquireWithoutReclaim(partial);
+        var completeAllowed = graph.CanAcquireWithoutReclaim(complete);
+
+        // Assert
+        Assert.True(partialAllowed);
+        Assert.False(completeAllowed);
+        Assert.Empty(graph.GetDiagnostics().Capacity);
+        Assert.Empty(device.Opened);
+    }
+
     /// <summary>Verifies active sources are never evicted to satisfy a different composition's reservation.</summary>
     [Fact]
     public async Task AcquireComposition_ActiveSources_AreNotReclaimed()
@@ -624,6 +667,13 @@ public sealed class StreamingCompositionTests
 
         /// <inheritdoc />
         public bool CanRetainSource(SourceChannelId channelId) => channelId.PhysicalDeviceId == Snapshot.Id && RetentionEligibility(channelId);
+    }
+
+    private sealed class IdleTransform : IStreamTransform
+    {
+        /// <inheritdoc />
+        public ValueTask<IStreamSourceLease> StartAsync(Stream input, CancellationToken cancellationToken) =>
+            ValueTask.FromResult<IStreamSourceLease>(new Lease([], () => { }));
     }
 
     private sealed class RetentionFixture : IAsyncDisposable

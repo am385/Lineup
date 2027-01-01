@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Lecteur Web intégré</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>lecteur Web intégré</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Annuler</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>Lorsqu'une chaîne a plusieurs sources et que les tuners de la source préférée ne sont occupés que par des flux inactifs maintenus prêts, choisissez de libérer l'un de ces flux ou d'utiliser une autre source disposant d'un tuner libre. Les flux ayant des spectateurs actifs ne sont jamais interrompus.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Tuners saturés</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Utiliser d'abord un tuner libre d'une autre source</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Conserver la priorité des sources ; libérer les flux inactifs</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Catégories de paramètres</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Référence de l’hôte approuvé au certificat du serveur. Les hôtes actuels basés sur des fichiers acceptent le chemin d’un PFX sans mot de passe.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Référence du certificat</value></data>

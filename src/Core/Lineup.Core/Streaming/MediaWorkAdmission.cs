@@ -18,11 +18,24 @@ public sealed class MediaWorkAdmission(StreamingResourceOptions options) : IMedi
     /// <param name="retireIdle">The retire idle value.</param>
     /// <param name="cancellationToken">Token used to cancel the operation.</param>
     /// <returns>The operation's result.</returns>
-    public async ValueTask<IAsyncDisposable> AcquireAsync(MediaWorkKind kind, Func<CancellationToken, Task<bool>>? retireIdle = null, CancellationToken cancellationToken = default)
+    public ValueTask<IAsyncDisposable> AcquireAsync(MediaWorkKind kind, Func<CancellationToken, Task<bool>>? retireIdle = null, CancellationToken cancellationToken = default) =>
+        AcquireAsync(kind, retireIdle, MediaWorkOwner.External, cancellationToken);
+
+    /// <summary>Executes acquire asynchronously for an identified owner.</summary>
+    /// <param name="kind">The kind value.</param>
+    /// <param name="retireIdle">The retire idle value.</param>
+    /// <param name="owner">The reclamation path responsible for retiring the owner.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>The operation's result.</returns>
+    public async ValueTask<IAsyncDisposable> AcquireAsync(MediaWorkKind kind, Func<CancellationToken, Task<bool>>? retireIdle, MediaWorkOwner owner, CancellationToken cancellationToken = default)
     {
         if (!Enum.IsDefined(kind))
         {
             throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+        if (!Enum.IsDefined(owner))
+        {
+            throw new ArgumentOutOfRangeException(nameof(owner));
         }
         for (var attempt = 0; attempt < 2; attempt++)
         {
@@ -33,7 +46,7 @@ public sealed class MediaWorkAdmission(StreamingResourceOptions options) : IMedi
                 if (limit == 0 || _entries.Values.Count(entry => entry.Kind == kind) < limit)
                 {
                     var id = Guid.NewGuid();
-                    _entries.Add(id, new(kind, retireIdle));
+                    _entries.Add(id, new(kind, retireIdle, owner));
                     return new Lease(this, id);
                 }
             }
@@ -63,6 +76,29 @@ public sealed class MediaWorkAdmission(StreamingResourceOptions options) : IMedi
         }
     }
 
+    /// <summary>Retires idle external owners one at a time until the caller's demand is met.</summary>
+    /// <param name="satisfied">Checked after each successful retirement.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>Whether <paramref name="satisfied"/> reported success.</returns>
+    public async Task<bool> ReclaimExternalIdleAsync(Func<CancellationToken, ValueTask<bool>> satisfied, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(satisfied);
+        Entry[] entries;
+        lock (_gate)
+        {
+            entries = _entries.Values.Where(entry => entry.RetireIdle is not null && entry.Owner == MediaWorkOwner.External).ToArray();
+        }
+        foreach (var entry in entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await entry.RetireIdle!(cancellationToken) && await satisfied(cancellationToken))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>Executes check workspace.</summary>
     /// <param name="path">Path used by the operation.</param>
     public void CheckWorkspace(string path) => MediaWorkspaceAdmission.Check(path, options.MinimumMediaFreeSpaceMib);
@@ -77,7 +113,7 @@ public sealed class MediaWorkAdmission(StreamingResourceOptions options) : IMedi
         }
     }
 
-    private sealed record Entry(MediaWorkKind Kind, Func<CancellationToken, Task<bool>>? RetireIdle);
+    private sealed record Entry(MediaWorkKind Kind, Func<CancellationToken, Task<bool>>? RetireIdle, MediaWorkOwner Owner);
 
     private sealed class Lease(MediaWorkAdmission owner, Guid id) : IAsyncDisposable
     {

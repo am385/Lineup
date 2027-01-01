@@ -111,10 +111,11 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
         var allowance = TimeSpan.FromSeconds(_resources.AcquisitionTimeoutSeconds);
         var started = _timeProvider.GetTimestamp();
         using var overallDeadline = new CancellationTokenSource(allowance, _timeProvider);
-        for (var index = 0; index < route.Candidates.Count; index++)
+        var candidates = OrderCandidates(route);
+        for (var index = 0; index < candidates.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var candidate = route.Candidates[index];
+            var candidate = candidates[index];
             var remaining = allowance - _timeProvider.GetElapsedTime(started);
             if (overallDeadline.IsCancellationRequested || remaining <= TimeSpan.Zero)
             {
@@ -122,14 +123,14 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
                 failures.Add(new TimeoutException("The overall source acquisition deadline was exhausted."));
                 break;
             }
-            var slice = TimeSpan.FromTicks(Math.Max(1, remaining.Ticks / (route.Candidates.Count - index)));
+            var slice = TimeSpan.FromTicks(Math.Max(1, remaining.Ticks / (candidates.Count - index)));
             using var deadline = new CancellationTokenSource(slice, _timeProvider);
             using var acquisition = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token, overallDeadline.Token);
             using var attempt = Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Begin("source_candidate");
             try
             {
                 var stream = await SubscribeAsync(candidate.Acquisition, candidate.OpenAsync, acquisition.Token);
-                if (index > 0)
+                if (!ReferenceEquals(candidate, route.Candidates[0]))
                 {
                     Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.Fallbacks.Add(1);
                 }
@@ -180,6 +181,22 @@ public sealed class TunerStreamMultiplexer : ITunerStreamMultiplexer, IEffective
         }
 
         throw StreamAcquisitionException.Create(candidateFailures, failures);
+    }
+
+    /// <summary>Keeps source priority unless the route prefers candidates that can start without reclaiming idle warm streams.</summary>
+    private IReadOnlyList<ResolvedStreamingCandidate> OrderCandidates(ResolvedStreamingRoute route)
+    {
+        if (route.CapacityPressurePolicy != CapacityPressurePolicy.PreferAvailableCapacity || route.Candidates.Count < 2)
+        {
+            return route.Candidates;
+        }
+        var ordered = route.Candidates.OrderBy(candidate => _graph.CanAcquireWithoutReclaim(candidate.Acquisition) ? 0 : 1).ToArray();
+        if (!ReferenceEquals(ordered[0], route.Candidates[0]))
+        {
+            _logger.LogDebug("Preferring source {SourceChannelId} with available capacity over preferred source {PreferredSourceChannelId}.",
+                ordered[0].SourceChannelId, route.Candidates[0].SourceChannelId);
+        }
+        return ordered;
     }
 
     /// <summary>Executes subscribe asynchronously.</summary>

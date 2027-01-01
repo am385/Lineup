@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>内置 Web Player</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>内置 Web Player</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>取消</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>当频道有多个来源，且首选来源的调谐器仅被空闲的保温流占用时，选择是释放其中一个流，还是使用另一个有空闲调谐器的来源。有活跃观众的流永远不会被中断。</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>调谐器占满时</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>优先使用其他来源的空闲调谐器</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>保持来源优先级；释放空闲流</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>设置类别</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>受信任主机上的服务器证书引用。当前基于文件的主机接受无密码的 PFX 路径。</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>证书引用</value></data>

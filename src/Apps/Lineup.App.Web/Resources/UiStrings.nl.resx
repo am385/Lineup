@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Ingebouwde webspeler</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>ingebouwde webspeler</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Annuleren</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>Wanneer een zender meerdere bronnen heeft en de tuners van de voorkeursbron alleen bezet zijn door ongebruikte, gereedgehouden streams, kies je of een van die streams wordt vrijgegeven of een andere bron met een vrije tuner wordt gebruikt. Streams met actieve kijkers worden nooit onderbroken.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Bij bezette tuners</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Eerst een vrije tuner van een andere bron gebruiken</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Bronprioriteit behouden; ongebruikte streams vrijgeven</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Instellingscategorieën</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Verwijzing van de vertrouwde host naar het servercertificaat. Huidige bestandsgebaseerde hosts accepteren een PFX-pad zonder wachtwoord.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Certificaatverwijzing</value></data>

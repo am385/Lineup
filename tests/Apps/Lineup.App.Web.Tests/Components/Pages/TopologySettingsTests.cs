@@ -438,6 +438,25 @@ public sealed class TopologySettingsTests
         await settingsService.Received(1).UpdateAsync(Arg.Any<Action<LineupSettings>>());
     }
 
+    /// <summary>Verifies the capacity pressure policy is editable in Streaming settings and persists to the streaming topology.</summary>
+    [Fact]
+    public async Task StreamingCapacityPressurePolicy_Save_PersistsGlobalSetting()
+    {
+        // Arrange
+        await using var context = CreateContext(out var settingsService, out var settings);
+        var component = context.Render<Settings>();
+        await component.Find("#tab-streaming").ClickAsync(new());
+        Assert.Equal(nameof(CapacityPressurePolicy.PreferSourcePriority), component.Find("#capacityPressurePolicy").GetAttribute("value"));
+        await component.Find("#capacityPressurePolicy").ChangeAsync(nameof(CapacityPressurePolicy.PreferAvailableCapacity));
+
+        // Act
+        await component.Find("button.btn-primary").ClickAsync(new());
+
+        // Assert
+        Assert.Equal(CapacityPressurePolicy.PreferAvailableCapacity, settings.Streaming.CapacityPressurePolicy);
+        await settingsService.Received(1).UpdateAsync(Arg.Any<Action<LineupSettings>>());
+    }
+
     /// <summary>Verifies exported, copied, displayed, and reloaded dedicated bundles use the same effective URL as saved listener bindings.</summary>
     [Theory]
     [InlineData(VirtualOutputTransport.Http, "192.0.2.10", null, false, "", "http://192.0.2.10:9600/")]

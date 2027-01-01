@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Giocatore Web integrato</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>giocatore Web integrato</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Annulla</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>Quando un canale ha più sorgenti e i sintonizzatori della sorgente preferita sono occupati solo da flussi inattivi mantenuti pronti, scegli se liberare uno di questi flussi o usare un'altra sorgente con un sintonizzatore libero. I flussi con spettatori attivi non vengono mai interrotti.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Con sintonizzatori occupati</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Usa prima un sintonizzatore libero di un'altra sorgente</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Mantieni la priorità delle sorgenti; libera i flussi inattivi</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Categorie delle impostazioni</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Riferimento dell'host fiduciario al certificato del server. Gli host attuali basati su file accettano un percorso PFX senza password.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Certificato di riferimento</value></data>

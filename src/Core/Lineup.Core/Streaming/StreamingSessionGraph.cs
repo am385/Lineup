@@ -285,6 +285,9 @@ public interface IStreamingSessionGraph
     /// <summary>Gets immutable active graph and capacity diagnostics.</summary>
     StreamingSessionGraphDiagnostics GetDiagnostics();
 
+    /// <summary>Reports, without reserving or reclaiming, whether the acquisition can start now by reusing a stream or using free physical capacity.</summary>
+    bool CanAcquireWithoutReclaim(StreamAcquisitionDescriptor descriptor);
+
     /// <summary>Rejects new sessions and stops transforms before acquisitions; cancellation bounds waiting without skipping acquisition stop signals.</summary>
     Task StopAsync(CancellationToken cancellationToken = default);
 }
@@ -714,6 +717,28 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         }
     }
 
+    /// <summary>Reports, without reserving or reclaiming, whether the acquisition can start now by reusing a stream or using free physical capacity.</summary>
+    /// <param name="descriptor">The candidate acquisition.</param>
+    /// <returns>Whether an existing node is reusable or the registry has room for every required source.</returns>
+    public bool CanAcquireWithoutReclaim(StreamAcquisitionDescriptor descriptor)
+    {
+        ValidateDescriptor(descriptor);
+        if (_acquisitions.TryGetValue(AcquisitionNodeKey.Create(descriptor), out var existing) && existing.CanSubscribe)
+        {
+            return true;
+        }
+        if (!descriptor.EnforceCapacity)
+        {
+            return false;
+        }
+        var runtimeId = StreamAcquisitionDescriptor.GetRuntimeId(descriptor.Runtime);
+        PhysicalAcquisitionKey[] keys = descriptor.Composition is { } plan
+            ? plan.Inputs.Where(input => input.Available)
+                .Select(input => CompositionDependency(descriptor, input.Request).AcquisitionKey with { RuntimeId = runtimeId }).ToArray()
+            : [descriptor.AcquisitionKey with { RuntimeId = runtimeId }];
+        return _capacity.CanAcquire(descriptor.DeviceId, keys, descriptor.Capacity);
+    }
+
     /// <summary>Gets diagnostics.</summary>
     /// <returns>The operation's result.</returns>
     public StreamingSessionGraphDiagnostics GetDiagnostics()
@@ -817,20 +842,10 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                         return await acquisitionFactory(lifetime);
                     }
                     var capacityKey = descriptor.AcquisitionKey with { RuntimeId = StreamAcquisitionDescriptor.GetRuntimeId(descriptor.Runtime) };
-                    var capacityLease = await _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime);
-                    if (capacityLease is null)
-                    {
-                        capacityLease = await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, new HashSet<AcquisitionNodeKey> { key },
-                            () => _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime), lifetime);
-                    }
-                    if (capacityLease is null)
-                    {
-                        await _mediaWork.ReclaimIdleAsync(lifetime);
-                        capacityLease = await _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime)
-                            ?? await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, new HashSet<AcquisitionNodeKey> { key },
-                                () => _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime), lifetime)
-                            ?? throw new StreamCapacityExceededException(descriptor.DeviceId, descriptor.Capacity);
-                    }
+                    var capacityLease = await _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime)
+                        ?? await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, new HashSet<AcquisitionNodeKey> { key },
+                            () => _capacity.TryAcquireAsync(descriptor.DeviceId, capacityKey, descriptor.Capacity, lifetime), lifetime)
+                        ?? throw new StreamCapacityExceededException(descriptor.DeviceId, descriptor.Capacity);
                     try
                     {
                         var source = await acquisitionFactory(lifetime);
@@ -895,20 +910,10 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         IReadOnlyList<IPhysicalCapacityLease>? capacityReservation = null;
         try
         {
-            capacityReservation = await _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken);
-            if (capacityReservation is null)
-            {
-                capacityReservation = await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, protectedKeys,
-                    () => _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken), cancellationToken);
-            }
-            if (capacityReservation is null)
-            {
-                await _mediaWork.ReclaimIdleAsync(cancellationToken);
-                capacityReservation = await _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken)
-                    ?? await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, protectedKeys,
-                        () => _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken), cancellationToken)
-                    ?? throw new StreamCapacityExceededException(descriptor.DeviceId, descriptor.Capacity);
-            }
+            capacityReservation = await _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken)
+                ?? await ReclaimPhysicalCapacityAsync(descriptor.DeviceId, protectedKeys,
+                    () => _capacity.TryAcquireGroupAsync(descriptor.DeviceId, keys, descriptor.Capacity, cancellationToken), cancellationToken)
+                ?? throw new StreamCapacityExceededException(descriptor.DeviceId, descriptor.Capacity);
             async ValueTask<IPhysicalStreamLease> AcquireInputAsync(PhysicalStreamRequest request, CancellationToken token)
             {
                 if (!dependencies.TryGetValue(request.ChannelId, out var dependency) ||
@@ -943,6 +948,10 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         }
     }
 
+    /// <summary>
+    /// Reclaims physical capacity on one device without interrupting active consumers: idle graph subtrees first, oldest idle first,
+    /// then external idle owners one at a time, retrying allocation after each release and stopping once it succeeds.
+    /// </summary>
     private async ValueTask<T?> ReclaimPhysicalCapacityAsync<T>(
         PhysicalDeviceId deviceId,
         IReadOnlySet<AcquisitionNodeKey> requested,
@@ -950,15 +959,98 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         CancellationToken cancellationToken
     ) where T : class
     {
-        foreach (var pair in _acquisitions.Where(pair => pair.Key.DeviceId == deviceId && !requested.Contains(pair.Key)))
+        if (await ReclaimGraphCapacityAsync(deviceId, requested, tryAcquire, cancellationToken) is { } reservation)
         {
-            if (await pair.Value.RetireIdleAsync(cancellationToken) && await tryAcquire() is { } reservation)
+            return reservation;
+        }
+        T? acquired = null;
+        await _mediaWork.ReclaimExternalIdleAsync(async token =>
+        {
+            // An external owner's release can leave its acquisition warm, so reclaim graph capacity again before giving up.
+            acquired = await tryAcquire() ?? await ReclaimGraphCapacityAsync(deviceId, requested, tryAcquire, token);
+            return acquired is not null;
+        }, cancellationToken);
+        return acquired;
+    }
+
+    private async ValueTask<T?> ReclaimGraphCapacityAsync<T>(
+        PhysicalDeviceId deviceId,
+        IReadOnlySet<AcquisitionNodeKey> requested,
+        Func<ValueTask<T?>> tryAcquire,
+        CancellationToken cancellationToken
+    ) where T : class
+    {
+        var attempted = new HashSet<SharedNode>();
+        while (FindIdleSubtree(deviceId, requested, attempted) is { } subtree)
+        {
+            attempted.Add(subtree.Root);
+            if (!await RetireSubtreeAsync(subtree.Nodes, cancellationToken))
+            {
+                continue;
+            }
+            _logger.LogInformation("Reclaimed idle warm stream {ProducerNodeId} on physical device {PhysicalDeviceId} for a new stream request.",
+                subtree.RootKey.NodeId, deviceId);
+            if (await tryAcquire() is { } reservation)
             {
                 return reservation;
             }
         }
         return null;
     }
+
+    /// <summary>Selects the least recently used acquisition whose whole downstream graph has no consumer, reservation or startup in progress.</summary>
+    private IdleSubtree? FindIdleSubtree(PhysicalDeviceId deviceId, IReadOnlySet<AcquisitionNodeKey> requested, HashSet<SharedNode> attempted)
+    {
+        IdleSubtree? best = null;
+        var bestLastUsed = long.MaxValue;
+        var transforms = _transforms.ToArray();
+        foreach (var (key, root) in _acquisitions)
+        {
+            if (key.DeviceId != deviceId || requested.Contains(key) || attempted.Contains(root) || !root.TryGetReclaimableState(out var rootIdleSince))
+            {
+                continue;
+            }
+            var descendants = transforms
+                .Where(pair => GetAcquisition(pair.Key) == key)
+                .OrderByDescending(pair => GetDepth(pair.Key))
+                .Select(pair => pair.Value)
+                .ToArray();
+            var lastUsed = rootIdleSince ?? long.MinValue;
+            var eligible = true;
+            foreach (var node in descendants)
+            {
+                if (!node.TryGetReclaimableState(out var idleSince))
+                {
+                    eligible = false;
+                    break;
+                }
+                lastUsed = Math.Max(lastUsed, idleSince ?? long.MinValue);
+            }
+            if (eligible && (best is null || lastUsed < bestLastUsed))
+            {
+                best = new IdleSubtree(key, root, [.. descendants, root]);
+                bestLastUsed = lastUsed;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Retires leaves before parents; each node re-checks under its own gate, so a joining consumer aborts eviction instead of being interrupted.</summary>
+    private static async Task<bool> RetireSubtreeAsync(IReadOnlyList<SharedNode> nodes, CancellationToken cancellationToken)
+    {
+        foreach (var node in nodes)
+        {
+            if (!await node.RetireIdleAsync(cancellationToken))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int GetDepth(GraphNodeKey key) => key is TransformNodeKey transform ? 1 + GetDepth(transform.Parent) : 0;
+
+    private sealed record IdleSubtree(AcquisitionNodeKey RootKey, SharedNode Root, IReadOnlyList<SharedNode> Nodes);
 
     private sealed class CompositionInputLease(IStreamSessionLease lease) : IPhysicalStreamLease
     {
@@ -1016,6 +1108,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                         _logger.LogDebug("Startup input for {TransformStage}: reused probe-window input {Reused}", key.Transform.Stage, reserved is not null);
                     }
                     IStreamSessionLease? input = reserved ?? await SubscribeNodeAsync(parent, lifetime, _processingStartupGrace);
+                    MarkInternal(input);
                     try
                     {
                         if (stage.StartupTransform is { } startup && (stage.StartupAlignment is null || reserved is not null))
@@ -1029,6 +1122,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                             input = null;
                             await rejected.DisposeAsync();
                             input = await SubscribeNodeAsync(parent, lifetime, _processingStartupGrace);
+                            MarkInternal(input);
                         }
                         var output = await stage.Transform.StartAsync(input.Stream, lifetime);
                         return new CompositeSourceLease(output, input);
@@ -1051,6 +1145,15 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 },
                 _buffers,
                 _mediaWork));
+    }
+
+    /// <summary>Records that a child transform, not an external consumer, owns this parent subscription.</summary>
+    private static void MarkInternal(IStreamSessionLease lease)
+    {
+        if (lease is SessionLease session)
+        {
+            session.Parent.MarkInternal(session.SubscriberId);
+        }
     }
 
     private static async ValueTask<IStreamSessionLease> SubscribeNodeAsync(SharedNode node, CancellationToken cancellationToken, TimeSpan startupGrace = default)
@@ -1170,6 +1273,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         private TimeSpan _idleRetention;
         private int _reservations;
         private bool _warmExpired;
+        private long _idleSince;
         private long _totalSubscriptions;
         private bool _completed;
         private VideoEncodingSnapshot? _videoEncoding;
@@ -1298,9 +1402,60 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
                 _subscribers.Add(id, new Subscriber(subscription, keepWarmPeriod));
                 _totalSubscriptions++;
                 _runTask ??= Task.Run(RunAsync);
-                lease = new SessionLease(this, _key.NodeId, subscription, () => RemoveSubscriberAsync(id));
+                lease = new SessionLease(this, _key.NodeId, id, subscription, () => RemoveSubscriberAsync(id));
             }
             return true;
+        }
+
+        /// <summary>Marks a subscription as owned by a child graph transform rather than an external consumer.</summary>
+        /// <param name="id">The subscription identity.</param>
+        public void MarkInternal(Guid id)
+        {
+            lock (_gate)
+            {
+                if (_subscribers.TryGetValue(id, out var subscriber))
+                {
+                    _subscribers[id] = subscriber with { Internal = true };
+                }
+            }
+        }
+
+        /// <summary>Captures whether capacity reclamation may retire this node once its graph-owned children stop.</summary>
+        /// <param name="idleSince">The timestamp when a warm node lost its last consumer; otherwise <see langword="null"/>.</param>
+        /// <returns>
+        /// Whether the node is completed, or has no reservation or external consumer and is either warm or only feeds child transforms.
+        /// </returns>
+        public bool TryGetReclaimableState(out long? idleSince)
+        {
+            lock (_gate)
+            {
+                idleSince = null;
+                if (_completed)
+                {
+                    return true;
+                }
+                if (_reservations != 0)
+                {
+                    return false;
+                }
+                if (_subscribers.Count == 0)
+                {
+                    if (_warmCancellation is null)
+                    {
+                        return false;
+                    }
+                    idleSince = _idleSince;
+                    return true;
+                }
+                foreach (var subscriber in _subscribers.Values)
+                {
+                    if (!subscriber.Internal)
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
         }
 
         /// <summary>Gets diagnostics.</summary>
@@ -1377,7 +1532,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             byte[]? buffer = null;
             try
             {
-                await using var reservation = await _mediaWork.AcquireAsync(MediaWorkKind.Producer, RetireIdleAsync, _lifetime.Token);
+                await using var reservation = await _mediaWork.AcquireAsync(MediaWorkKind.Producer, RetireIdleAsync, MediaWorkOwner.SessionGraph, _lifetime.Token);
                 await using var source = await _sourceFactory(_lifetime.Token);
                 lock (_gate)
                 {
@@ -1549,6 +1704,7 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
 
             var expiration = new CancellationTokenSource();
             _warmCancellation = expiration;
+            _idleSince = _timeProvider.GetTimestamp();
             Lineup.Core.Extensibility.Diagnostics.LineupTelemetry.WarmProducers.Add(1);
             _ = ExpireWarmAsync(expiration, keepWarmPeriod);
             return null;
@@ -1599,7 +1755,11 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
             expiration?.Cancel();
         }
 
-        private sealed record Subscriber(StreamBufferBudget.Subscription Subscription, TimeSpan KeepWarmPeriod);
+        private sealed record Subscriber(StreamBufferBudget.Subscription Subscription, TimeSpan KeepWarmPeriod)
+        {
+            /// <summary>Gets whether a child graph transform owns this subscription.</summary>
+            public bool Internal { get; init; }
+        }
 
         private sealed class IdleReservation(SharedNode owner) : IAsyncDisposable
         {
@@ -1617,11 +1777,13 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
         /// <summary>Initializes the session lease.</summary>
         /// <param name="parent">Exact shared node generation serving the lease.</param>
         /// <param name="producerNodeId">The producer node ID value.</param>
+        /// <param name="subscriberId">The subscription identity within the parent node.</param>
         /// <param name="reader">The reader value.</param>
         /// <param name="unsubscribe">The unsubscribe value.</param>
-        public SessionLease(SharedNode parent, string producerNodeId, StreamBufferBudget.Subscription reader, Func<ValueTask> unsubscribe)
+        public SessionLease(SharedNode parent, string producerNodeId, Guid subscriberId, StreamBufferBudget.Subscription reader, Func<ValueTask> unsubscribe)
         {
             Parent = parent;
+            SubscriberId = subscriberId;
             SessionId = StreamSessionId.New();
             ProducerNodeId = producerNodeId;
             _stream = new SubscriptionStream(reader, unsubscribe);
@@ -1629,6 +1791,9 @@ public sealed class StreamingSessionGraph : IStreamingSessionGraph
 
         /// <summary>Gets the exact shared node generation serving the lease.</summary>
         public SharedNode Parent { get; }
+
+        /// <summary>Gets the subscription identity within the parent node.</summary>
+        public Guid SubscriberId { get; }
 
         /// <summary>Gets the session ID.</summary>
         public StreamSessionId SessionId { get; }

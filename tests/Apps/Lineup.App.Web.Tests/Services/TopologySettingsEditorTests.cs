@@ -728,6 +728,7 @@ public sealed class TopologySettingsEditorTests
         var editor = new TopologySettingsEditor();
         var model = editor.Edit(TopologySettingsEditor.CreateDefault());
         model.KeepWarmPeriodSeconds = 15;
+        model.CapacityPressurePolicy = CapacityPressurePolicy.PreferAvailableCapacity;
         model.MaximumPluginConnections = 12;
         model.PhysicalDefaults.MaximumVideoBitRateMbps = 18;
         model.VirtualDefaults.Audio = OutputAudioPolicy.Eac3;
@@ -741,6 +742,8 @@ public sealed class TopologySettingsEditorTests
         // Assert
         Assert.Empty(errors);
         Assert.Equal(15, roundTrip.KeepWarmPeriodSeconds);
+        Assert.Equal(CapacityPressurePolicy.PreferAvailableCapacity, configuration.CapacityPressurePolicy);
+        Assert.Equal(CapacityPressurePolicy.PreferAvailableCapacity, roundTrip.CapacityPressurePolicy);
         Assert.Equal(12, roundTrip.MaximumPluginConnections);
         Assert.False(roundTrip.PhysicalDevices[0].OverrideMaximumVideoBitRate);
         Assert.Equal(18, roundTrip.PhysicalDevices[0].MaximumVideoBitRateMbps);

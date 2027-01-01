@@ -27,6 +27,13 @@ public sealed class BrokerMediaWorkAdmission(VirtualOutputBrokerClient client, V
     public Task ReclaimIdleAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Worker media reclamation is coordinated by the trusted deployment admission service.");
 
+    /// <summary>Rejects worker-initiated reclamation; only the trusted deployment admission service can retire owners.</summary>
+    /// <param name="satisfied">The demand check value.</param>
+    /// <param name="cancellationToken">Token used to cancel the operation.</param>
+    /// <returns>Never returns.</returns>
+    public Task<bool> ReclaimExternalIdleAsync(Func<CancellationToken, ValueTask<bool>> satisfied, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Worker media reclamation is coordinated by the trusted deployment admission service.");
+
     /// <summary>Executes check workspace.</summary>
     /// <param name="path">Path used by the operation.</param>
     public void CheckWorkspace(string path)

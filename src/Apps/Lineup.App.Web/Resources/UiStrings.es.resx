@@ -564,6 +564,10 @@
   <data name="Settings_BuiltInWebPlayer" xml:space="preserve"><value>Web Player integrado</value></data>
   <data name="Settings_BuiltInWebPlayerDescription" xml:space="preserve"><value>Web Player integrado</value></data>
   <data name="Settings_CancelButton" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="Settings_CapacityPressureHelp" xml:space="preserve"><value>Cuando un canal tiene varias fuentes y los sintonizadores de la fuente preferida solo están ocupados por transmisiones inactivas en espera, elige si se libera una de esas transmisiones o se usa otra fuente con un sintonizador libre. Las transmisiones con espectadores activos nunca se interrumpen.</value></data>
+  <data name="Settings_CapacityPressureLabel" xml:space="preserve"><value>Con los sintonizadores ocupados</value></data>
+  <data name="Settings_CapacityPressurePreferAvailableCapacity" xml:space="preserve"><value>Usar primero un sintonizador libre de otra fuente</value></data>
+  <data name="Settings_CapacityPressurePreferSourcePriority" xml:space="preserve"><value>Mantener la prioridad de fuentes; liberar transmisiones inactivas</value></data>
   <data name="Settings_CategoriesAriaLabel" xml:space="preserve"><value>Categorías de configuración</value></data>
   <data name="Settings_CertificateReferenceHelp" xml:space="preserve"><value>Referencia de host confiable al certificado del servidor. Los hosts actuales basados ​​en archivos aceptan una ruta sin contraseña PFX.</value></data>
   <data name="Settings_CertificateReferenceLabel" xml:space="preserve"><value>Referencia del certificado</value></data>

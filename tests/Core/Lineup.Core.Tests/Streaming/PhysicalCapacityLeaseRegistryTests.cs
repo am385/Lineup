@@ -97,6 +97,32 @@ public sealed class PhysicalCapacityLeaseRegistryTests
         Assert.Equal(2, diagnostics.Receivers);
     }
 
+    /// <summary>Verifies capacity checks reuse shared acquisitions, reject only new keys beyond capacity, and reserve nothing.</summary>
+    [Fact]
+    public async Task CanAcquire_FullDevice_AllowsSharedKeyWithoutReserving()
+    {
+        // Arrange
+        var registry = new PhysicalCapacityLeaseRegistry();
+        var deviceId = PhysicalDeviceId.New();
+        var capacity = new PhysicalTunerCapacity(1);
+        var activeKey = new PhysicalAcquisitionKey(new SourceChannelId(deviceId, "7.1"), "none");
+        var newKey = new PhysicalAcquisitionKey(new SourceChannelId(deviceId, "9.1"), "none");
+        var emptyDeviceAllowed = registry.CanAcquire(deviceId, [newKey], capacity);
+        await using var active = await registry.TryAcquireAsync(deviceId, activeKey, capacity, TestContext.Current.CancellationToken);
+
+        // Act
+        var sharedAllowed = registry.CanAcquire(deviceId, [activeKey], capacity);
+        var newAllowed = registry.CanAcquire(deviceId, [activeKey, newKey], capacity);
+        var unboundedAllowed = registry.CanAcquire(deviceId, [newKey], new PhysicalTunerCapacity(null));
+
+        // Assert
+        Assert.True(emptyDeviceAllowed);
+        Assert.True(sharedAllowed);
+        Assert.False(newAllowed);
+        Assert.True(unboundedAllowed);
+        Assert.Equal(1, Assert.Single(registry.GetDiagnostics()).Receivers);
+    }
+
     /// <summary>Verifies final shared release frees its physical tuner slot.</summary>
     [Fact]
     public async Task DisposeAsync_FinalSharedLease_FreesSlot()
