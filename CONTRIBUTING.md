@@ -27,6 +27,10 @@ dotnet restore
 dotnet build Lineup.slnx
 ```
 
+NuGet dependencies restore from nuget.org. Add a versionless `PackageReference` to the consuming project and set the
+version in [`Directory.Packages.props`](Directory.Packages.props). Update versions there, not in individual projects;
+project-level version overrides are disabled.
+
 All project build outputs and intermediate files are centralized beneath the repository-level `out` directory.
 Web builds also restore hash-pinned browser dependencies into `out/browser-assets`, reusing verified cached files offline.
 An empty or corrupt cache requires network access. The .NET-only restore tool and `build/browser-assets.json` are checked in;
@@ -101,8 +105,8 @@ For installed Windows or Linux worker validation, set `LINEUP_TEST_WORKER_PACKAG
 
 Guide-reader regressions retain pooled concurrent connections and verify distinct native handles while every owner remains open,
 then begin independent read transactions. SQLite provider versions before 10.0.13 can lend the same pooled handle to two live owners
-([upstream fix](https://github.com/dotnet/efcore/pull/39012)), causing nested-transaction failures. The direct `Microsoft.Data.Sqlite.Core`
-reference supplies that driver fix without requiring an EF Core or Extensions upgrade. Preserve this coverage rather than
+([upstream fix](https://github.com/dotnet/efcore/pull/39012)), causing nested-transaction failures. Keep the direct `Microsoft.Data.Sqlite.Core`
+reference at or above that fixed version. Preserve this coverage rather than
 serializing readers or disabling pooling to hide the race.
 
 See the [testing guide](tests/README.md) for additional module-specific commands and optional native checks.
